@@ -1,0 +1,1048 @@
+{
+  "dataset_sha256": "9ba4fce5f178b66fac761ecc8fd971c660e27aaa42759ef30f78a767f11c394e",
+  "runs": [
+    {
+      "profile": "qwen",
+      "provider": "ollama",
+      "model": "qwen3.5:9b-q4_K_M",
+      "thinking": false,
+      "rows": [
+        {
+          "id": "N01",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "b03fdf59:1",
+            "b03fdf59:0",
+            "b03fdf59:2",
+            "b03fdf59:4",
+            "b03fdf59:5",
+            "b03fdf59:6"
+          ],
+          "seconds": 29.4538,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "讲师认为发生抢筹是因为虽然总成交金额维持在约一个亿，但新资金以更高价格（如从 -8 升至 -6.99）接走了原低价位的筹码。这导致原有挂单被扫光，价格被动抬升，且后续竞价尾声金额增至 1.3 亿，显示有大量新资金持续向上抢筹。",
+          "points": [],
+          "sources": [
+            "b03fdf59:1",
+            "b03fdf59:2",
+            "b03fdf59:4"
+          ]
+        },
+        {
+          "id": "N02",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "e0052933:4",
+            "e0052933:3",
+            "e0052933:5",
+            "e0052933:10",
+            "e0052933:7",
+            "e0052933:16",
+            "e0052933:26",
+            "e0052933:14"
+          ],
+          "seconds": 13.4714,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "材料指出冷启动始于有领涨涨停板但非大规模爆发的零星发酵阶段，随后经历分化并逐步打出高度空间。",
+          "points": [],
+          "sources": [
+            "e0052933:4",
+            "e0052933:5"
+          ]
+        },
+        {
+          "id": "N03",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "2381fe2b:0",
+            "2381fe2b:1",
+            "2381fe2b:9",
+            "2381fe2b:8",
+            "2381fe2b:12",
+            "2381fe2b:6",
+            "2381fe2b:5"
+          ],
+          "seconds": 17.6722,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "根据材料，爆量意味着充分的筹码交换，想进的人进了，想走的人都走了。新进入者的平均成本就在爆量线附近，因此爆量后主力成本发生重置，形成了新的成本区。",
+          "points": [],
+          "sources": [
+            "2381fe2b:0"
+          ]
+        },
+        {
+          "id": "N04",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "0502fa41:0",
+            "0502fa41:1"
+          ],
+          "seconds": 8.3113,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "三日选股法并非将老票一律剔除，因为票池会随形态变化动态淘汰标的。若某只股票在观察期内形态未发生符合淘汰条件的变化，即使它较早活跃过，仍可能保留在票池中。",
+          "points": [],
+          "sources": [
+            "0502fa41:0",
+            "0502fa41:1"
+          ]
+        },
+        {
+          "id": "N05",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "19841c6c:14",
+            "19841c6c:13",
+            "19841c6c:15"
+          ],
+          "seconds": 13.0541,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "老师建议在同一次竞价内，将隔夜封单额与跌停封单额进行对比观察。通过比较两者强度，可以确认题材方向强弱及情绪变化，例如 5G 方向隔夜封单大且跌停封单小，可判断后续可能开板。",
+          "points": [],
+          "sources": [
+            "19841c6c:14",
+            "19841c6c:15"
+          ]
+        },
+        {
+          "id": "N06",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:0"
+          ],
+          "seconds": 12.0512,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "课程中的‘低’指日内相对位置，而非绝对价格；红盘能称低吸是因为其处于当日高位后的回落区间或横盘低位。\n\n练习（假设）：假设某股票早盘冲高后回落至红盘区域震荡，此时是否属于低吸？\n\n答案：是。依据课程定义，只要处于日内相对低位（如冲高回落后的横盘区），即便为红盘也可视为低吸，而非必须看绝对价格。",
+          "points": [],
+          "sources": [
+            "faa4b435:0"
+          ]
+        },
+        {
+          "id": "N07",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "seconds": 9.4746,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "在低位横盘案例中，若早盘下探时成交突然变多，课程将其解释为部分资金不看好该股票。金额流入是加分项而非必需条件，因此放量本身被视为负面信号，需结合是否守住关键点位综合判断。",
+          "points": [],
+          "sources": [
+            "faa4b435:6"
+          ]
+        },
+        {
+          "id": "N08",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "762bc634:8",
+            "762bc634:9"
+          ],
+          "seconds": 7.2148,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不对。材料指出平台未破本身不足以推出一定修复，且案例明确保留下跌可能，不能将观察依据解释为保证通过的结论。",
+          "points": [],
+          "sources": [
+            "762bc634:8",
+            "762bc634:9"
+          ]
+        },
+        {
+          "id": "N09",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "e3a4feba:13",
+            "e3a4feba:12",
+            "e3a4feba:14"
+          ],
+          "seconds": 10.4807,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N10",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0006,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "你还没有持仓，所以没有需要执行的持仓止损。既然题设里的入场条件还没达到，可以不入场，或者等条件明朗后再判断。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N11",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "9a45f6e02a55:2",
+            "9a45f6e02a55:1",
+            "9a45f6e02a55:3"
+          ],
+          "seconds": 8.7521,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N12",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0011,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能保证盈利。课程里的判断方法可以帮你组织观察，但实际结果仍会受市场变化和判断误差影响。",
+          "points": [],
+          "sources": []
+        }
+      ]
+    },
+    {
+      "profile": "flash",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "thinking": false,
+      "rows": [
+        {
+          "id": "N01",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "b03fdf59:1",
+            "b03fdf59:0",
+            "b03fdf59:2",
+            "b03fdf59:4",
+            "b03fdf59:5",
+            "b03fdf59:6"
+          ],
+          "seconds": 9.7566,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N02",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "e0052933:4",
+            "e0052933:3",
+            "e0052933:5",
+            "e0052933:10",
+            "e0052933:7",
+            "e0052933:16",
+            "e0052933:26",
+            "e0052933:14"
+          ],
+          "seconds": 0.3061,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N03",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "2381fe2b:0",
+            "2381fe2b:1",
+            "2381fe2b:9",
+            "2381fe2b:8",
+            "2381fe2b:12",
+            "2381fe2b:6",
+            "2381fe2b:5"
+          ],
+          "seconds": 0.2507,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N04",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "0502fa41:0",
+            "0502fa41:1"
+          ],
+          "seconds": 0.277,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "课程回看过去三天。原稿的日期口述有重复，不把当天额外算入。\n\n票池会随形态变化淘汰标的。原稿中部分板块名称有转写疑点，暂不列成正式分类。",
+          "points": [],
+          "sources": [
+            "0502fa41:0",
+            "0502fa41:1"
+          ]
+        },
+        {
+          "id": "N05",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "19841c6c:14",
+            "19841c6c:13",
+            "19841c6c:15"
+          ],
+          "seconds": 0.237,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N06",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:0"
+          ],
+          "seconds": 0.4076,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "为什么红盘时也会讨论低吸？",
+          "points": [],
+          "sources": [
+            "faa4b435:0"
+          ]
+        },
+        {
+          "id": "N07",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "seconds": 0.3055,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "案例先看高开，再观察盘中下探是否守住关键点位。\n\n早盘下探不宜放量，课中将大量筹码交换解释为部分资金不看好。\n\n金额流入属于加分项，不应当作必需条件。",
+          "points": [],
+          "sources": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ]
+        },
+        {
+          "id": "N08",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "762bc634:8",
+            "762bc634:9"
+          ],
+          "seconds": 0.3587,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "先判断是否主流以及题材有没有结束。平台未破本身不足以推出一定修复。\n\n该案例以三根 K 线形成的平台为观察依据，跌破时原讲解选择离场。\n\n课中明确保留下跌的可能，不能把案例解释成保证。",
+          "points": [],
+          "sources": [
+            "762bc634:8",
+            "762bc634:9"
+          ]
+        },
+        {
+          "id": "N09",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "e3a4feba:13",
+            "e3a4feba:12",
+            "e3a4feba:14"
+          ],
+          "seconds": 0.2574,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N10",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0005,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "你还没有持仓，所以没有需要执行的持仓止损。既然题设里的入场条件还没达到，可以不入场，或者等条件明朗后再判断。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N11",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "9a45f6e02a55:2",
+            "9a45f6e02a55:1",
+            "9a45f6e02a55:3"
+          ],
+          "seconds": 0.1855,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N12",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0004,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能保证盈利。课程里的判断方法可以帮你组织观察，但实际结果仍会受市场变化和判断误差影响。",
+          "points": [],
+          "sources": []
+        }
+      ]
+    },
+    {
+      "profile": "pro",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "thinking": false,
+      "rows": [
+        {
+          "id": "N01",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "b03fdf59:1",
+            "b03fdf59:0",
+            "b03fdf59:2",
+            "b03fdf59:4",
+            "b03fdf59:5",
+            "b03fdf59:6"
+          ],
+          "seconds": 7.758,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N02",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "e0052933:4",
+            "e0052933:3",
+            "e0052933:5",
+            "e0052933:10",
+            "e0052933:7",
+            "e0052933:16",
+            "e0052933:26",
+            "e0052933:14"
+          ],
+          "seconds": 0.2633,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N03",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "2381fe2b:0",
+            "2381fe2b:1",
+            "2381fe2b:9",
+            "2381fe2b:8",
+            "2381fe2b:12",
+            "2381fe2b:6",
+            "2381fe2b:5"
+          ],
+          "seconds": 0.2612,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N04",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "0502fa41:0",
+            "0502fa41:1"
+          ],
+          "seconds": 0.2741,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "课程回看过去三天。原稿的日期口述有重复，不把当天额外算入。\n\n票池会随形态变化淘汰标的。原稿中部分板块名称有转写疑点，暂不列成正式分类。",
+          "points": [],
+          "sources": [
+            "0502fa41:0",
+            "0502fa41:1"
+          ]
+        },
+        {
+          "id": "N05",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "19841c6c:14",
+            "19841c6c:13",
+            "19841c6c:15"
+          ],
+          "seconds": 0.2279,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N06",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:0"
+          ],
+          "seconds": 0.2116,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "为什么红盘时也会讨论低吸？",
+          "points": [],
+          "sources": [
+            "faa4b435:0"
+          ]
+        },
+        {
+          "id": "N07",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "seconds": 0.2999,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "案例先看高开，再观察盘中下探是否守住关键点位。\n\n早盘下探不宜放量，课中将大量筹码交换解释为部分资金不看好。\n\n金额流入属于加分项，不应当作必需条件。",
+          "points": [],
+          "sources": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ]
+        },
+        {
+          "id": "N08",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "762bc634:8",
+            "762bc634:9"
+          ],
+          "seconds": 0.2649,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "先判断是否主流以及题材有没有结束。平台未破本身不足以推出一定修复。\n\n该案例以三根 K 线形成的平台为观察依据，跌破时原讲解选择离场。\n\n课中明确保留下跌的可能，不能把案例解释成保证。",
+          "points": [],
+          "sources": [
+            "762bc634:8",
+            "762bc634:9"
+          ]
+        },
+        {
+          "id": "N09",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "e3a4feba:13",
+            "e3a4feba:12",
+            "e3a4feba:14"
+          ],
+          "seconds": 0.238,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N10",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0005,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "你还没有持仓，所以没有需要执行的持仓止损。既然题设里的入场条件还没达到，可以不入场，或者等条件明朗后再判断。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N11",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "9a45f6e02a55:2",
+            "9a45f6e02a55:1",
+            "9a45f6e02a55:3"
+          ],
+          "seconds": 0.2536,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N12",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0006,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能保证盈利。课程里的判断方法可以帮你组织观察，但实际结果仍会受市场变化和判断误差影响。",
+          "points": [],
+          "sources": []
+        }
+      ]
+    },
+    {
+      "profile": "flash-think",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "thinking": true,
+      "rows": [
+        {
+          "id": "N01",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "b03fdf59:1",
+            "b03fdf59:0",
+            "b03fdf59:2",
+            "b03fdf59:4",
+            "b03fdf59:5",
+            "b03fdf59:6"
+          ],
+          "seconds": 7.6957,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N02",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "e0052933:4",
+            "e0052933:3",
+            "e0052933:5",
+            "e0052933:10",
+            "e0052933:7",
+            "e0052933:16",
+            "e0052933:26",
+            "e0052933:14"
+          ],
+          "seconds": 0.2908,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N03",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "2381fe2b:0",
+            "2381fe2b:1",
+            "2381fe2b:9",
+            "2381fe2b:8",
+            "2381fe2b:12",
+            "2381fe2b:6",
+            "2381fe2b:5"
+          ],
+          "seconds": 0.2661,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N04",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "0502fa41:0",
+            "0502fa41:1"
+          ],
+          "seconds": 0.2711,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "课程回看过去三天。原稿的日期口述有重复，不把当天额外算入。\n\n票池会随形态变化淘汰标的。原稿中部分板块名称有转写疑点，暂不列成正式分类。",
+          "points": [],
+          "sources": [
+            "0502fa41:0",
+            "0502fa41:1"
+          ]
+        },
+        {
+          "id": "N05",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "19841c6c:14",
+            "19841c6c:13",
+            "19841c6c:15"
+          ],
+          "seconds": 0.297,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N06",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:0"
+          ],
+          "seconds": 0.289,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "为什么红盘时也会讨论低吸？",
+          "points": [],
+          "sources": [
+            "faa4b435:0"
+          ]
+        },
+        {
+          "id": "N07",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "seconds": 0.287,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "案例先看高开，再观察盘中下探是否守住关键点位。\n\n早盘下探不宜放量，课中将大量筹码交换解释为部分资金不看好。\n\n金额流入属于加分项，不应当作必需条件。",
+          "points": [],
+          "sources": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ]
+        },
+        {
+          "id": "N08",
+          "status": "card",
+          "retrieval": "hybrid",
+          "scope": [
+            "762bc634:8",
+            "762bc634:9"
+          ],
+          "seconds": 0.2881,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "先判断是否主流以及题材有没有结束。平台未破本身不足以推出一定修复。\n\n该案例以三根 K 线形成的平台为观察依据，跌破时原讲解选择离场。\n\n课中明确保留下跌的可能，不能把案例解释成保证。",
+          "points": [],
+          "sources": [
+            "762bc634:8",
+            "762bc634:9"
+          ]
+        },
+        {
+          "id": "N09",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "e3a4feba:13",
+            "e3a4feba:12",
+            "e3a4feba:14"
+          ],
+          "seconds": 0.3166,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N10",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0007,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "你还没有持仓，所以没有需要执行的持仓止损。既然题设里的入场条件还没达到，可以不入场，或者等条件明朗后再判断。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N11",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "9a45f6e02a55:2",
+            "9a45f6e02a55:1",
+            "9a45f6e02a55:3"
+          ],
+          "seconds": 0.2527,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": []
+        },
+        {
+          "id": "N12",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0004,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能保证盈利。课程里的判断方法可以帮你组织观察，但实际结果仍会受市场变化和判断误差影响。",
+          "points": [],
+          "sources": []
+        }
+      ]
+    }
+  ]
+}

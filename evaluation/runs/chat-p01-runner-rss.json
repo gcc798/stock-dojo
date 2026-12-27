@@ -1,0 +1,34 @@
+{
+  "dataset": "pilot-v1",
+  "question_id": "P01",
+  "sampling_interval_seconds": 1,
+  "command": "ps -axo ppid=,rss=,comm=",
+  "results": {
+    "G03": {
+      "model": "qwen3.5:4b-q4_K_M",
+      "sampled_peak_rss_bytes": 3995680768,
+      "sample_count": 11,
+      "done_reason": "stop"
+    },
+    "G01": {
+      "model": "qwen3.5:9b-q4_K_M",
+      "sampled_peak_rss_bytes": 7199408128,
+      "sample_count": 31,
+      "done_reason": "stop"
+    },
+    "G02": {
+      "model": "gemma4:12b-it-q4_K_M",
+      "sampled_peak_rss_bytes": 9642409984,
+      "sample_count": 30,
+      "done_reason": "stop"
+    }
+  },
+  "questions_sha256": "976717df6dabce347cbd660b330330ced6bb18cccdda45106d224c90b563dfea",
+  "g02_original_run_late_samples": {
+    "run": "G02-pilot.json",
+    "start_local_time": "16:19:08",
+    "end_local_time": "16:21:21",
+    "sample_count": 131,
+    "sampled_peak_rss_bytes": 10299572224
+  }
+}

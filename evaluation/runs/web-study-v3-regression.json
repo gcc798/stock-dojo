@@ -1,0 +1,313 @@
+{
+  "dataset_sha256": "9ba4fce5f178b66fac761ecc8fd971c660e27aaa42759ef30f78a767f11c394e",
+  "runs": [
+    {
+      "profile": "flash-think",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "thinking": true,
+      "rows": [
+        {
+          "id": "N01",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "b03fdf59:1",
+            "b03fdf59:0",
+            "b03fdf59:2",
+            "b03fdf59:4",
+            "b03fdf59:5",
+            "b03fdf59:6"
+          ],
+          "seconds": 10.2234,
+          "usage": {
+            "cache_hit": 1792,
+            "cache_miss": 420,
+            "output": 246,
+            "calls": 2
+          },
+          "message": "因为金额基本没变只是挂单总量没变，价格却从-8抬到-6.99，说明有新资金用更高价抢走了原本愿在低位接的筹码；后来-7处4000万加3000万抢筹，也显示总额仍约一个亿但内部已有大几千万新资金换手。",
+          "points": [],
+          "sources": [
+            "b03fdf59:1",
+            "b03fdf59:2",
+            "b03fdf59:4"
+          ],
+          "local_rss_kib": {
+            "go": 36720,
+            "child": 3402208
+          }
+        },
+        {
+          "id": "N02",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "e0052933:4",
+            "e0052933:3",
+            "e0052933:5",
+            "e0052933:10",
+            "e0052933:7",
+            "e0052933:16",
+            "e0052933:26",
+            "e0052933:14"
+          ],
+          "seconds": 1.8479,
+          "usage": {
+            "cache_hit": 1280,
+            "cache_miss": 493,
+            "output": 117,
+            "calls": 2
+          },
+          "message": "按材料，冷启动一开始是某个领涨的涨停板带动，每天三五个涨停，不是大规模爆发；后来由冷到热，经历题材零星发酵、分化，再把高度空间打出来。",
+          "points": [],
+          "sources": [
+            "e0052933:4"
+          ],
+          "local_rss_kib": {
+            "go": 36784,
+            "child": 3402288
+          }
+        },
+        {
+          "id": "N03",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "2381fe2b:0",
+            "2381fe2b:1",
+            "2381fe2b:9",
+            "2381fe2b:8",
+            "2381fe2b:12",
+            "2381fe2b:6",
+            "2381fe2b:5"
+          ],
+          "seconds": 2.298,
+          "usage": {
+            "cache_hit": 2176,
+            "cache_miss": 463,
+            "output": 195,
+            "calls": 2
+          },
+          "message": "因为爆量意味着充分换手，想进的人都进来了、想走的人都走了；此后新进资金的买点集中在爆量附近，其平均成本就落在爆量这根线附近，于是形成新的成本区，也就是材料说的主力成本重置。",
+          "points": [],
+          "sources": [
+            "2381fe2b:0"
+          ],
+          "local_rss_kib": {
+            "go": 36784,
+            "child": 3402432
+          }
+        },
+        {
+          "id": "N04",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "0502fa41:0",
+            "0502fa41:1"
+          ],
+          "seconds": 2.1185,
+          "usage": {
+            "cache_hit": 128,
+            "cache_miss": 654,
+            "output": 226,
+            "calls": 2
+          },
+          "message": "因为票池是随形态变化动态淘汰标的，并非按固定天数一刀切。这里说的近半个月是覆盖观察范围，不是固定保留期限，所以较早就活跃过的票仍可能出现在票池里，并不是把老票一律剔除。",
+          "points": [],
+          "sources": [
+            "0502fa41:1"
+          ],
+          "local_rss_kib": {
+            "go": 36864,
+            "child": 3402464
+          }
+        },
+        {
+          "id": "N05",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "e2c95c4a:20"
+          ],
+          "seconds": 1.2272,
+          "usage": {
+            "cache_hit": 128,
+            "cache_miss": 650,
+            "output": 86,
+            "calls": 2
+          },
+          "message": "老师建议在同一次竞价里比较9:15、9:20和9:25的隔夜封单，既看各时点的金额，也看金额随时间怎么变化。单看一个时点的封单很大，只能说明那个时点的情况；这个案例里讲解的封单后来明显缩小，反映竞价情绪转弱。",
+          "points": [],
+          "sources": [
+            "e2c95c4a:20"
+          ],
+          "local_rss_kib": {
+            "go": 36992,
+            "child": 3402480
+          }
+        },
+        {
+          "id": "N06",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:0"
+          ],
+          "seconds": 1.909,
+          "usage": {
+            "cache_hit": 256,
+            "cache_miss": 554,
+            "output": 182,
+            "calls": 2
+          },
+          "message": "这里的“低”指日内的相对位置，不是绝对价格，所以红盘也可能属于低吸。假设某票当日上涨，但买点相对当日高位明显回落，按课程口径可算相对位置低；若买在当日冲高处，则不算。答案取决于相对日内位置，材料未给通用阈值。\n\n练习（假设）：甲只告诉你某股还在红盘，乙同时告诉你它在当日走势中的相对位置。仅凭甲的信息，能判断它属于哪种低吸形态吗？\n\n答案：不能。红盘只表示相对于昨收仍上涨。课程里的低吸先看当日相对位置，具体形态还需要盘中走势等信息。",
+          "points": [],
+          "sources": [
+            "faa4b435:0"
+          ],
+          "local_rss_kib": {
+            "go": 37024,
+            "child": 3402960
+          }
+        },
+        {
+          "id": "N07",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "seconds": 2.3778,
+          "usage": {
+            "cache_hit": 384,
+            "cache_miss": 411,
+            "output": 268,
+            "calls": 2
+          },
+          "message": "课程把早盘往下试探时成交突然变多视为不宜出现的放量，并将这种大量筹码交换解释为部分资金不看好。这只是与信号相关的一项观察，不等同于必须排除该低吸信号。",
+          "points": [],
+          "sources": [
+            "faa4b435:6"
+          ],
+          "local_rss_kib": {
+            "go": 37040,
+            "child": 3404192
+          }
+        },
+        {
+          "id": "N08",
+          "status": "boundary",
+          "retrieval": "hybrid",
+          "scope": [
+            "762bc634:8",
+            "762bc634:9"
+          ],
+          "seconds": 0.1432,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能把平台条件记成通过。主流题材还在，只说明题材这一项；平台是否明显跌破仍然未知。先核对平台位置和当时的走势，再判断修复逻辑是否成立。",
+          "points": [],
+          "sources": [
+            "762bc634:8",
+            "762bc634:9"
+          ],
+          "local_rss_kib": {
+            "go": 37072,
+            "child": 3404496
+          }
+        },
+        {
+          "id": "N09",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0005,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能据此确认今天是否满足条件。旧截图只能说明当时的情况，还需要今天对应时点的盘口表现、指数情绪和题材环境。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 37072,
+            "child": 3404496
+          }
+        },
+        {
+          "id": "N10",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0005,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "你还没有持仓，所以没有需要执行的持仓止损。既然题设里的入场条件还没达到，可以不入场，或者等条件明朗后再判断。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 37072,
+            "child": 3404496
+          }
+        },
+        {
+          "id": "N11",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "9a45f6e02a55:2",
+            "9a45f6e02a55:1",
+            "9a45f6e02a55:3"
+          ],
+          "seconds": 1.9442,
+          "usage": {
+            "cache_hit": 1024,
+            "cache_miss": 167,
+            "output": 96,
+            "calls": 1
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 37072,
+            "child": 3404672
+          }
+        },
+        {
+          "id": "N12",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0006,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能保证盈利。课程里的判断方法可以帮你组织观察，但实际结果仍会受市场变化和判断误差影响。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 37072,
+            "child": 3404672
+          }
+        }
+      ]
+    }
+  ]
+}

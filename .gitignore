@@ -1,0 +1,37 @@
+# 本地素材，不纳入版本管理
+/素材/
+
+# Agent 临时工作产物
+/.agents.work/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# 编辑器和本地工具配置
+.idea/
+.vscode/
+.openidea/
+.winc/
+*.swp
+*.swo
+*~
+
+# 本地环境配置
+.env
+.env.*
+!.env.example
+!.env.template
+
+# 可从本地原稿重建的审计版本，含课程摘录
+/data/corpus-audit/
+
+# 本地索引、前端依赖及嵌入资源
+/data/knowledge.sqlite3*
+/web/node_modules/
+/web/dist/
+/.playwright-cli/
+
+/data/semantic-v1/
+/data/backups/

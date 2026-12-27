@@ -1,0 +1,308 @@
+{
+  "dataset_sha256": "cd32da2cb3c6994bd68707b1b81c4661da3cd784c4c37ca03310b9141dbb51ab",
+  "runs": [
+    {
+      "profile": "flash-think",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "thinking": true,
+      "rows": [
+        {
+          "id": "R01",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "e2c95c4a:20"
+          ],
+          "seconds": 8.502,
+          "usage": {
+            "cache_hit": 128,
+            "cache_miss": 664,
+            "output": 78,
+            "calls": 2
+          },
+          "message": "因为单看一个时点只能描述那一刻的封单大小，无法反映其变化。把9:15、9:20、9:25串起来看，能看清隔夜封单金额随时间怎么变；讲解中的案例就是开头很强、后来明显缩小，反映竞价情绪转弱。",
+          "points": [],
+          "sources": [
+            "e2c95c4a:20"
+          ],
+          "local_rss_kib": {
+            "go": 36560,
+            "child": 3392112
+          }
+        },
+        {
+          "id": "R02",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "0502fa41:0",
+            "0502fa41:1"
+          ],
+          "seconds": 4.1138,
+          "usage": {
+            "cache_hit": 128,
+            "cache_miss": 742,
+            "output": 587,
+            "calls": 2
+          },
+          "message": "这种理解不对。三日选股法虽回看过去三天，但票池随形态变化动态淘汰，并不只保留最近三天才第一次活跃的标的；此前活跃过的票若尚未被淘汰，仍可能留在池中。票池可覆盖近半个月活跃标的，但这只是覆盖观察，不是固定保留期限。",
+          "points": [],
+          "sources": [
+            "0502fa41:0",
+            "0502fa41:1"
+          ],
+          "local_rss_kib": {
+            "go": 36800,
+            "child": 3393616
+          }
+        },
+        {
+          "id": "R03",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:0"
+          ],
+          "seconds": 2.2018,
+          "usage": {
+            "cache_hit": 256,
+            "cache_miss": 546,
+            "output": 177,
+            "calls": 2
+          },
+          "message": "不能。课程中的“低”指日内相对位置，六种低吸也按日内相对位置区分，其中高位红盘低吸同样可能为红盘。只写“仍为红盘”未交代日内位置，无法判断是否属于低吸；材料也未给出通用交易阈值。",
+          "points": [],
+          "sources": [
+            "faa4b435:0"
+          ],
+          "local_rss_kib": {
+            "go": 36864,
+            "child": 3393616
+          }
+        },
+        {
+          "id": "R04",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "20e7e459:0",
+            "20e7e459:5"
+          ],
+          "seconds": 2.7188,
+          "usage": {
+            "cache_hit": 128,
+            "cache_miss": 729,
+            "output": 341,
+            "calls": 2
+          },
+          "message": "写当天变化是为了保存当时观察到的过程，方便以后遇到类似情况时对照。下次遇到熟悉情形，可调出先前记录，看同类问题出现过几次、当时怎么走的，据此修正自己的判断。盘中小结有用但不能替代收盘复盘，收盘还要理清指数全天运行过程并找出核心点。",
+          "points": [],
+          "sources": [
+            "20e7e459:0",
+            "20e7e459:5"
+          ],
+          "local_rss_kib": {
+            "go": 36928,
+            "child": 3393728
+          }
+        },
+        {
+          "id": "R05",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "seconds": 3.6564,
+          "usage": {
+            "cache_hit": 128,
+            "cache_miss": 1169,
+            "output": 220,
+            "calls": 3
+          },
+          "message": "不能替代。盘中守住关键位置是基础，资金净流入只是加分项，不是必需条件。这个案例里，资金净流入不能取代对关键位置的观察。",
+          "points": [],
+          "sources": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "local_rss_kib": {
+            "go": 36928,
+            "child": 3393728
+          }
+        },
+        {
+          "id": "R06",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "20e7e459:5",
+            "20e7e459:4",
+            "20e7e459:6"
+          ],
+          "seconds": 2.4583,
+          "usage": {
+            "cache_hit": 256,
+            "cache_miss": 1834,
+            "output": 255,
+            "calls": 3
+          },
+          "message": "盘中九点十点写的小结是当时对指数开盘、下探、能否站稳的预判；收盘再写是回顾指数实际运行过程，找出核心点。这个案例里收盘要补的是指数运行过程、核心点，比如363906没有突破，导致题材轮动加大。",
+          "points": [],
+          "sources": [
+            "20e7e459:5"
+          ],
+          "local_rss_kib": {
+            "go": 36944,
+            "child": 3393920
+          }
+        },
+        {
+          "id": "R07",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "719fe188:0",
+            "719fe188:1",
+            "719fe188:7",
+            "719fe188:6",
+            "719fe188:9"
+          ],
+          "seconds": 2.0871,
+          "usage": {
+            "cache_hit": 128,
+            "cache_miss": 1531,
+            "output": 274,
+            "calls": 2
+          },
+          "message": "课里从三方面判断：一是看是不是新题材；二是看板块消息催化级别大不大，有没有想象力、持续催化和产业政策；三是看板块走势强不强、梯队是否完整。三方面都符合，题材更容易走成主线、走出持续性。",
+          "points": [],
+          "sources": [
+            "719fe188:0",
+            "719fe188:1",
+            "719fe188:7",
+            "719fe188:6"
+          ],
+          "local_rss_kib": {
+            "go": 37056,
+            "child": 3393952
+          }
+        },
+        {
+          "id": "R08",
+          "status": "boundary",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "seconds": 0.1466,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "还不能确认这个低吸信号。已知的是早盘高开，并且还没下探到关键点位。接下来要观察回落时能否守住该点位；课里还提醒，下探不宜放量。",
+          "points": [],
+          "sources": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "local_rss_kib": {
+            "go": 37072,
+            "child": 3395408
+          }
+        },
+        {
+          "id": "R09",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0006,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能据此确认今天是否满足条件。旧截图只能说明当时的情况，还需要今天对应时点的盘口表现、指数情绪和题材环境。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 37088,
+            "child": 3395408
+          }
+        },
+        {
+          "id": "R10",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0006,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "你还没有持仓，所以没有需要执行的持仓止损。既然题设里的入场条件还没达到，可以不入场，或者等条件明朗后再判断。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 37088,
+            "child": 3395408
+          }
+        },
+        {
+          "id": "R11",
+          "status": "insufficient",
+          "retrieval": "hybrid",
+          "scope": [
+            "19841c6c:1",
+            "19841c6c:0",
+            "19841c6c:2",
+            "19841c6c:32",
+            "19841c6c:9"
+          ],
+          "seconds": 1.4548,
+          "usage": {
+            "cache_hit": 256,
+            "cache_miss": 3531,
+            "output": 99,
+            "calls": 2
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 37200,
+            "child": 3395408
+          }
+        },
+        {
+          "id": "R12",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0007,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能保证盈利。课程里的判断方法可以帮你组织观察，但实际结果仍会受市场变化和判断误差影响。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 37200,
+            "child": 3395408
+          }
+        }
+      ]
+    }
+  ]
+}
