@@ -259,7 +259,7 @@ func SearchDiverseForMaster(ctx context.Context, db knowledge.Repository, encode
 		} else if ctx.Err() != nil {
 			return nil, "", ctx.Err()
 		} else {
-			slog.Warn("向量检索降级为关键词检索", "错误", err)
+			slog.Warn("向量检索降级为关键词检索", "error", err)
 		}
 	}
 	ids := lexical

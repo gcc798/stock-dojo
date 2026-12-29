@@ -4,8 +4,6 @@ import (
 	"context"
 	"embed"
 	"errors"
-	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -22,7 +20,8 @@ var assets embed.FS
 
 func main() {
 	if err := run(); err != nil {
-		log.Fatal(err)
+		slog.Error("服务运行失败", "error", err)
+		os.Exit(1)
 	}
 }
 
@@ -102,21 +101,22 @@ func serveGracefully(ctx context.Context, server *http.Server, ka knowledgeAsset
 	done := make(chan error, 1)
 	go func() { done <- server.ListenAndServe() }()
 	slog.Info("服务已启动",
-		"地址", "http://"+server.Addr,
-		"模型", inference.Provider+"/"+inference.Model,
-		"思考", yesNo(inference.Thinking),
-		"大师", fmt.Sprintf("%d位", len(ka.Masters.All())),
-		"知识库", fmt.Sprintf("%d条(扩展%d)", len(ka.Rows), ka.ExtraCount),
-		"专题", fmt.Sprintf("%d个", len(ka.Topics)),
-		"技能", fmt.Sprintf("%d个(skills)", len(skills.All())),
-		"工具", fmt.Sprintf("%d个", len(tools.Specs(nil))),
-		"语料", ka.DataDir,
+		"address", "http://"+server.Addr,
+		"model", inference.Provider+"/"+inference.Model,
+		"thinking", inference.Thinking,
+		"masters", len(ka.Masters.All()),
+		"knowledge", len(ka.Rows),
+		"extra", ka.ExtraCount,
+		"topics", len(ka.Topics),
+		"skills", len(skills.All()),
+		"tools", len(tools.Specs(nil)),
+		"corpus", ka.DataDir,
 	)
 	select {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		slog.Info("服务正在关闭", "原因", "收到中断信号")
+		slog.Info("服务正在关闭", "reason", "收到中断信号")
 		timeout, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := server.Shutdown(timeout); err != nil {

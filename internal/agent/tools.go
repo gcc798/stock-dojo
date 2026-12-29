@@ -140,10 +140,10 @@ func (t *ResolveStockTool) Execute(ctx context.Context, raw json.RawMessage, sta
 			if profile != "" && existing.Profile == "" {
 				existing.Profile = profile
 				if saveErr := t.store.UpsertStock(ctx, existing); saveErr != nil {
-					slog.Warn("回写股票静态画像失败", "req_id", reqID, "代码", existing.Code, "错误", saveErr)
+					slog.Warn("回写股票静态画像失败", "req_id", reqID, "code", existing.Code, "error", saveErr)
 				}
 			}
-			slog.Info("标的识别", "req_id", reqID, "来源", "本地缓存", "查询", query, "标的", fmt.Sprintf("%s(%s)", existing.Name, existing.Code))
+			slog.Info("标的识别", "req_id", reqID, "source", "本地缓存", "query", query, "stock", fmt.Sprintf("%s(%s)", existing.Name, existing.Code))
 			return ToolResult{Content: formatStockInfo(existing, "本地码表命中")}, nil
 		}
 	}
@@ -154,16 +154,16 @@ func (t *ResolveStockTool) Execute(ctx context.Context, raw json.RawMessage, sta
 		if existing, err := t.store.FindStockByNameOrAlias(ctx, candidate); err == nil && existing.Code != "" {
 			if query != "" && query != existing.Name && utf8.RuneCountInString(query) <= maxStockAliasRunes {
 				if aliasErr := t.store.AddStockAlias(ctx, existing.Code, query); aliasErr != nil {
-					slog.Warn("追加股票别名失败", "req_id", reqID, "代码", existing.Code, "别名", query, "错误", aliasErr)
+					slog.Warn("追加股票别名失败", "req_id", reqID, "code", existing.Code, "alias", query, "error", aliasErr)
 				}
 			}
 			if profile != "" && existing.Profile == "" {
 				existing.Profile = profile
 				if saveErr := t.store.UpsertStock(ctx, existing); saveErr != nil {
-					slog.Warn("回写股票静态画像失败", "req_id", reqID, "代码", existing.Code, "错误", saveErr)
+					slog.Warn("回写股票静态画像失败", "req_id", reqID, "code", existing.Code, "error", saveErr)
 				}
 			}
-			slog.Info("标的识别", "req_id", reqID, "来源", "本地缓存", "查询", query, "标的", fmt.Sprintf("%s(%s)", existing.Name, existing.Code))
+			slog.Info("标的识别", "req_id", reqID, "source", "本地缓存", "query", query, "stock", fmt.Sprintf("%s(%s)", existing.Name, existing.Code))
 			return ToolResult{Content: formatStockInfo(existing, "本地码表命中")}, nil
 		}
 	}
@@ -204,9 +204,9 @@ func (t *ResolveStockTool) Execute(ctx context.Context, raw json.RawMessage, sta
 		verified.Profile = profile
 	}
 	if saveErr := t.store.UpsertStock(ctx, *verified); saveErr != nil {
-		slog.Warn("股票码表落库失败", "req_id", reqID, "代码", verified.Code, "错误", saveErr)
+		slog.Warn("股票码表落库失败", "req_id", reqID, "code", verified.Code, "error", saveErr)
 	}
-	slog.Info("标的识别", "req_id", reqID, "来源", "远端核验并落库", "查询", query, "标的", fmt.Sprintf("%s(%s)", verified.Name, verified.Code), "别名", strings.Join(verified.Aliases, ","))
+	slog.Info("标的识别", "req_id", reqID, "source", "远端核验并落库", "query", query, "stock", fmt.Sprintf("%s(%s)", verified.Name, verified.Code), "alias", strings.Join(verified.Aliases, ","))
 	if saved, err := t.store.GetStock(ctx, verified.Code); err == nil {
 		return ToolResult{Content: formatStockInfo(saved, "已核验并写入本地码表")}, nil
 	}
@@ -277,7 +277,7 @@ func (t *FetchStockSnapshotTool) Execute(ctx context.Context, raw json.RawMessag
 				if h.Code == code {
 					info = h
 					if saveErr := t.store.UpsertStock(ctx, info); saveErr != nil {
-						slog.Warn("补写股票基础码表失败", "req_id", reqID, "代码", info.Code, "错误", saveErr)
+						slog.Warn("补写股票基础码表失败", "req_id", reqID, "code", info.Code, "error", saveErr)
 					}
 					break
 				}
@@ -292,7 +292,7 @@ func (t *FetchStockSnapshotTool) Execute(ctx context.Context, raw json.RawMessag
 	defer cancel()
 	snap, err := t.client.FetchSnapshot(fetchCtx, info, t.store)
 	if err != nil {
-		slog.Warn("拉取盘面快照失败", "req_id", reqID, "代码", code, "错误", err)
+		slog.Warn("拉取盘面快照失败", "req_id", reqID, "code", code, "error", err)
 		return ToolResult{Content: fmt.Sprintf("暂时未能拉取 %s 的实时行情数据（%v）。请坦诚告知用户当前行情源波动，基于已知框架引导对方补充盘面，切勿编造股价。", code, err)}, nil
 	}
 	if state != nil {
@@ -300,11 +300,13 @@ func (t *FetchStockSnapshotTool) Execute(ctx context.Context, raw json.RawMessag
 	}
 	slog.Info("行情快照",
 		"req_id", reqID,
-		"标的", fmt.Sprintf("%s(%s)", snap.Stock.Name, snap.Stock.Code),
-		"时段", snap.SessionState,
-		"行情", fmt.Sprintf("%.2f(%+.2f%%)", snap.Quote.Price, snap.Quote.PctChg),
-		"数据", fmt.Sprintf("日K=%d/板块=%d/新闻=%d", len(snap.RecentBars), len(snap.Sectors), len(snap.News)),
-		"缺失", strings.Join(snap.Missing, "、"),
+		"stock", fmt.Sprintf("%s(%s)", snap.Stock.Name, snap.Stock.Code),
+		"session", snap.SessionState,
+		"quote", fmt.Sprintf("%.2f(%+.2f%%)", snap.Quote.Price, snap.Quote.PctChg),
+		"bars", len(snap.RecentBars),
+		"sectors", len(snap.Sectors),
+		"news", len(snap.News),
+		"missing", strings.Join(snap.Missing, "、"),
 	)
 	return ToolResult{Content: market.FormatForPrompt(snap)}, nil
 }
@@ -403,11 +405,11 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, raw json.RawMessage, 
 	}
 	slog.Info("知识检索",
 		"req_id", reqIDOf(state),
-		"大师", masterID,
-		"模式", modeLabel,
-		"词", query,
-		"命中", fmt.Sprintf("%d条", len(bundle.Sources)),
-		"专题", strings.Join(topicNames, "、"),
+		"master", masterID,
+		"mode", modeLabel,
+		"query", query,
+		"hits", len(bundle.Sources),
+		"topics", strings.Join(topicNames, "、"),
 	)
 
 	var b strings.Builder
@@ -532,7 +534,7 @@ func (t *SaveUserMemoryTool) Execute(ctx context.Context, raw json.RawMessage, s
 	if err != nil {
 		return ToolResult{}, err
 	}
-	slog.Info("长期记忆落库", "req_id", reqIDOf(state), "分类", saved.Category, "内容", saved.Content)
+	slog.Info("长期记忆落库", "req_id", reqIDOf(state), "category", saved.Category, "content", saved.Content)
 	return ToolResult{Content: fmt.Sprintf("已写入长期记忆（%s）：%s", saved.Category, saved.Content)}, nil
 }
 
@@ -583,6 +585,6 @@ func (t *LoadSkillTool) Execute(_ context.Context, raw json.RawMessage, state *R
 	if state != nil && len(resolved.ToolNames) > 0 {
 		state.UnlockTools(resolved.ToolNames)
 	}
-	slog.Info("模型按需加载技能", "req_id", reqIDOf(state), "技能", resolved.ID, "解锁工具", strings.Join(resolved.ToolNames, ","))
+	slog.Info("模型按需加载技能", "req_id", reqIDOf(state), "skill", resolved.ID, "tools", strings.Join(resolved.ToolNames, ","))
 	return ToolResult{Content: fmt.Sprintf("### 技能：%s（%s）\n%s", resolved.Name, resolved.ID, resolved.Instructions)}, nil
 }

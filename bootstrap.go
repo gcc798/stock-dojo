@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"os"
 	"strings"
@@ -15,7 +16,7 @@ import (
 	"gpjjv2/internal/store"
 )
 
-// setupLogger 配置简洁的中文终端结构化日志（通过 LOG_LEVEL=debug|info|warn|error 控制级别，默认 info）。
+// setupLogger 配置简洁的终端结构化日志（通过 LOG_LEVEL=debug|info|warn|error 控制级别，默认 info）。
 func setupLogger() {
 	level := slog.LevelInfo
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("LOG_LEVEL"))) {
@@ -26,6 +27,8 @@ func setupLogger() {
 	case "error":
 		level = slog.LevelError
 	}
+	// SetDefault 根据当前文件标志决定是否为标准 log 桥接采集调用位置，随后会清空标志。
+	log.SetFlags(log.Flags() | log.Llongfile)
 	slog.SetDefault(slog.New(&consoleHandler{
 		out:   os.Stderr,
 		level: level,
@@ -33,7 +36,7 @@ func setupLogger() {
 	}))
 }
 
-// consoleHandler 将 slog 记录格式化为紧凑单行中文终端日志，自动前置 req_id 便于串联单次请求全链路。
+// consoleHandler 将 slog 记录格式化为紧凑单行终端日志，自动前置 req_id 便于串联单次请求全链路。
 type consoleHandler struct {
 	out   io.Writer   // 日志输出目标（默认 os.Stderr）
 	level slog.Level  // 最低输出日志级别
@@ -46,7 +49,7 @@ func (h *consoleHandler) Enabled(_ context.Context, level slog.Level) bool {
 	return level >= h.level
 }
 
-// Handle 将单条日志记录格式化为简洁单行中文文本并线程安全地写入输出流。
+// Handle 将单条日志记录格式化为带调用位置的单行文本并线程安全地写入输出流。
 func (h *consoleHandler) Handle(_ context.Context, r slog.Record) error {
 	var reqID string
 	var fields []string
@@ -82,12 +85,15 @@ func (h *consoleHandler) Handle(_ context.Context, r slog.Record) error {
 	var b strings.Builder
 	b.WriteString(r.Time.Format("15:04:05.000"))
 	b.WriteString(" [")
-	b.WriteString(levelTag(r.Level))
+	b.WriteString(strings.ToLower(r.Level.String()))
 	b.WriteString("] ")
 	if reqID != "" {
 		b.WriteByte('[')
 		b.WriteString(reqID)
 		b.WriteString("] ")
+	}
+	if src := r.Source(); src != nil && src.File != "" && src.Line > 0 {
+		fmt.Fprintf(&b, "%s:%d ", src.File, src.Line)
 	}
 	b.WriteString(r.Message)
 	if len(fields) > 0 {
@@ -110,21 +116,8 @@ func (h *consoleHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	return &consoleHandler{out: h.out, level: h.level, mu: h.mu, attrs: merged}
 }
 
-// WithGroup 保持单行扁平中文输出风格，不对属性键追加分组前缀。
+// WithGroup 保持单行扁平输出风格，不对属性键追加分组前缀。
 func (h *consoleHandler) WithGroup(_ string) slog.Handler { return h }
-
-func levelTag(level slog.Level) string {
-	switch {
-	case level < slog.LevelInfo:
-		return "调试"
-	case level < slog.LevelWarn:
-		return "信息"
-	case level < slog.LevelError:
-		return "警告"
-	default:
-		return "错误"
-	}
-}
 
 // knowledgeAssets 汇总启动期核验通过的全部本地知识资产与多大师配置。
 type knowledgeAssets struct {

@@ -185,7 +185,7 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 	if cached, ok := c.snapCache[cacheKey]; ok && now.Before(cached.expiresAt) {
 		snap := *cached.snap
 		c.mu.Unlock()
-		slog.Debug("命中行情内存缓存", "代码", stock.Code, "时段", state)
+		slog.Debug("命中行情内存缓存", "code", stock.Code, "session", state)
 		return &snap, nil
 	}
 	c.mu.Unlock()
@@ -233,7 +233,7 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 				quote.TradeDate = todayStr
 			}
 		} else if tErr == nil && tq.Price > 0 {
-			slog.Warn("东财行情异常，已切腾讯备源", "代码", stock.Code, "东财错误", err)
+			slog.Warn("东财行情异常，已切腾讯备源", "code", stock.Code, "eastmoney_error", err)
 			quote = tq
 			if quote.TradeDate == "" {
 				quote.TradeDate = todayStr
@@ -249,7 +249,7 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 		defer wg.Done()
 		list, err := c.fetchDailyBars(ctx, stock, store, todayStr, state == "盘后收盘")
 		if err != nil || len(list) == 0 {
-			slog.Debug("行情子项拉取失败", "代码", stock.Code, "子项", "近期日K线", "错误", err)
+			slog.Debug("行情子项拉取失败", "code", stock.Code, "item", "近期日K线", "error", err)
 			recordMissing("近期日K线")
 			return
 		}
@@ -262,7 +262,7 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 		defer wg.Done()
 		list, err := c.fetchConcepts(ctx, stock)
 		if err != nil || len(list) == 0 {
-			slog.Debug("行情子项拉取失败", "代码", stock.Code, "子项", "所属概念板块", "错误", err)
+			slog.Debug("行情子项拉取失败", "code", stock.Code, "item", "所属概念板块", "error", err)
 			recordMissing("所属概念板块")
 			return
 		}
@@ -277,7 +277,7 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 		if err == nil {
 			lhb = list
 		} else {
-			slog.Debug("行情子项拉取失败", "代码", stock.Code, "子项", "龙虎榜", "错误", err)
+			slog.Debug("行情子项拉取失败", "code", stock.Code, "item", "龙虎榜", "error", err)
 		}
 	}()
 
@@ -287,7 +287,7 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 		defer wg.Done()
 		list, err := c.fetchNews(ctx, stock)
 		if err != nil {
-			slog.Debug("行情子项拉取失败", "代码", stock.Code, "子项", "近期新闻公告", "错误", err)
+			slog.Debug("行情子项拉取失败", "code", stock.Code, "item", "近期新闻公告", "error", err)
 			recordMissing("近期新闻公告")
 			return
 		}
@@ -312,7 +312,7 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 		defer wg.Done()
 		intra, err := c.fetchIntraday(ctx, stock, quote.PrevClose, quote.OpenPct)
 		if err != nil {
-			slog.Debug("行情子项拉取失败", "代码", stock.Code, "子项", "当日分时", "错误", err)
+			slog.Debug("行情子项拉取失败", "code", stock.Code, "item", "当日分时", "error", err)
 			recordMissing("当日分时")
 			return
 		}
@@ -322,7 +322,7 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 		defer wg.Done()
 		b, err := c.fetchMarketBreadth(ctx, latestDate, indices)
 		if err != nil {
-			slog.Debug("行情子项拉取失败", "代码", stock.Code, "子项", "涨停情绪池", "错误", err)
+			slog.Debug("行情子项拉取失败", "code", stock.Code, "item", "涨停情绪池", "error", err)
 			recordMissing("全市场涨停情绪池")
 			return
 		}
@@ -343,7 +343,7 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 	}
 	if store != nil && stock.Code != "" && stock.Name != "" {
 		if err := store.UpsertStock(ctx, stock); err != nil {
-			slog.Warn("回写股票行业概念失败", "代码", stock.Code, "错误", err)
+			slog.Warn("回写股票行业概念失败", "code", stock.Code, "error", err)
 		}
 	}
 
@@ -507,7 +507,7 @@ func (c *Client) fetchDailyBars(ctx context.Context, stock StockInfo, store Regi
 		var cacheErr error
 		cached, cacheErr = store.GetRecentBars(ctx, stock.Code, defaultRecentBarDays)
 		if cacheErr != nil {
-			slog.Debug("读取本地日K缓存失败", "代码", stock.Code, "错误", cacheErr)
+			slog.Debug("读取本地日K缓存失败", "code", stock.Code, "error", cacheErr)
 		}
 	}
 	limit := defaultRecentBarDays
@@ -532,9 +532,9 @@ func (c *Client) fetchDailyBars(ctx context.Context, stock StockInfo, store Regi
 		}
 		if len(toSave) > 0 {
 			if err := store.SaveDailyBars(ctx, stock.Code, toSave); err != nil {
-				slog.Warn("历史日K落库失败", "代码", stock.Code, "错误", err)
+				slog.Warn("历史日K落库失败", "code", stock.Code, "error", err)
 			} else {
-				slog.Debug("历史日K已落库", "代码", stock.Code, "条数", len(toSave))
+				slog.Debug("历史日K已落库", "code", stock.Code, "count", len(toSave))
 			}
 		}
 	}

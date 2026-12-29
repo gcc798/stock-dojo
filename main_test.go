@@ -3,13 +3,16 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"gpjjv2/internal/agent"
 	"gpjjv2/internal/knowledge"
 	"gpjjv2/internal/retrieval"
 	"gpjjv2/internal/store"
+	"log"
 	"log/slog"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -193,25 +196,44 @@ func TestCatalogAndStreamFallback(t *testing.T) {
 
 func TestConsoleHandlerFormat(t *testing.T) {
 	var buf bytes.Buffer
-	logger := slog.New(&consoleHandler{out: &buf, level: slog.LevelInfo, mu: &sync.Mutex{}})
-	logger.Debug("调试信息默认不输出", "代码", "300059")
-	logger.Info("收到提问", "req_id", "r-0001", "方式", "流式", "提问", "宁王今天为什么跌？", "空字段", "")
-	logger.Warn("东财行情异常，已切腾讯备源", "req_id", "r-0001", "代码", "300750")
-
+	handler := &consoleHandler{out: &buf, level: slog.LevelInfo, mu: &sync.Mutex{}}
+	logger := slog.New(handler).With("req_id", "r-0001")
+	logger.Debug("不应输出")
+	_, file, line, _ := runtime.Caller(0)
+	logger.Info("收到提问", "mode", "stream", "question", "宁王 今天", "empty", "")
+	logger.Warn("行情降级", "code", "300750")
+	logger.Error("对话失败", "error", "timeout")
 	out := buf.String()
-	if strings.Contains(out, "调试信息默认不输出") {
-		t.Fatalf("Info 级别不应输出 Debug 日志：%s", out)
+	want := fmt.Sprintf(`[info] [r-0001] %s:%d 收到提问 | mode=stream question="宁王 今天"`, file, line+1)
+	if !strings.Contains(out, want) || !strings.Contains(out, "[warn] [r-0001]") || !strings.Contains(out, "[error] [r-0001]") || strings.Contains(out, "empty=") || strings.Count(out, "\n") != 3 {
+		t.Fatalf("日志格式或过滤异常：\n%s", out)
 	}
-	if !strings.Contains(out, "[信息] [r-0001] 收到提问 | 方式=流式 提问=宁王今天为什么跌？") {
-		t.Fatalf("中文结构化日志格式异常：%s", out)
+	t.Log(out)
+	buf.Reset()
+	if err := handler.Handle(t.Context(), slog.Record{Level: slog.LevelDebug, Message: "无调用位置"}); err != nil {
+		t.Fatal(err)
 	}
-	if strings.Contains(out, "空字段=") {
-		t.Fatalf("空值字段应自动省略：%s", out)
+	if !strings.HasSuffix(buf.String(), "[debug] 无调用位置\n") {
+		t.Fatal(buf.String())
 	}
-	if !strings.Contains(out, "[警告] [r-0001] 东财行情异常，已切腾讯备源 | 代码=300750") {
-		t.Fatalf("警告级别日志格式异常：%s", out)
+}
+
+func TestStandardLogSource(t *testing.T) {
+	old, flags, writer := slog.Default(), log.Flags(), log.Writer()
+	t.Cleanup(func() {
+		slog.SetDefault(old)
+		log.SetOutput(writer)
+		log.SetFlags(flags)
+	})
+	t.Setenv("LOG_LEVEL", "info")
+	setupLogger()
+	var buf bytes.Buffer
+	slog.Default().Handler().(*consoleHandler).out = &buf
+	_, file, line, _ := runtime.Caller(0)
+	log.Print("goose: no migrations to run")
+	if !strings.Contains(buf.String(), fmt.Sprintf("[info] %s:%d goose:", file, line+1)) {
+		t.Fatal(buf.String())
 	}
-	t.Log("\n" + out)
 }
 
 func TestDiskSkillsAndMemoryRoutes(t *testing.T) {

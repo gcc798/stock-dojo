@@ -40,20 +40,6 @@ func previewText(text string, limit int) string {
 	return string(runes[:limit]) + "…"
 }
 
-func yesNo(ok bool) string {
-	if ok {
-		return "是"
-	}
-	return "否"
-}
-
-func retrievalLabel(kind string) string {
-	if kind == "hybrid" {
-		return "混合检索"
-	}
-	return "关键词检索"
-}
-
 // chatStore 同时提供知识检索、会话持久化、用户长期记忆与本地股票静态码表存储能力。
 type chatStore interface {
 	knowledge.Repository
@@ -69,7 +55,7 @@ func loadSessionContext(ctx context.Context, deps serverDeps, reqID string, req 
 		chat, err := deps.Store.GetChat(ctx, req.ChatID)
 		if err != nil {
 			if !errors.Is(err, knowledge.ErrMissing) {
-				slog.Warn("读取会话历史失败", "req_id", reqID, "会话", req.ChatID, "错误", err)
+				slog.Warn("读取会话历史失败", "req_id", reqID, "chat_id", req.ChatID, "error", err)
 			}
 		} else {
 			stored = chat
@@ -97,7 +83,7 @@ func loadSessionContext(ctx context.Context, deps serverDeps, reqID string, req 
 	if deps.Store != nil {
 		list, err := deps.Store.ListMemories(ctx)
 		if err != nil {
-			slog.Warn("读取长期记忆失败", "req_id", reqID, "错误", err)
+			slog.Warn("读取长期记忆失败", "req_id", reqID, "error", err)
 		} else {
 			memories = list
 		}
@@ -112,7 +98,7 @@ func persistTurn(ctx context.Context, db knowledge.HistoryStore, chatID, masterI
 	}
 	saved, err := db.AppendTurnForMaster(ctx, chatID, masterID, knowledge.Turn{Question: question, Answer: answer})
 	if err != nil {
-		slog.Warn("保存会话失败", "会话", chatID, "大师", masterID, "错误", err)
+		slog.Warn("保存会话失败", "chat_id", chatID, "master", masterID, "error", err)
 		return knowledge.Chat{}, false
 	}
 	return saved, true
@@ -128,13 +114,13 @@ func handleChat(c *gin.Context, deps serverDeps, req askRequest) (knowledge.Answ
 	masterID, session, memories := loadSessionContext(ctx, deps, reqID, req)
 	slog.Info("收到提问",
 		"req_id", reqID,
-		"方式", "同步",
-		"大师", masterID,
-		"会话", req.ChatID,
-		"热窗口", fmt.Sprintf("%d条", len(session.RecentHistory)),
-		"摘要", yesNo(session.Summary != ""),
-		"记忆", fmt.Sprintf("%d条", len(memories)),
-		"提问", previewText(req.Question, questionPreviewRunes),
+		"mode", "sync",
+		"master", masterID,
+		"chat_id", req.ChatID,
+		"history", len(session.RecentHistory),
+		"summary", session.Summary != "",
+		"memories", len(memories),
+		"question", previewText(req.Question, questionPreviewRunes),
 	)
 
 	var usage retrieval.Usage
@@ -168,21 +154,23 @@ func handleChat(c *gin.Context, deps serverDeps, req askRequest) (knowledge.Answ
 		setUsageHeaders(c, usage, calls)
 	}
 	if err != nil {
-		slog.Error("对话失败", "req_id", reqID, "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "错误", err)
+		slog.Error("对话失败", "req_id", reqID, "duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "error", err)
 		return knowledge.Answer{}, err
 	}
 	_, persisted := persistTurn(ctx, deps.Store, req.ChatID, masterID, req.Question, answer)
 	slog.Info("回复完成",
 		"req_id", reqID,
-		"耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()),
-		"首字", formatMS(firstTokenMS),
-		"检索", retrievalLabel(retrievalKind),
-		"依据", fmt.Sprintf("%d条", len(answer.Sources)),
-		"盘面", yesNo(answer.Market != nil),
-		"降级", yesNo(isFallback),
-		"落库", yesNo(persisted),
-		"模型调用", fmt.Sprintf("%d次", calls),
-		"Token", fmt.Sprintf("命中%d/未命中%d/输出%d", usage.CacheHit, usage.CacheMiss, usage.Output),
+		"duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()),
+		"ttft", formatMS(firstTokenMS),
+		"retrieval", retrievalKind,
+		"sources", len(answer.Sources),
+		"market", answer.Market != nil,
+		"fallback", isFallback,
+		"persisted", persisted,
+		"model_calls", calls,
+		"cache_hit_tokens", usage.CacheHit,
+		"cache_miss_tokens", usage.CacheMiss,
+		"output_tokens", usage.Output,
 	)
 	c.Header("X-Chat-Retrieval", retrievalKind)
 	c.Header("X-Chat-Evidence", evidenceIDs(answer.Sources))
@@ -222,13 +210,13 @@ func handleChatStream(c *gin.Context, deps serverDeps, req askRequest) {
 	masterID, session, memories := loadSessionContext(ctx, deps, reqID, req)
 	slog.Info("收到提问",
 		"req_id", reqID,
-		"方式", "流式",
-		"大师", masterID,
-		"会话", req.ChatID,
-		"热窗口", fmt.Sprintf("%d条", len(session.RecentHistory)),
-		"摘要", yesNo(session.Summary != ""),
-		"记忆", fmt.Sprintf("%d条", len(memories)),
-		"提问", previewText(req.Question, questionPreviewRunes),
+		"mode", "stream",
+		"master", masterID,
+		"chat_id", req.ChatID,
+		"history", len(session.RecentHistory),
+		"summary", session.Summary != "",
+		"memories", len(memories),
+		"question", previewText(req.Question, questionPreviewRunes),
 	)
 
 	var usage retrieval.Usage
@@ -273,9 +261,9 @@ func handleChatStream(c *gin.Context, deps serverDeps, req askRequest) {
 	})
 	if err != nil {
 		if ctx.Err() != nil {
-			slog.Info("对话已取消", "req_id", reqID, "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()))
+			slog.Info("对话已取消", "req_id", reqID, "duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()))
 		} else {
-			slog.Error("对话失败", "req_id", reqID, "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "错误", err)
+			slog.Error("对话失败", "req_id", reqID, "duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "error", err)
 			sendEvent("error", map[string]string{"error": "回复传输中途中断，请重新发送或稍后再试。"})
 		}
 		return
@@ -284,16 +272,18 @@ func handleChatStream(c *gin.Context, deps serverDeps, req askRequest) {
 	saved, persisted := persistTurn(ctx, deps.Store, req.ChatID, masterID, req.Question, answer)
 	slog.Info("回复完成",
 		"req_id", reqID,
-		"大师", masterID,
-		"耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()),
-		"首字", formatMS(firstTokenMS),
-		"检索", retrievalLabel(retrievalKind),
-		"依据", fmt.Sprintf("%d条", len(answer.Sources)),
-		"盘面", yesNo(answer.Market != nil),
-		"降级", yesNo(isFallback),
-		"落库", yesNo(persisted),
-		"模型调用", fmt.Sprintf("%d次", calls),
-		"Token", fmt.Sprintf("命中%d/未命中%d/输出%d", usage.CacheHit, usage.CacheMiss, usage.Output),
+		"master", masterID,
+		"duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()),
+		"ttft", formatMS(firstTokenMS),
+		"retrieval", retrievalKind,
+		"sources", len(answer.Sources),
+		"market", answer.Market != nil,
+		"fallback", isFallback,
+		"persisted", persisted,
+		"model_calls", calls,
+		"cache_hit_tokens", usage.CacheHit,
+		"cache_miss_tokens", usage.CacheMiss,
+		"output_tokens", usage.Output,
 	)
 	sendEvent("done", map[string]any{
 		"answer":    answer,

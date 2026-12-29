@@ -99,7 +99,7 @@ func (rt *Runtime) Run(ctx context.Context, req Request, sink EventSink) (knowle
 	for _, s := range matchedSkills {
 		resolved, err := rt.Skills.Resolve(s)
 		if err != nil {
-			slog.Warn("按需加载技能正文失败，跳过该技能", "req_id", state.RequestID, "技能", s.ID, "错误", err)
+			slog.Warn("按需加载技能正文失败，跳过该技能", "req_id", state.RequestID, "skill", s.ID, "error", err)
 			continue
 		}
 		activeSkills = append(activeSkills, resolved)
@@ -114,9 +114,9 @@ func (rt *Runtime) Run(ctx context.Context, req Request, sink EventSink) (knowle
 	}
 	slog.Info("技能路由",
 		"req_id", state.RequestID,
-		"大师", master.Name,
-		"技能", strings.Join(skillNames, "、"),
-		"工具", strings.Join(allowedTools, ","),
+		"master", master.Name,
+		"skills", strings.Join(skillNames, "、"),
+		"tools", strings.Join(allowedTools, ","),
 	)
 
 	// 2：拼装系统提示词（当前大师思想总纲 + 跨会话长期记忆 + 激活技能正文 + 未激活技能目录），并创建请求栈私有的推理配置副本。
@@ -180,7 +180,7 @@ func (rt *Runtime) runToolLoop(
 			if wroteDelta {
 				return knowledge.Answer{}, false, err
 			}
-			slog.Warn("模型调用失败，改走离线兜底", "req_id", state.RequestID, "供应商", inference.Provider, "步数", step+1, "错误", err)
+			slog.Warn("模型调用失败，改走离线兜底", "req_id", state.RequestID, "provider", inference.Provider, "step", step+1, "error", err)
 			return rt.fallbackAnswer(ctx, req, state, emit), true, nil
 		}
 
@@ -188,9 +188,9 @@ func (rt *Runtime) runToolLoop(
 		if len(res.ToolCalls) == 0 {
 			slog.Info("模型完成输出",
 				"req_id", state.RequestID,
-				"步数", fmt.Sprintf("第%d步", step+1),
-				"耗时", fmt.Sprintf("%dms", time.Since(stepStart).Milliseconds()),
-				"字数", fmt.Sprintf("%d字", utf8.RuneCountInString(res.Content)),
+				"step", step+1,
+				"duration", fmt.Sprintf("%dms", time.Since(stepStart).Milliseconds()),
+				"chars", utf8.RuneCountInString(res.Content),
 			)
 			if !wroteDelta {
 				rt.emitMeta(state, emit)
@@ -208,9 +208,9 @@ func (rt *Runtime) runToolLoop(
 		}
 		slog.Info("模型决定调工具",
 			"req_id", state.RequestID,
-			"步数", fmt.Sprintf("第%d步", step+1),
-			"耗时", fmt.Sprintf("%dms", time.Since(stepStart).Milliseconds()),
-			"工具", strings.Join(callNames, ","),
+			"step", step+1,
+			"duration", fmt.Sprintf("%dms", time.Since(stepStart).Milliseconds()),
+			"tools", strings.Join(callNames, ","),
 		)
 
 		// 1：记录 assistant 工具调用意图（按 DeepSeek 规范保留 reasoning_content）。
@@ -251,11 +251,11 @@ func (rt *Runtime) executeToolCallsParallel(ctx context.Context, calls []retriev
 			res, err := rt.Tools.Execute(ctx, call.Name, json.RawMessage(call.Arguments), state)
 			elapsed := time.Since(started).Milliseconds()
 			if err != nil {
-				slog.Warn("工具执行失败", "req_id", state.RequestID, "工具", call.Name, "耗时", fmt.Sprintf("%dms", elapsed), "参数", compactArgs(call.Arguments), "错误", err)
+				slog.Warn("工具执行失败", "req_id", state.RequestID, "tool", call.Name, "duration", fmt.Sprintf("%dms", elapsed), "args", compactArgs(call.Arguments), "error", err)
 				out[idx] = fmt.Sprintf("工具 %s 执行失败：%v", call.Name, err)
 				return
 			}
-			slog.Info("工具执行完成", "req_id", state.RequestID, "工具", call.Name, "耗时", fmt.Sprintf("%dms", elapsed), "参数", compactArgs(call.Arguments), "返回", fmt.Sprintf("%d字", utf8.RuneCountInString(res.Content)))
+			slog.Info("工具执行完成", "req_id", state.RequestID, "tool", call.Name, "duration", fmt.Sprintf("%dms", elapsed), "args", compactArgs(call.Arguments), "result_chars", utf8.RuneCountInString(res.Content))
 			out[idx] = res.Content
 		}(i, tc)
 	}
@@ -342,7 +342,7 @@ func (rt *Runtime) runWithDeterministicPlan(
 		if wroteDelta {
 			return knowledge.Answer{}, false, err
 		}
-		slog.Warn("本地模型失败，改走离线兜底", "req_id", state.RequestID, "供应商", inference.Provider, "错误", err)
+		slog.Warn("本地模型失败，改走离线兜底", "req_id", state.RequestID, "provider", inference.Provider, "error", err)
 		return rt.fallbackAnswer(ctx, req, state, emit), true, nil
 	}
 	answer := rt.assembleAnswer(text, state)
@@ -366,7 +366,7 @@ func (rt *Runtime) fallbackAnswer(ctx context.Context, req Request, state *RunSt
 	if len(sources) == 0 && len(topics) == 0 {
 		args, _ := json.Marshal(map[string]string{"query": req.Question})
 		if _, err := rt.Tools.Execute(ctx, "search_knowledge", args, state); err != nil {
-			slog.Warn("离线兜底知识检索失败", "req_id", state.RequestID, "错误", err)
+			slog.Warn("离线兜底知识检索失败", "req_id", state.RequestID, "error", err)
 		}
 		_, topics, sources, snap = state.SnapshotMeta()
 	}

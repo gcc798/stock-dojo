@@ -145,7 +145,7 @@ func (m *ContextManager) compactTurns(
 		{Role: "user", Content: input.String()},
 	}, maxSummaryTokens, false, retrieval.StreamCallbacks{})
 	if err != nil {
-		slog.Warn("会话上下文压缩失败，沿用现有窗口", "req_id", reqID, "会话", chatID, "范围", fmt.Sprintf("第%d~%d轮", fromTurn+1, toTurn), "错误", err)
+		slog.Warn("会话上下文压缩失败，沿用现有窗口", "req_id", reqID, "chat_id", chatID, "turns", fmt.Sprintf("%d-%d", fromTurn+1, toTurn), "error", err)
 		return "", false
 	}
 	newSummary = clipCompactText(strings.TrimSpace(newSummary), maxSummaryRunes)
@@ -157,22 +157,22 @@ func (m *ContextManager) compactTurns(
 	if m.Store != nil && chatID != "" {
 		updated, saveErr := m.Store.UpdateSessionSummary(ctx, chatID, fromTurn, toTurn, newSummary)
 		if saveErr != nil {
-			slog.Warn("会话摘要落库失败", "req_id", reqID, "会话", chatID, "错误", saveErr)
+			slog.Warn("会话摘要落库失败", "req_id", reqID, "chat_id", chatID, "error", saveErr)
 			return "", false
 		}
 		if !updated {
-			slog.Debug("会话摘要已被并发请求更新，跳过覆盖", "req_id", reqID, "会话", chatID, "期望轮次", fromTurn)
+			slog.Debug("会话摘要已被并发请求更新，跳过覆盖", "req_id", reqID, "chat_id", chatID, "expected_turn", fromTurn)
 			return "", false
 		}
 	}
 
 	slog.Info("会话上下文压缩完成",
 		"req_id", reqID,
-		"会话", chatID,
-		"范围", fmt.Sprintf("第%d~%d轮", fromTurn+1, toTurn),
-		"压缩前", fmt.Sprintf("%d字", rawRunes),
-		"压缩后", fmt.Sprintf("%d字", utf8.RuneCountInString(newSummary)),
-		"耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()),
+		"chat_id", chatID,
+		"turns", fmt.Sprintf("%d-%d", fromTurn+1, toTurn),
+		"before_chars", rawRunes,
+		"after_chars", utf8.RuneCountInString(newSummary),
+		"duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()),
 	)
 	return newSummary, true
 }

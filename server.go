@@ -229,7 +229,7 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 	reqID := nextRequestID()
 	started := time.Now()
 	master := deps.Masters.Resolve(req.MasterID)
-	slog.Info("原文检索开始", "req_id", reqID, "大师", master.ID, "模式", req.Mode, "会话", req.ChatID, "提问", previewText(req.Question, 48))
+	slog.Info("原文检索开始", "req_id", reqID, "master", master.ID, "mode", req.Mode, "chat_id", req.ChatID, "question", previewText(req.Question, 48))
 	cards := master.Catalog.Cards
 	card := knowledge.Match(cards, req.Question, req.Previous)
 	if knowledge.Boundary(req.Question) == "" && (req.Mode == "search" || req.Mode == "extract" || card == nil) {
@@ -245,7 +245,7 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 			rows, notice, err = retrieval.SearchDiverseForMaster(ctx, deps.Store, deps.Encoder, master.ID, req.Question)
 		}
 		if err != nil {
-			slog.Error("原文检索失败", "req_id", reqID, "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "错误", err)
+			slog.Error("原文检索失败", "req_id", reqID, "duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "error", err)
 			c.Status(http.StatusInternalServerError)
 			return
 		}
@@ -260,11 +260,11 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 					a.Points = append(a.Points, card.DisplayPoints()...)
 				}
 				persistTurn(ctx, deps.Store, req.ChatID, master.ID, req.Question, a)
-				slog.Info("原文检索完成", "req_id", reqID, "模式", "摘录", "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "依据", fmt.Sprintf("%d条", len(a.Sources)), "要点", fmt.Sprintf("%d条", len(a.Points)))
+				slog.Info("原文检索完成", "req_id", reqID, "mode", "摘录", "duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "sources", len(a.Sources), "points", len(a.Points))
 				c.JSON(http.StatusOK, a)
 				return
 			}
-			slog.Warn("原文摘录降级", "req_id", reqID, "错误", err)
+			slog.Warn("原文摘录降级", "req_id", reqID, "error", err)
 			notice += " · 推理模型暂不可用，改为显示候选原文。"
 		}
 		if len(rows) == 0 {
@@ -274,18 +274,18 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 		}
 		ans := knowledge.Answer{Title: "检索知识原文", Message: notice, Sources: rows}
 		persistTurn(ctx, deps.Store, req.ChatID, master.ID, req.Question, ans)
-		slog.Info("原文检索完成", "req_id", reqID, "模式", "查原文", "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "依据", fmt.Sprintf("%d条", len(rows)))
+		slog.Info("原文检索完成", "req_id", reqID, "mode", "查原文", "duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "sources", len(rows))
 		c.JSON(http.StatusOK, ans)
 		return
 	}
 	a, err := knowledge.Ask(ctx, deps.Store, cards, req.Question, req.Previous)
 	if err != nil {
-		slog.Error("原文检索失败", "req_id", reqID, "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "错误", err)
+		slog.Error("原文检索失败", "req_id", reqID, "duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "error", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "知识库查询或校验失败"})
 		return
 	}
 	persistTurn(ctx, deps.Store, req.ChatID, master.ID, req.Question, a)
-	slog.Info("原文检索完成", "req_id", reqID, "模式", "专题卡片", "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "依据", fmt.Sprintf("%d条", len(a.Sources)), "专题", a.Topic)
+	slog.Info("原文检索完成", "req_id", reqID, "mode", "专题卡片", "duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "sources", len(a.Sources), "topic", a.Topic)
 	c.JSON(http.StatusOK, a)
 }
 

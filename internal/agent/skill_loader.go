@@ -212,9 +212,9 @@ func (r *SkillRegistry) loadSkillInstructionsCached(skill Skill) (string, error)
 	r.mu.Unlock()
 
 	if wasLoaded {
-		slog.Info("技能热加载", "技能", skill.ID, "文件", skill.FilePath)
+		slog.Info("技能热加载", "skill", skill.ID, "file", skill.FilePath)
 	} else {
-		slog.Debug("技能按需加载", "技能", skill.ID, "文件", skill.FilePath)
+		slog.Debug("技能按需加载", "skill", skill.ID, "file", skill.FilePath)
 	}
 	return body, nil
 }
