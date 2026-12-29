@@ -1,6 +1,8 @@
-# 股道研习室 · 多大师股票知识库与零框架 Agent 平台
+# 股道研习室（`stock-dojo`）· 多大师股票知识库与零框架 Agent 平台
 
 一个**开箱可用、零第三方 Agent 框架**的本机多大师个人股票知识库与拟人化分析平台（内置首位大师「来去由心」，支持按目录无限扩展更多流派大师）。
+
+> **声明**：本项目为个人学习整理与零框架 Go Agent 工程实践开源项目，非任何机构或个人官方出品；行情数据与推演分析仅供学习交流参考，不构成任何投资建议或收益保证。
 
 - **实用价值**：融合“来去由心”多来源交易知识库（406 份逐字稿 + 外部文章/复盘/笔记扩展）与免费 A 股盘中实时/盘后多维行情，以第一人称自然中文陪你系统学战法、拆解个股涨跌原因、推演大盘与持仓，并自动沉淀本地股票码表、会话历史与个人长期记忆。
 - **学习价值**：不依赖 LangChain / CrewAI，用清晰可读的纯 Go（零额外框架依赖）完整实现了 **全局只读单例 `Runtime`、`ToolRegistry`、磁盘 `skills/*/SKILL.md` 三层渐进式按需加载与热更新、热窗口 + 惰性滚动摘要压缩、跨会话长期记忆、混合检索与中文结构化日志**，适合作为从零掌握生产级 Agent 工程的实战教材。
@@ -11,7 +13,7 @@
 
 | 能力模块 | 说明 |
 | :--- | :--- |
-| **第一人称自然对话（SSE 流式）** | 融合 [`mind.json`](knowledge/mind.json) 六层思想总纲、[`topics.json`](knowledge/topics.json) 12 个跨来源专题与全文/语义混合检索，自然对话而非机械拼接原文；标题旁折叠展示「盘面快照」与「参考依据」 |
+| **第一人称自然对话（SSE 流式）** | 融合 [`masters/laiquyouxin/mind.json`](masters/laiquyouxin/mind.json) 六层思想总纲、[`topics.json`](masters/laiquyouxin/topics.json) 12 个跨来源专题与全文/语义混合检索，自然对话而非机械拼接原文；标题旁折叠展示「盘面快照」与「参考依据」 |
 | **盘中实时 / 盘后个股涨跌归因** | 问“300059 / 东财 / 宁王今天为什么跌”时，Agent 自主核验代码 → 拉取 5 维免费公开盘面（实时价、分时节奏、近 20 日 K、宽基指数、涨停炸板情绪池、所属板块、龙虎榜、公告新闻）→ 联动知识库按四层大局观拆解 |
 | **静态数据自沉淀（越用越快）** | 首次识别的新股票代码、俗称别名（如“宁王→300750”）、行业概念、主营画像与已收盘日 K 线永久落库 SQLite，下次 0ms 命中不再问模型 |
 | **磁盘 `SKILL.md` 按需加载与热更新** | [`skills/`](skills/) 目录存放标准 `SKILL.md`；启动仅扫元数据索引，命中时按需加载正文，直接编辑 Markdown 下一轮即生效，无需重编译 |
@@ -49,7 +51,7 @@ make run
 
 浏览器打开 **`http://127.0.0.1:8787`** 即可开始对话。
 
-> 首次启动如果没有本机语料，请先按下方「三、准备与扩展知识库数据」生成语料索引。如果只想快速体验外部文章/笔记入库，也可以直接用 `scripts/ingest_knowledge.py` 导入你自己的 Markdown 文件。
+> **零素材开箱即跑**：刚 `git clone` 下来没有本机全量逐字稿语料时，程序会自动从 `masters/` 下的思想总纲与专题目录生成内置种子知识库并自动创建 `data/` 目录，填好 API Key 后可直接聊天、查 A 股实时/盘后行情、体验完整多步 Agent 与记忆系统；后续可随时用 `scripts/ingest_knowledge.py` 导入你自己的 Markdown/TXT 文档扩充知识库。
 
 ### 3. 环境变量配置一览（`.env` 或进程环境变量）
 
@@ -150,11 +152,11 @@ go test -tags sqlite_fts5 -race ./...
 │   └── store/          # SQLite 存储与 Goose 迁移（索引、会话、摘要、长期记忆、股票码表/日K）
 ├── masters/            # 多大师配置目录（按 masters/<id>/ 隔离 mind.json 与 topics.json，扩展指南见 masters/README.md）
 ├── skills/             # 磁盘领域技能目录（SKILL.md，按需加载 + 修改即热更新）
-├── knowledge/          # 静态知识配置（mind.json、topics.json、cards.json、review.json）
+├── knowledge/          # 可选人工核验教学卡与修订清单（cards.json、review.json）
 ├── web/                # React 19 + TypeScript + Vite 前端源码（构建后嵌入 Go 二进制）
-├── docs/               # 正式工程架构与原理解析指南（含 archive/ 早期规划与评测归档）
+├── docs/               # 正式工程架构与原理解析指南（推荐首先阅读）
 ├── scripts/            # Python 离线数据脚本（语料审计、外部知识导入、专题校验、在线备份）
-├── evaluation/         # 本机 Jina 向量服务（semantic.py）与问答回归评测集
+├── evaluation/         # 本机 Jina 向量服务（semantic.py）与开发样例集
 ├── tests/              # Python 脚本单元测试
 ├── data/               # [本机私有，不入 Git] SQLite 数据库、语料审计、向量矩阵与扩展知识库
 └── 素材/               # [本机私有，不入 Git] 原始逐字稿素材
@@ -172,7 +174,6 @@ go test -tags sqlite_fts5 -race ./...
 
 ---
 
-## 七、历史规划与评测归档
+## 七、开源协议
 
-早期的产品定位演进、硬件模型压测与语料审计过程记录已统一归档至 [`docs/archive/`](docs/archive/) 供追溯参考（当前线上真实架构与实现以 [`docs/`](docs/) 正式指南为准）：
-- [AI 股票知识库规划设计](docs/archive/AI股票知识库规划设计.md) · [第一轮语料审计与样本](docs/archive/语料审计与样本.md) · [技术方案与本机模型评估](docs/archive/技术方案与本机模型评估.md) · [模型本地测试记录](docs/archive/模型本地测试记录.md) · [问题记录与测试验收](docs/archive/问题记录与测试验收.md)
+本项目基于 [MIT License](LICENSE) 开源，欢迎学习、交流与基于本架构扩展自己的多大师知识库。

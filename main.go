@@ -46,9 +46,12 @@ func run() error {
 	}
 	defer db.Close()
 
-	// 2：加载磁盘技能目录、装配本机向量编码器、免费行情客户端、全局只读单例 Runtime 与会话上下文管理器。
-	encoder := &retrieval.Encoder{DataDir: ka.DataDir}
-	defer encoder.Close()
+	// 2：加载磁盘技能目录、装配本机向量编码器（内置种子模式下跳过 Python 编码器直接走 FTS5）、免费行情客户端与只读单例 Runtime。
+	var encoder *retrieval.Encoder
+	if ka.DataDir != "" && ka.DataDir != "built-in-seed" {
+		encoder = &retrieval.Encoder{DataDir: ka.DataDir}
+		defer encoder.Close()
+	}
 	marketClient := market.NewClient()
 	skills, err := agent.LoadSkillsDir("skills", true)
 	if err != nil {

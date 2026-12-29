@@ -9,8 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CORPUS = ROOT / 'data/corpus-audit/full-v1/corpus.jsonl'
-MIND_PATH = ROOT / 'knowledge/mind.json'
-TOPICS_PATH = ROOT / 'knowledge/topics.json'
+MIND_PATH = ROOT / 'masters/laiquyouxin/mind.json'
+TOPICS_PATH = ROOT / 'masters/laiquyouxin/topics.json'
 
 
 def load_searchable_passages(corpus_path: Path) -> dict[str, dict[str, object]]:

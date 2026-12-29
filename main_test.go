@@ -299,4 +299,17 @@ func TestDiskSkillsAndMemoryRoutes(t *testing.T) {
 	if catRes.Code != 200 || !strings.Contains(catRes.Body.String(), `"active_master":"laiquyouxin"`) || !strings.Contains(catRes.Body.String(), `"masters":[`) {
 		t.Fatalf("多大师目录接口返回异常：%d %s", catRes.Code, catRes.Body.String())
 	}
+
+	// 4：验证冷启动场景（无本地 corpus-audit 语料时）可从 masters/ 生成内置种子片段并支持 FTS5 检索。
+	seedRows := seedPassagesFromMasters(masters)
+	if len(seedRows) == 0 {
+		t.Fatal("冷启动内置种子知识片段不应为空")
+	}
+	if err := db.Replace(t.Context(), seedRows); err != nil {
+		t.Fatalf("写入冷启动种子索引失败：%v", err)
+	}
+	hits, err := db.SearchForMaster(t.Context(), "laiquyouxin", "竞价三一")
+	if err != nil || len(hits) == 0 {
+		t.Fatalf("冷启动种子知识库应可检索竞价三一：hits=%+v err=%v", hits, err)
+	}
 }

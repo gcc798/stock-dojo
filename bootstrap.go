@@ -9,6 +9,7 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -138,27 +139,38 @@ func config(path string, v any) error {
 	return json.Unmarshal(raw, v)
 }
 
-// loadKnowledgeAssets 在启动监听前完成主语料、扩展知识库、思想总纲与跨来源专题的加载和核验。
+// loadKnowledgeAssets 在启动监听前完成主语料、扩展知识库、多大师配置与专题目录的加载和核验。
+// 当本机尚未准备 data/corpus-audit/ 语料（如首次克隆开源仓库）时，自动以 masters/ 中的思想框架与专题生成种子知识库开箱启动。
 func loadKnowledgeAssets() (knowledgeAssets, error) {
-	// 1：加载教学卡与版本复核清单。
+	// 1：加载可选教学卡与版本复核清单。
 	var catalog knowledge.Catalog
 	var review struct{ Variants map[string]string }
-	if err := config("knowledge/cards.json", &catalog); err != nil {
+	if err := config("knowledge/cards.json", &catalog); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return knowledgeAssets{}, err
 	}
-	if err := config("knowledge/review.json", &review); err != nil {
+	if err := config("knowledge/review.json", &review); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return knowledgeAssets{}, err
 	}
 
-	// 2：定位并加载主知识库与多来源扩展知识库（文章、笔记、复盘等）。
+	// 2：定位并加载主知识库；首次克隆无本地语料时退回种子模式，同时合并多来源扩展知识库（文章、笔记、复盘等）。
 	dataDir, err := corpusDir()
 	if err != nil {
 		return knowledgeAssets{}, err
 	}
-	rows, err := store.Load(dataDir, catalog, review.Variants)
-	if err != nil {
-		return knowledgeAssets{}, err
+	rows := map[string]store.Passage{}
+	loadedCorpus := false
+	if _, statErr := os.Stat(filepath.Join(dataDir, "sources.json")); statErr == nil {
+		rows, err = store.Load(dataDir, catalog, review.Variants)
+		if err != nil {
+			return knowledgeAssets{}, err
+		}
+		loadedCorpus = true
+	} else if os.Getenv("GPJJ_CORPUS_DIR") != "" {
+		return knowledgeAssets{}, fmt.Errorf("指定的语料目录无效(%s): %w", dataDir, statErr)
+	} else {
+		dataDir = "built-in-seed"
 	}
+
 	extraRows, err := store.LoadExtra("data/knowledge-extra")
 	if err != nil {
 		return knowledgeAssets{}, fmt.Errorf("读取扩展知识库失败: %w", err)
@@ -170,9 +182,12 @@ func loadKnowledgeAssets() (knowledgeAssets, error) {
 		rows[id] = passage
 	}
 
-	// 3：从 masters/ 目录加载全部大师配置并统计每位大师的知识片段数；缺失目录时兼容回退至单大师配置。
-	_, statErr := os.Stat(dataDir + "/corpus.jsonl")
-	fullCorpus := statErr == nil
+	// 3：从 masters/ 目录加载全部大师配置；全量语料模式下同步核验专题引用的原段存在性。
+	fullCorpus := false
+	if loadedCorpus {
+		_, statErr := os.Stat(filepath.Join(dataDir, "corpus.jsonl"))
+		fullCorpus = statErr == nil
+	}
 	var exists func(masterID, passageID string) bool
 	if fullCorpus {
 		exists = func(masterID, pid string) bool {
@@ -187,7 +202,12 @@ func loadKnowledgeAssets() (knowledgeAssets, error) {
 			return pm == masterID
 		}
 	}
-	masters, err := knowledge.LoadMastersDir("masters", catalog, exists)
+	// 无本地审计语料时清空需要原段校验的卡片，避免冷启动校验失败。
+	activeCatalog := catalog
+	if !loadedCorpus {
+		activeCatalog = knowledge.Catalog{}
+	}
+	masters, err := knowledge.LoadMastersDir("masters", activeCatalog, exists)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			return knowledgeAssets{}, err
@@ -199,8 +219,14 @@ func loadKnowledgeAssets() (knowledgeAssets, error) {
 		def := knowledge.DefaultMaster()
 		def.Mind = mind
 		def.Topics = topics
-		def.Catalog = catalog
+		def.Catalog = activeCatalog
 		masters = knowledge.NewMasterRegistry(def)
+	}
+
+	// 4：若无本地语料且尚未导入扩展文档，从每位大师的思想框架与专题生成开箱即用的内置种子片段。
+	if len(rows) == 0 {
+		rows = seedPassagesFromMasters(masters)
+		slog.Info("未检测到本地语料目录，已自动启用内置种子知识库", "条数", len(rows))
 	}
 
 	counts := map[string]int{}
@@ -219,7 +245,7 @@ func loadKnowledgeAssets() (knowledgeAssets, error) {
 
 	return knowledgeAssets{
 		DataDir:    dataDir,
-		Catalog:    catalog,
+		Catalog:    activeCatalog,
 		Masters:    masters,
 		Mind:       defMaster.Mind,
 		Topics:     defMaster.Topics,
@@ -228,14 +254,79 @@ func loadKnowledgeAssets() (knowledgeAssets, error) {
 	}, nil
 }
 
-// loadMindAndTopics 读取作者第一人称思想总纲与跨来源专题；缺失时回退默认值以兼容精简环境。
+// seedPassagesFromMasters 在缺少本地逐字稿语料时，从各大师的 mind.json 与 topics.json 生成可检索种子片段，确保开箱即跑。
+func seedPassagesFromMasters(masters *knowledge.MasterRegistry) map[string]store.Passage {
+	rows := map[string]store.Passage{}
+	for _, m := range masters.All() {
+		idx := 0
+		for _, layer := range m.Mind.Framework {
+			text := strings.TrimSpace(layer.Layer + "：" + layer.Summary)
+			if text == "" {
+				continue
+			}
+			id := fmt.Sprintf("seed_%s:%d", m.ID, idx)
+			idx++
+			rows[id] = store.Passage{
+				Source: knowledge.Source{
+					ID:         id,
+					Title:      m.Name + " · 思想框架",
+					Marker:     layer.Layer,
+					Line:       idx,
+					Text:       text,
+					Clean:      text,
+					MasterID:   m.ID,
+					SourceType: "note",
+				},
+				Tags:        []string{"框架", layer.Layer},
+				Disposition: "种子",
+				CanonicalID: "seed_" + m.ID,
+				Searchable:  true,
+			}
+		}
+		for _, topic := range m.Topics {
+			var b strings.Builder
+			b.WriteString(strings.TrimSpace(topic.Summary))
+			for _, rule := range topic.Rules {
+				if r := strings.TrimSpace(rule); r != "" {
+					b.WriteString("\n- ")
+					b.WriteString(r)
+				}
+			}
+			text := strings.TrimSpace(b.String())
+			if text == "" {
+				continue
+			}
+			id := fmt.Sprintf("seed_%s:%d", m.ID, idx)
+			idx++
+			rows[id] = store.Passage{
+				Source: knowledge.Source{
+					ID:         id,
+					Title:      topic.Name,
+					Marker:     topic.Category,
+					Line:       idx,
+					Text:       text,
+					Clean:      text,
+					MasterID:   m.ID,
+					SourceType: "note",
+				},
+				Tags:        append([]string{topic.Category}, topic.Keywords...),
+				Disposition: "种子",
+				CanonicalID: "seed_" + m.ID,
+				Searchable:  true,
+			}
+		}
+	}
+	return rows
+}
+
+// loadMindAndTopics 读取默认大师思想总纲与专题目录；缺失时回退默认值以兼容精简环境。
 func loadMindAndTopics(rows map[string]store.Passage, fullCorpus bool) (knowledge.Mind, []knowledge.Topic, error) {
 	mind := knowledge.DefaultMind()
-	if err := config("knowledge/mind.json", &mind); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := config("masters/laiquyouxin/mind.json", &mind); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return knowledge.Mind{}, nil, fmt.Errorf("读取思想总纲失败: %w", err)
 	}
 	var topicCatalog knowledge.TopicCatalog
-	if err := config("knowledge/topics.json", &topicCatalog); err != nil {
+	if err := config("masters/laiquyouxin/topics.json", &topicCatalog); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return mind, nil, nil
 		}
@@ -254,8 +345,13 @@ func loadMindAndTopics(rows map[string]store.Passage, fullCorpus bool) (knowledg
 	return mind, topicCatalog.Topics, nil
 }
 
-// openDatabase 确保本地 SQLite 文件权限为 0600，执行 Goose 迁移并在单事务内刷新知识索引。
+// openDatabase 确保数据目录与本地 SQLite 文件权限为 0600，执行 Goose 迁移并在单事务内刷新知识索引。
 func openDatabase(ctx context.Context, dbPath string, rows map[string]store.Passage) (*store.Store, error) {
+	if dir := filepath.Dir(dbPath); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, fmt.Errorf("创建数据目录 %s: %w", dir, err)
+		}
+	}
 	file, err := os.OpenFile(dbPath, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, err
