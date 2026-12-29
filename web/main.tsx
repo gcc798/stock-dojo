@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  ArrowLeft,
   ArrowUp,
   ArrowUpRight,
-  BookOpen,
   Brain,
   Check,
+  ChevronDown,
   Compass,
   Database,
   Leaf,
@@ -18,6 +19,7 @@ import {
   Search,
   Square,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import "./style.css";
@@ -35,8 +37,16 @@ import {
 } from "./response";
 
 type Turn = { question: string; answer: Answer };
+type MasterInfo = {
+  id: string;
+  name: string;
+  tagline: string;
+  default: boolean;
+  count: number;
+};
 type Chat = {
   id: string;
+  master_id?: string;
   title?: string;
   created_at?: number;
   updated_at?: number;
@@ -56,10 +66,12 @@ type FrameworkLayer = { layer: string; summary: string };
 
 const MAX_QUESTION_CHARS = 4000;
 const ACTIVE_CHAT_KEY = "gpjj:activeChat";
+const ACTIVE_MASTER_KEY = "gpjj:activeMaster";
+const DEFAULT_MASTER_ID = "laiquyouxin";
 
 const questions = [
-  "心哥，帮我看看 300059 今天为什么这样走？按你的思路怎么拆解？",
-  "心哥，我是新手，你的整套炒股思想体系应该按什么顺序学？",
+  "帮我看看 300059 今天为什么这样走？按你的思路怎么拆解？",
+  "我是新手，你的整套炒股思想体系应该按什么顺序学？",
   "竞价三一到底怎么用？是不是非要三项都排第一？",
   "今天大盘缩量微跌，主线题材高潮后开始分化，前排顶一字、后排冲高回落，这盘面怎么看？",
 ];
@@ -146,11 +158,56 @@ function validFramework(v: unknown): v is FrameworkLayer[] {
   );
 }
 
+function validMasters(v: unknown): v is MasterInfo[] {
+  return (
+    Array.isArray(v) &&
+    v.every(
+      (item) =>
+        record(item) &&
+        typeof item.id === "string" &&
+        typeof item.name === "string" &&
+        typeof item.tagline === "string" &&
+        typeof item.default === "boolean" &&
+        typeof item.count === "number",
+    )
+  );
+}
+
+function chatMasterID(c: Chat): string {
+  return c.master_id?.trim() || DEFAULT_MASTER_ID;
+}
+
 function chatLabel(c: Chat): string {
   return c.title?.trim() || c.turns[0]?.question || "新对话";
 }
 
+/** 构造跨大师转问时携带的纯客观盘面背景，绝不传递前一位大师的主观判断。 */
+function buildObjectiveHandover(market: MarketSnapshot | null | undefined): string {
+  if (!market) return "";
+  const parts = [
+    `标的：${market.stock.name}（${market.stock.code}.${market.stock.market.toUpperCase()}），时段：${market.session_state}（${market.captured_at}）`,
+    `行情：现价 ${market.quote.price.toFixed(2)}（${market.quote.pct_chg >= 0 ? "+" : ""}${market.quote.pct_chg.toFixed(2)}%），今开 ${market.quote.open_pct >= 0 ? "+" : ""}${market.quote.open_pct.toFixed(2)}%，成交额 ${market.quote.amount_yi.toFixed(2)} 亿，换手 ${market.quote.turnover.toFixed(2)}%`,
+  ];
+  if (market.intraday?.summary) {
+    parts.push(`分时：${market.intraday.summary}`);
+  }
+  if (market.sectors && market.sectors.length > 0) {
+    parts.push(
+      `所属板块：${market.sectors.map((s) => `${s.name}(${s.pct_chg >= 0 ? "+" : ""}${s.pct_chg.toFixed(2)}%)`).join("、")}`,
+    );
+  }
+  return parts.join("\n");
+}
+
 function App() {
+  const [masters, setMasters] = useState<MasterInfo[]>([]);
+  const [activeMaster, setActiveMaster] = useState(() => {
+    try {
+      return localStorage.getItem(ACTIVE_MASTER_KEY) || DEFAULT_MASTER_ID;
+    } catch {
+      return DEFAULT_MASTER_ID;
+    }
+  });
   const [catalog, setCatalog] = useState<string[]>([]);
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [framework, setFramework] = useState<FrameworkLayer[]>([]);
@@ -158,6 +215,7 @@ function App() {
   const [chats, setChats] = useState<Chat[]>([]);
   const [active, setActive] = useState("");
   const [input, setInput] = useState("");
+  const [filterInput, setFilterInput] = useState("");
   const [filter, setFilter] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -166,6 +224,7 @@ function App() {
   const [collapsed, collapse] = useState(false);
   const [library, setLibrary] = useState(false);
   const [showMemory, setShowMemory] = useState(false);
+  const [masterMenuOpen, setMasterMenuOpen] = useState(false);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [memCategory, setMemCategory] = useState("style");
   const [memDraft, setMemDraft] = useState("");
@@ -179,31 +238,54 @@ function App() {
   const autoScrollRef = useRef(true);
   const lastScrollTopRef = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const masterMenuRef = useRef<HTMLDivElement>(null);
+  const filterComposingRef = useRef(false);
+  const currentMaster =
+    masters.find((m) => m.id === activeMaster) ??
+    masters[0] ?? {
+      id: activeMaster || DEFAULT_MASTER_ID,
+      name: "来去由心",
+      tagline: "短线情绪、龙头周期与自上而下大局观",
+      default: true,
+      count,
+    };
+  const otherMasters = masters
+    .filter((m) => m.id !== currentMaster.id)
+    .map((m) => ({ id: m.id, name: m.name }));
+  const visibleChats = chats.filter((c) => chatMasterID(c) === currentMaster.id);
   const chat = chats.find((c) => c.id === active);
+
+  async function fetchCatalogForMaster(masterId: string, signal?: AbortSignal) {
+    const query = masterId ? `?master=${encodeURIComponent(masterId)}` : "";
+    const res = await fetch(`/api/catalog${query}`, {
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(8000)])
+        : AbortSignal.timeout(8000),
+    });
+    const data: unknown = await res.json();
+    if (
+      !res.ok ||
+      !record(data) ||
+      !strings(data.topics) ||
+      typeof data.count !== "number"
+    ) {
+      throw Error();
+    }
+    if (validMasters(data.masters)) setMasters(data.masters);
+    if (typeof data.active_master === "string" && data.active_master) {
+      setActiveMaster(data.active_master);
+    }
+    setCatalog(data.topics);
+    setCount(data.count);
+    setCategories(validCategories(data.categories) ? data.categories : []);
+    setFramework(validFramework(data.framework) ? data.framework : []);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
       try {
-        const res = await fetch("/api/catalog", {
-          signal: AbortSignal.any([
-            controller.signal,
-            AbortSignal.timeout(8000),
-          ]),
-        });
-        const data: unknown = await res.json();
-        if (
-          !res.ok ||
-          !record(data) ||
-          !strings(data.topics) ||
-          typeof data.count !== "number"
-        ) {
-          throw Error();
-        }
-        setCatalog(data.topics);
-        setCount(data.count);
-        if (validCategories(data.categories)) setCategories(data.categories);
-        if (validFramework(data.framework)) setFramework(data.framework);
+        await fetchCatalogForMaster(activeMaster, controller.signal);
       } catch {
         if (!controller.signal.aborted) setError("目录加载失败，请刷新页面。");
       }
@@ -241,11 +323,15 @@ function App() {
           ...old,
           ...data.filter((c) => !old.some((o) => o.id === c.id)),
         ]);
-        // 刷新页面后自动回到上次打开的持久化会话。
+        // 刷新页面后自动回到上次打开的持久化会话（并同步对应大师）。
         try {
           const lastID = localStorage.getItem(ACTIVE_CHAT_KEY);
-          if (lastID && data.some((c) => c.id === lastID)) {
-            setActive((curr) => curr || lastID);
+          const matched = lastID ? data.find((c) => c.id === lastID) : undefined;
+          if (matched) {
+            setActive((curr) => curr || matched.id);
+            const mid = chatMasterID(matched);
+            setActiveMaster(mid);
+            void fetchCatalogForMaster(mid, controller.signal).catch(() => {});
           }
         } catch {
           // 忽略无痕模式等存储不可用情况。
@@ -300,6 +386,58 @@ function App() {
       // 忽略本地存储写入失败。
     }
   }, [active]);
+
+  useEffect(() => {
+    try {
+      if (activeMaster) {
+        localStorage.setItem(ACTIVE_MASTER_KEY, activeMaster);
+      }
+    } catch {
+      // 忽略本地存储写入失败。
+    }
+  }, [activeMaster]);
+
+  useEffect(() => {
+    if (!masterMenuOpen) return;
+    function onPointerDown(e: MouseEvent) {
+      if (
+        masterMenuRef.current &&
+        !masterMenuRef.current.contains(e.target as Node)
+      ) {
+        setMasterMenuOpen(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setMasterMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [masterMenuOpen]);
+
+  /** 切换当前大师：刷新该大师的思想体系与会话列表，同时全局保留跨大师共享的长期记忆。 */
+  async function switchMaster(nextMasterId: string) {
+    if (!nextMasterId || nextMasterId === currentMaster.id) return;
+    request.current?.abort();
+    request.current = null;
+    setBusy(false);
+    setStatusLabel("");
+    setConfirmDelete(false);
+    setRenaming(false);
+    setShowMemory(false);
+    setError("");
+    setActiveMaster(nextMasterId);
+    const latestForMaster = chats.find((c) => chatMasterID(c) === nextMasterId);
+    setActive(latestForMaster?.id ?? "");
+    try {
+      await fetchCatalogForMaster(nextMasterId);
+    } catch {
+      setError("切换大师目录失败，请稍后重试。");
+    }
+  }
 
   // 仅当用户停留在底部时自动跟随滚动；流式输出期间只要向上滚动就立即释放锁定。
   useEffect(() => {
@@ -501,7 +639,15 @@ function App() {
     return messages;
   }
 
-  async function ask(text: string, answerMode: "chat" | "search" = mode) {
+  async function ask(
+    text: string,
+    answerMode: "chat" | "search" = mode,
+    opts?: {
+      masterId?: string;
+      forceNewChat?: boolean;
+      handoverNote?: string;
+    },
+  ) {
     const question = text.trim();
     if (!question || request.current || operating) return;
     const controller = new AbortController();
@@ -510,16 +656,21 @@ function App() {
     setError("");
     setMenu(false);
     setLibrary(false);
+    setShowMemory(false);
     setConfirmDelete(false);
     setRenaming(false);
     autoScrollRef.current = true;
 
-    const chatId = chat?.id ?? crypto.randomUUID();
-    const currentTitle = chat?.title;
-    const history = buildHistory(chat);
-    const previous = chat?.turns.at(-1)?.answer.Topic ?? "";
+    const targetMasterId = opts?.masterId || currentMaster.id;
+    const targetMasterName =
+      masters.find((m) => m.id === targetMasterId)?.name || currentMaster.name;
+    const baseChat = opts?.forceNewChat ? undefined : chat;
+    const chatId = baseChat?.id ?? crypto.randomUUID();
+    const currentTitle = baseChat?.title;
+    const history = buildHistory(baseChat);
+    const previous = baseChat?.turns.at(-1)?.answer.Topic ?? "";
 
-    // 仅查课程原文沿用同步接口，同时传入 chat_id 自动持久化到数据库。
+    // 仅查知识原文沿用同步接口，按大师知识库严格隔离检索并自动持久化。
     if (answerMode === "search") {
       setInput(question);
       setStatusLabel("正在查找…");
@@ -529,6 +680,7 @@ function App() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             chat_id: chatId,
+            master_id: targetMasterId,
             question,
             mode: "search",
             previous,
@@ -544,8 +696,9 @@ function App() {
         if (controller.signal.aborted) return;
         const next: Chat = {
           id: chatId,
+          master_id: targetMasterId,
           title: currentTitle || question.slice(0, 32),
-          turns: [...(chat?.turns ?? []), { question, answer }],
+          turns: [...(baseChat?.turns ?? []), { question, answer }],
         };
         setChats((old) => [next, ...old.filter((c) => c.id !== next.id)]);
         setActive(next.id);
@@ -562,11 +715,11 @@ function App() {
       return;
     }
 
-    // 默认“和心哥对话”走 SSE 流式接口，由后端在每轮完成后自动持久化到 SQLite。
-    const initialTurns = chat?.turns ?? [];
+    // 默认走 SSE 流式接口，由后端在每轮完成后绑定对应大师并自动持久化到 SQLite。
+    const initialTurns = baseChat?.turns ?? [];
     let latestAnswer: Answer = {
       Topic: "",
-      Title: "来去由心",
+      Title: targetMasterName,
       Message: "",
       Points: null,
       Sources: null,
@@ -582,6 +735,7 @@ function App() {
         const baseTurns = existing ? existing.turns.slice(0, -1) : initialTurns;
         const updatedChat: Chat = {
           id: chatId,
+          master_id: targetMasterId,
           title: nextTitle || existing?.title || currentTitle,
           turns: [...baseTurns, { question, answer: snapshot }],
         };
@@ -592,6 +746,7 @@ function App() {
     setChats((old) => {
       const updatedChat: Chat = {
         id: chatId,
+        master_id: targetMasterId,
         title: currentTitle,
         turns: [...initialTurns, { question, answer: latestAnswer }],
       };
@@ -610,7 +765,9 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: chatId,
+          master_id: targetMasterId,
           question,
+          handover_note: opts?.handoverNote || "",
           mode: "chat",
           previous,
           history,
@@ -663,7 +820,7 @@ function App() {
               ? `${market.stock.name}（${market.stock.code}）盘面拆解`
               : strings(payload.topics) && payload.topics.length > 0
                 ? payload.topics[0]
-                : "来去由心";
+                : targetMasterName;
             updateStreamingTurn((prev) => ({
               ...prev,
               Title: title,
@@ -716,6 +873,7 @@ function App() {
           // 用户在已有部分正文输出后点停止时，将已生成内容也写入数据库方便复用。
           void persistPartialChat({
             id: chatId,
+            master_id: targetMasterId,
             title: currentTitle,
             turns: [...initialTurns, { question, answer: latestAnswer }],
           });
@@ -762,9 +920,9 @@ function App() {
       <aside>
         <div className="brand">
           <span>
-            <BookOpen size={21} />
+            <Compass size={18} />
           </span>
-          来去由心
+          股道研习室
           <button
             className="mobile"
             aria-label="收起"
@@ -774,52 +932,89 @@ function App() {
           </button>
         </div>
         <button className="new" onClick={() => switchChat("")}>
-          <Plus size={19} />
+          <Plus size={16} />
           新建对话
         </button>
-        <button className="nav" onClick={() => switchChat("", true)}>
-          <LibraryBig size={18} />
-          思想体系 <small>{catalog.length}</small>
-        </button>
+        <div className="nav-group">
+          <button
+            className={`nav ${library ? "active" : ""}`}
+            onClick={() => switchChat(active, !library, false)}
+          >
+            <LibraryBig size={15} />
+            思想体系 <small>{catalog.length}</small>
+          </button>
+          <button
+            className={`nav ${showMemory ? "active" : ""}`}
+            onClick={() => switchChat(active, false, !showMemory)}
+          >
+            <Brain size={15} />
+            长期记忆 <small>{memories.length}</small>
+          </button>
+        </div>
         <label className="search">
-          <Search size={16} />
+          <Search size={14} />
           <input
-            placeholder="搜索历史会话"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            placeholder={`搜索「${currentMaster.name}」会话`}
+            value={filterInput}
+            onCompositionStart={() => {
+              filterComposingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              filterComposingRef.current = false;
+              setFilter(e.currentTarget.value);
+            }}
+            onChange={(e) => {
+              const next = e.target.value;
+              setFilterInput(next);
+              // 中文输入法拼音组合期间暂不更新过滤词，保持已匹配会话列表稳定可见，待确认上屏后再过滤。
+              if (!filterComposingRef.current) {
+                setFilter(next);
+              }
+            }}
           />
         </label>
-        <h3>已保存会话</h3>
+        <h3>{currentMaster.name} · 会话记录</h3>
         <div className="history">
-          {!chats.length && <small>每次对话都会自动入库，可随时继续</small>}
-          {chats
-            .filter(
-              (c) =>
-                chatLabel(c).includes(filter) ||
-                c.turns.some((t) =>
-                  [
-                    t.question,
-                    t.answer.Title,
-                    t.answer.Message,
-                    ...(t.answer.Points ?? []).map((p) => p[1]),
-                  ].some((text) => text.includes(filter)),
-                ),
-            )
-            .map((c) => (
+          {!visibleChats.length && (
+            <small>与「{currentMaster.name}」的每次对话都会自动入库</small>
+          )}
+          {(() => {
+            const keyword = filter.trim().toLowerCase();
+            const matchedChats = !keyword
+              ? visibleChats
+              : visibleChats.filter(
+                  (c) =>
+                    chatLabel(c).toLowerCase().includes(keyword) ||
+                    c.turns.some((t) =>
+                      [
+                        t.question,
+                        t.answer.Title,
+                        t.answer.Message,
+                        ...(t.answer.Points ?? []).map((p) => p[1]),
+                      ].some((text) => text.toLowerCase().includes(keyword)),
+                    ),
+                );
+            if (visibleChats.length > 0 && matchedChats.length === 0) {
+              return <small>没有包含「{filter.trim()}」的会话</small>;
+            }
+            return matchedChats.map((c) => (
               <button
                 key={c.id}
-                className={active === c.id ? "active" : ""}
+                className={
+                  active === c.id && !library && !showMemory ? "active" : ""
+                }
                 onClick={() => switchChat(c.id)}
               >
                 <MessageCircle size={15} />
                 <span>{chatLabel(c)}</span>
                 <small>{c.turns.length}</small>
               </button>
-            ))}
+            ));
+          })()}
         </div>
         <div className="local">
           <i />
-          本地知识库 <small>{count} 条知识</small>
+          {currentMaster.name}知识库 <small>{count} 条</small>
         </div>
       </aside>
       <main>
@@ -838,7 +1033,9 @@ function App() {
           >
             <Menu />
           </button>
-          <span className="crumb-root">来去由心研习室</span>
+          <span className="crumb-root">股道研习室</span>
+          <span>/</span>
+          <span className="crumb-master">{currentMaster.name}</span>
           <span>/</span>
           <span className="crumb-title">
             {showMemory
@@ -847,23 +1044,70 @@ function App() {
                 ? "思想体系"
                 : chat
                   ? chatLabel(chat)
-                  : "对话交流"}
+                  : "新对话"}
           </span>
           <div className="header-actions">
-            <button
-              className={`directory ${showMemory ? "active" : ""}`}
-              onClick={() => switchChat(active, false, !showMemory)}
-            >
-              <Brain size={16} />
-              记忆{memories.length > 0 ? ` · ${memories.length}` : ""}
-            </button>
-            <button
-              className="directory"
-              onClick={() => switchChat(active, !library, false)}
-            >
-              <Compass size={17} />
-              {library ? "返回对话" : "看体系目录"}
-            </button>
+            {(library || showMemory) && (
+              <button
+                className="directory"
+                onClick={() => switchChat(active, false, false)}
+              >
+                <ArrowLeft size={14} />
+                返回对话
+              </button>
+            )}
+            <div className="master-dropdown" ref={masterMenuRef}>
+              <button
+                type="button"
+                className={`master-trigger ${masterMenuOpen ? "open" : ""}`}
+                aria-expanded={masterMenuOpen}
+                aria-haspopup="listbox"
+                disabled={busy}
+                title={currentMaster.tagline}
+                onClick={() => setMasterMenuOpen((o) => !o)}
+              >
+                <Users size={14} />
+                <span className="master-trigger-name">
+                  {currentMaster.name}
+                </span>
+                <ChevronDown size={13} className="master-chevron" />
+              </button>
+              {masterMenuOpen && (
+                <div className="master-menu" role="listbox" aria-label="切换大师">
+                  <div className="master-menu-head">选择分析大师</div>
+                  {(masters.length > 0 ? masters : [currentMaster]).map((m) => {
+                    const selected = m.id === currentMaster.id;
+                    return (
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        key={m.id}
+                        className={`master-option ${selected ? "selected" : ""}`}
+                        onClick={() => {
+                          setMasterMenuOpen(false);
+                          void switchMaster(m.id);
+                        }}
+                      >
+                        <div className="master-option-top">
+                          <strong>{m.name}</strong>
+                          <small>{m.count} 条知识</small>
+                          {selected && (
+                            <Check size={14} className="master-check" />
+                          )}
+                        </div>
+                        {m.tagline && (
+                          <span className="master-option-tag">{m.tagline}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                  <div className="master-menu-foot">
+                    可在 masters/ 目录按模板扩展更多流派大师
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
         <div className="scroll" ref={scrollRef} onScroll={handleScroll}>
@@ -872,7 +1116,7 @@ function App() {
               <section className="library memory-panel">
                 <h1>跨会话长期记忆</h1>
                 <p>
-                  这些记忆会在每次对话中自动注入，让来去由心记住你的交易风格、盯盘条件和关注方向；你可以随时手动新增或删除。
+                  这些记忆全局跨大师共享，会在每次对话中自动注入，让每位大师都了解你的交易风格、盯盘条件和关注方向；你可以随时手动新增或删除。
                 </p>
                 <div className="memory-form">
                   <select
@@ -937,8 +1181,11 @@ function App() {
               </section>
             ) : library ? (
               <section className="library">
-                <h1>来去由心炒股思想体系</h1>
-                <p>自上而下打通大局观与战法，点击任意专题直接开聊。</p>
+                <h1>{currentMaster.name} · 炒股思想体系</h1>
+                <p>
+                  {currentMaster.tagline ||
+                    "自上而下打通大局观与战法，点击任意专题直接开聊。"}
+                </p>
                 {framework.length > 0 && (
                   <div className="framework-grid">
                     {framework.map((layer) => (
@@ -960,7 +1207,7 @@ function App() {
                             onClick={() => {
                               setMode("chat");
                               void ask(
-                                `心哥，帮我系统讲讲「${item.name}」这套思路，核心前提和容易踩的坑是什么？`,
+                                `帮我系统讲讲「${item.name}」这套思路，核心前提和容易踩的坑是什么？`,
                                 "chat",
                               );
                             }}
@@ -999,6 +1246,22 @@ function App() {
                       <div className="question">{turn.question}</div>
                       <Response
                         answer={turn.answer}
+                        masterName={currentMaster.name}
+                        otherMasters={otherMasters}
+                        onAskOtherMaster={(targetMasterId) => {
+                          const handoverNote = buildObjectiveHandover(
+                            turn.answer.Market,
+                          );
+                          setActiveMaster(targetMasterId);
+                          void fetchCatalogForMaster(targetMasterId).catch(
+                            () => {},
+                          );
+                          void ask(turn.question, "chat", {
+                            masterId: targetMasterId,
+                            forceNewChat: true,
+                            handoverNote,
+                          });
+                        }}
                         streaming={isStreamingTurn}
                         statusLabel={isStreamingTurn ? statusLabel : ""}
                       />
@@ -1009,9 +1272,11 @@ function App() {
             ) : (
               <section className="welcome">
                 <Landscape />
-                <h1>老铁，今天想聊点什么？</h1>
+                <h1>{currentMaster.name} · 今天想聊点什么？</h1>
                 <p>
-                  学体系、拆战法，或者把今天的大盘、板块和个股情况发给我一起推演。
+                  {currentMaster.tagline
+                    ? `${currentMaster.tagline} — 学体系、拆战法，或输入股票代码与盘面一起推演。`
+                    : "学体系、拆战法，或者把今天的大盘、板块和个股情况发给我一起推演。"}
                 </p>
                 <div className="suggestions">
                   {questions.map((q, i) => (
@@ -1098,8 +1363,8 @@ function App() {
               ref={textareaRef}
               maxLength={MAX_QUESTION_CHARS}
               rows={2}
-              aria-label="和来去由心对话"
-              placeholder="输入股票代码/名称分析涨跌原因，或问战法思想、粘贴盘面一起聊…"
+              aria-label={`和${currentMaster.name}对话`}
+              placeholder={`向「${currentMaster.name}」提问：输入股票代码/名称分析涨跌原因，或问战法思想、粘贴盘面一起聊…`}
               value={input}
               disabled={busy}
               onChange={(e) => setInput(e.target.value)}
@@ -1124,7 +1389,7 @@ function App() {
                   setMode(e.target.value === "search" ? "search" : "chat")
                 }
               >
-                <option value="chat">和心哥对话</option>
+                <option value="chat">和{currentMaster.name}对话</option>
                 <option value="search">仅查知识原文</option>
               </select>
               {input.length > 300 && (
@@ -1157,9 +1422,6 @@ function App() {
               )}
             </div>
           </form>
-          <small>
-            所有会话自动持久化至本机 SQLite 数据库，刷新或重启后可随时续聊；推演仅供参考，不构成收益保证。
-          </small>
         </footer>
       </main>
     </div>

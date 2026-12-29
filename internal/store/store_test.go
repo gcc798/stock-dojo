@@ -15,7 +15,7 @@ func TestReplace(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	r := knowledge.Source{ID: "a:1", Title: "题材", Text: "观察板块梯队", SourceType: "transcript"}
+	r := knowledge.Source{ID: "a:1", Title: "题材", Text: "观察板块梯队", MasterID: knowledge.DefaultMasterID, SourceType: "transcript"}
 	p := Passage{Source: r, Searchable: true}
 	for range 2 {
 		if err = db.Replace(ctx, map[string]Passage{"a": p}); err != nil {
@@ -257,5 +257,47 @@ func TestSessionSummaryOptimisticLockAndUserMemories(t *testing.T) {
 	after, err := db.ListMemories(ctx)
 	if err != nil || len(after) != 0 {
 		t.Fatalf("删除长期记忆后列表应为空：%+v err=%v", after, err)
+	}
+}
+
+func TestMultiMasterPassageAndSessionIsolation(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	// 1：写入归属两位不同大师的知识片段，验证检索按 master_id 严格隔离。
+	passages := map[string]Passage{
+		"m1:0": {
+			Source:     knowledge.Source{ID: "m1:0", Title: "短线龙头心法", Text: "龙头涨停分歧转一致时接力打板", MasterID: "laiquyouxin", SourceType: "transcript"},
+			Searchable: true,
+		},
+		"m2:0": {
+			Source:     knowledge.Source{ID: "m2:0", Title: "中线趋势守则", Text: "远离涨停连板情绪票，只在均线回踩低吸", MasterID: "trend_master", SourceType: "article"},
+			Searchable: true,
+		},
+	}
+	if err := db.Replace(ctx, passages); err != nil {
+		t.Fatal(err)
+	}
+	hits1, err := db.SearchForMaster(ctx, "laiquyouxin", "涨停")
+	if err != nil || len(hits1) != 1 || hits1[0].MasterID != "laiquyouxin" {
+		t.Fatalf("大师 A 检索发生跨大师串味：%+v err=%v", hits1, err)
+	}
+	hits2, err := db.SearchForMaster(ctx, "trend_master", "涨停")
+	if err != nil || len(hits2) != 1 || hits2[0].MasterID != "trend_master" {
+		t.Fatalf("大师 B 检索发生跨大师串味：%+v err=%v", hits2, err)
+	}
+
+	// 2：验证会话按 master_id 绑定落库，互不混淆。
+	c1, err := db.AppendTurnForMaster(ctx, "chat-m1", "laiquyouxin", knowledge.Turn{Question: "问A", Answer: knowledge.Answer{Title: "来去由心", Message: "答A"}})
+	if err != nil || c1.MasterID != "laiquyouxin" {
+		t.Fatalf("大师 A 会话绑定失败：%+v err=%v", c1, err)
+	}
+	c2, err := db.AppendTurnForMaster(ctx, "chat-m2", "trend_master", knowledge.Turn{Question: "问B", Answer: knowledge.Answer{Title: "趋势大师", Message: "答B"}})
+	if err != nil || c2.MasterID != "trend_master" {
+		t.Fatalf("大师 B 会话绑定失败：%+v err=%v", c2, err)
 	}
 }

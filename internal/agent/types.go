@@ -41,13 +41,15 @@ type Skill struct {
 	Match          func(question string, history []knowledge.ChatMessage) bool // 条件激活判定函数
 }
 
-// Request 封装单轮用户对话输入及本轮私有的记忆上下文与用量观测回调。
+// Request 封装单轮用户对话输入及本轮私有的大师选择、记忆上下文与用量观测回调。
 type Request struct {
 	RequestID      string                  // 单次请求链路追踪号（如 r-0001）
+	MasterID       string                  // 本轮对话选定的大师唯一标识（空时回退默认大师）
 	Question       string                  // 本轮用户提问内容
 	Previous       string                  // 上一轮主题标识，用于简短追问承接
+	HandoverNote   string                  // 跨大师转问时携带的纯客观背景（如标的与盘面摘要，不含前一位大师观点）
 	SessionSummary string                  // 当前会话已滚动压缩的历史纪要（可选）
-	UserMemories   []knowledge.MemoryItem  // 跨会话用户长期画像与交易偏好列表（可选）
+	UserMemories   []knowledge.MemoryItem  // 跨会话、跨大师共享的用户长期画像与交易偏好列表（可选）
 	History        []knowledge.ChatMessage // 热窗口内保留的近期对话消息列表
 	Observe        func(retrieval.Usage)   // 本轮私有的大模型 Token 用量观测回调（避免写入单例 Runtime）
 }
@@ -82,6 +84,8 @@ type EventSink func(Event)
 type RunState struct {
 	mu            sync.Mutex              // 并发工具回写状态时的互斥锁
 	RequestID     string                  // 单次请求链路追踪号
+	MasterID      string                  // 本轮生效的大师唯一标识（用于工具层知识库严格隔离）
+	MasterName    string                  // 本轮生效的大师显示名称
 	Question      string                  // 当前轮用户原始提问
 	Previous      string                  // 上一轮主题标识
 	History       []knowledge.ChatMessage // 当前轮输入的历史对话
@@ -98,6 +102,7 @@ type RunState struct {
 func NewRunState(req Request) *RunState {
 	return &RunState{
 		RequestID:     req.RequestID,
+		MasterID:      req.MasterID,
 		Question:      req.Question,
 		Previous:      req.Previous,
 		History:       req.History,

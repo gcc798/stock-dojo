@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT = ROOT / 'data/knowledge-extra'
+DEFAULT_MASTER = 'laiquyouxin'
 ALLOWED_TYPES = ('article', 'note', 'review', 'report', 'transcript')
 SUPPORTED_SUFFIXES = {'.md', '.markdown', '.txt'}
 
@@ -37,6 +38,7 @@ def split_document(
     source_type: str,
     tags: list[str],
     doc_id: str,
+    master_id: str = DEFAULT_MASTER,
     target_chars: int = 600,
     max_chars: int = 1000,
 ) -> list[dict[str, object]]:
@@ -122,6 +124,7 @@ def split_document(
             'line': line_no,
             'text': text,
             'clean': clean,
+            'master_id': master_id,
             'source_type': source_type,
             'tags': tags,
             'sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(),
@@ -131,13 +134,14 @@ def split_document(
     return passages
 
 
-def make_doc_id(path: Path, base: Path) -> str:
-    """按规范化相对路径生成稳定的外部文档前缀 ID，避免与既有逐字稿冲突。"""
+def make_doc_id(path: Path, base: Path, master_id: str = DEFAULT_MASTER) -> str:
+    """按大师标识与规范化相对路径生成稳定的外部文档前缀 ID，避免不同大师导入同名文档冲突。"""
     try:
         rel = path.resolve().relative_to(base.resolve()).as_posix()
     except ValueError:
         rel = path.name
-    digest = hashlib.sha256(rel.encode('utf-8')).hexdigest()[:10]
+    raw = rel if master_id == DEFAULT_MASTER else f'{master_id}:{rel}'
+    digest = hashlib.sha256(raw.encode('utf-8')).hexdigest()[:10]
     return f'ext_{digest}'
 
 
@@ -170,8 +174,14 @@ def collect_files(target: Path) -> list[Path]:
     raise FileNotFoundError(f'输入路径不存在: {target}')
 
 
-def ingest(input_path: Path, output_dir: Path, source_type: str, tags: list[str]) -> tuple[int, int]:
-    """导入或更新指定路径下的知识文档，返回（文档数，写入片段数）。"""
+def ingest(
+    input_path: Path,
+    output_dir: Path,
+    source_type: str,
+    tags: list[str],
+    master_id: str = DEFAULT_MASTER,
+) -> tuple[int, int]:
+    """导入或更新指定路径下的知识文档到目标大师知识库，返回（文档数，写入片段数）。"""
     files = collect_files(input_path)
     base = input_path.parent if input_path.is_file() else input_path
     out_file = output_dir / 'passages.jsonl'
@@ -180,9 +190,9 @@ def ingest(input_path: Path, output_dir: Path, source_type: str, tags: list[str]
     new_doc_ids: set[str] = set()
     new_rows: list[dict[str, object]] = []
     for file_path in files:
-        doc_id = make_doc_id(file_path, base)
+        doc_id = make_doc_id(file_path, base, master_id=master_id)
         new_doc_ids.add(doc_id)
-        new_rows.extend(split_document(file_path, source_type, tags, doc_id))
+        new_rows.extend(split_document(file_path, source_type, tags, doc_id, master_id=master_id))
 
     merged = [row for row in existing if str(row.get('canonical_id', '')) not in new_doc_ids]
     merged.extend(new_rows)
@@ -203,6 +213,7 @@ def remove_doc(output_dir: Path, doc_id: str) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, help='待导入的 Markdown/TXT 文件或目录')
+    parser.add_argument('--master', dest='master_id', default=DEFAULT_MASTER, help='归属大师 ID（默认 laiquyouxin）')
     parser.add_argument('--type', dest='source_type', choices=ALLOWED_TYPES, default='note', help='知识来源类型')
     parser.add_argument('--tags', default='', help='可选标签，逗号分隔，例如 复盘,科技主线')
     parser.add_argument('--output', type=Path, default=DEFAULT_OUTPUT, help='扩展知识库输出目录')
@@ -217,8 +228,8 @@ def main() -> None:
         parser.error('请提供 --input <文件或目录> 或 --remove <DOC_ID>')
 
     tags = [t.strip() for t in args.tags.split(',') if t.strip()]
-    doc_count, chunk_count = ingest(args.input, args.output, args.source_type, tags)
-    print(f'已导入 {doc_count} 份文档、共 {chunk_count} 条知识片段至 {args.output / "passages.jsonl"}。')
+    doc_count, chunk_count = ingest(args.input, args.output, args.source_type, tags, master_id=args.master_id)
+    print(f'已导入 {doc_count} 份文档、共 {chunk_count} 条知识片段（大师={args.master_id}）至 {args.output / "passages.jsonl"}。')
     print('提示：执行 make index 更新向量索引后，重启 make run 即可在对话中检索这些新知识。')
 
 

@@ -126,14 +126,15 @@ func levelTag(level slog.Level) string {
 	}
 }
 
-// knowledgeAssets 汇总启动期核验通过的全部本地知识资产。
+// knowledgeAssets 汇总启动期核验通过的全部本地知识资产与多大师配置。
 type knowledgeAssets struct {
-	DataDir    string                   // 当前生效的主语料目录路径
-	Catalog    knowledge.Catalog        // 教学卡片与补充要点目录
-	Mind       knowledge.Mind           // 作者第一人称思想总纲
-	Topics     []knowledge.Topic        // 跨来源专题目录
-	Rows       map[string]store.Passage // 全量可入库的知识片段映射（按片段 ID 索引）
-	ExtraCount int                      // 额外入库的多来源扩展知识片段数量
+	DataDir    string                    // 当前生效的主语料目录路径
+	Catalog    knowledge.Catalog         // 教学卡片与补充要点目录
+	Masters    *knowledge.MasterRegistry // 多大师只读注册表（从 masters/ 加载）
+	Mind       knowledge.Mind            // 默认大师第一人称思想总纲
+	Topics     []knowledge.Topic         // 默认大师跨来源专题目录
+	Rows       map[string]store.Passage  // 全量可入库的知识片段映射（按片段 ID 索引）
+	ExtraCount int                       // 额外入库的多来源扩展知识片段数量
 }
 
 func config(path string, v any) error {
@@ -176,18 +177,59 @@ func loadKnowledgeAssets() (knowledgeAssets, error) {
 		rows[id] = passage
 	}
 
-	// 3：加载第一人称思想总纲与跨来源专题目录，全量模式下同步核验专题引用的片段存在性。
+	// 3：从 masters/ 目录加载全部大师配置并统计每位大师的知识片段数；缺失目录时兼容回退至单大师配置。
 	_, statErr := os.Stat(dataDir + "/corpus.jsonl")
-	mind, topics, err := loadMindAndTopics(rows, statErr == nil)
-	if err != nil {
-		return knowledgeAssets{}, err
+	fullCorpus := statErr == nil
+	var exists func(masterID, passageID string) bool
+	if fullCorpus {
+		exists = func(masterID, pid string) bool {
+			p, ok := rows[pid]
+			if !ok || !p.Searchable {
+				return false
+			}
+			pm := p.MasterID
+			if pm == "" {
+				pm = knowledge.DefaultMasterID
+			}
+			return pm == masterID
+		}
 	}
+	masters, err := knowledge.LoadMastersDir("masters", catalog, exists)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return knowledgeAssets{}, err
+		}
+		mind, topics, fallbackErr := loadMindAndTopics(rows, fullCorpus)
+		if fallbackErr != nil {
+			return knowledgeAssets{}, fallbackErr
+		}
+		def := knowledge.DefaultMaster()
+		def.Mind = mind
+		def.Topics = topics
+		def.Catalog = catalog
+		masters = knowledge.NewMasterRegistry(def)
+	}
+
+	counts := map[string]int{}
+	for _, p := range rows {
+		if !p.Searchable {
+			continue
+		}
+		mid := p.MasterID
+		if mid == "" {
+			mid = knowledge.DefaultMasterID
+		}
+		counts[mid]++
+	}
+	masters.SetPassageCounts(counts)
+	defMaster := masters.Default()
 
 	return knowledgeAssets{
 		DataDir:    dataDir,
 		Catalog:    catalog,
-		Mind:       mind,
-		Topics:     topics,
+		Masters:    masters,
+		Mind:       defMaster.Mind,
+		Topics:     defMaster.Topics,
 		Rows:       rows,
 		ExtraCount: len(extraRows),
 	}, nil

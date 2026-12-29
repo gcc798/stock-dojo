@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, BookOpen, ChevronDown } from "lucide-react";
+import {
+  Activity,
+  ArrowRightLeft,
+  BookOpen,
+  ChevronDown,
+} from "lucide-react";
 
 export type Source = {
   ID: string;
@@ -229,16 +234,23 @@ function renderMarkdown(text: string): ReactNode[] {
 
 export function Response({
   answer,
+  masterName = "大师",
+  otherMasters = [],
+  onAskOtherMaster,
   streaming = false,
   statusLabel = "",
 }: {
   answer: Answer;
+  masterName?: string;
+  otherMasters?: { id: string; name: string }[];
+  onAskOtherMaster?: (targetMasterId: string) => void;
   streaming?: boolean;
   statusLabel?: string;
 }) {
   const [selected, select] = useState("");
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [marketOpen, setMarketOpen] = useState(false);
+  const [handoverOpen, setHandoverOpen] = useState(false);
   const opened = useRef<HTMLQuoteElement>(null);
 
   useEffect(() => {
@@ -258,7 +270,7 @@ export function Response({
   return (
     <article className={streaming ? "streaming" : ""}>
       <div className="reply-head">
-        <h2>{answer.Title || "来去由心"}</h2>
+        <h2>{answer.Title || masterName}</h2>
         {market && (
           <button
             type="button"
@@ -292,6 +304,38 @@ export function Response({
             <ChevronDown size={14} />
           </button>
         )}
+        {!streaming &&
+          hasMessage &&
+          otherMasters.length > 0 &&
+          onAskOtherMaster && (
+            <div className="handover-wrap">
+              <button
+                type="button"
+                className="sources-toggle"
+                aria-expanded={handoverOpen}
+                onClick={() => setHandoverOpen(!handoverOpen)}
+              >
+                <ArrowRightLeft size={13} />
+                <span>换位大师看这轮</span>
+              </button>
+              {handoverOpen && (
+                <div className="handover-menu">
+                  {otherMasters.map((m) => (
+                    <button
+                      type="button"
+                      key={m.id}
+                      onClick={() => {
+                        setHandoverOpen(false);
+                        onAskOtherMaster(m.id);
+                      }}
+                    >
+                      请「{m.name}」独立分析
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         {streaming && statusLabel && (
           <span className="status-pill" role="status">
             <i />

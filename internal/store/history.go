@@ -95,9 +95,9 @@ func (s *Store) saveWithTimestamps(ctx context.Context, chat knowledge.Chat) err
 	}
 	defer tx.Rollback()
 
-	var existingTitle string
+	var existingTitle, existingMaster string
 	var existingCreated int64
-	err = tx.QueryRowContext(ctx, "SELECT title, created_ns FROM chat_sessions WHERE id=?", chat.ID).Scan(&existingTitle, &existingCreated)
+	err = tx.QueryRowContext(ctx, "SELECT title, created_ns, master_id FROM chat_sessions WHERE id=?", chat.ID).Scan(&existingTitle, &existingCreated, &existingMaster)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
@@ -109,15 +109,23 @@ func (s *Store) saveWithTimestamps(ctx context.Context, chat knowledge.Chat) err
 			title = defaultChatTitle(chat.Turns[0].Question)
 		}
 	}
+	masterID := strings.TrimSpace(chat.MasterID)
+	if masterID == "" {
+		if existingMaster != "" {
+			masterID = existingMaster
+		} else {
+			masterID = knowledge.DefaultMasterID
+		}
+	}
 	createdNS := chat.CreatedAt
 	if existingCreated > 0 {
 		createdNS = existingCreated
 	}
 
 	if _, err = tx.ExecContext(ctx, `
-		INSERT INTO chat_sessions(id, title, created_ns, updated_ns) VALUES(?,?,?,?)
+		INSERT INTO chat_sessions(id, master_id, title, created_ns, updated_ns) VALUES(?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET title=excluded.title, updated_ns=excluded.updated_ns`,
-		chat.ID, title, createdNS, chat.UpdatedAt); err != nil {
+		chat.ID, masterID, title, createdNS, chat.UpdatedAt); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM chat_turns WHERE session_id=?", chat.ID); err != nil {
@@ -137,10 +145,19 @@ func (s *Store) saveWithTimestamps(ctx context.Context, chat knowledge.Chat) err
 	return tx.Commit()
 }
 
-// AppendTurn 原子地向指定会话追加一轮问答；会话不存在时自动创建并生成默认标题。
+// AppendTurn 原子地向默认大师名下的指定会话追加一轮问答；会话不存在时自动创建。
 func (s *Store) AppendTurn(ctx context.Context, chatID string, turn knowledge.Turn) (knowledge.Chat, error) {
+	return s.AppendTurnForMaster(ctx, chatID, knowledge.DefaultMasterID, turn)
+}
+
+// AppendTurnForMaster 原子地向指定大师名下的会话追加一轮问答；会话不存在时绑定该大师并生成默认标题。
+func (s *Store) AppendTurnForMaster(ctx context.Context, chatID, masterID string, turn knowledge.Turn) (knowledge.Chat, error) {
 	if strings.TrimSpace(chatID) == "" || strings.TrimSpace(turn.Question) == "" {
 		return knowledge.Chat{}, errors.New("会话标识或提问内容不能为空")
+	}
+	masterID = strings.TrimSpace(masterID)
+	if masterID == "" {
+		masterID = knowledge.DefaultMasterID
 	}
 	now := time.Now().UnixNano()
 	answerRaw, err := json.Marshal(turn.Answer)
@@ -161,8 +178,8 @@ func (s *Store) AppendTurn(ctx context.Context, chatID string, turn knowledge.Tu
 		title = defaultChatTitle(turn.Question)
 		createdNS = now
 		if _, err = tx.ExecContext(ctx,
-			"INSERT INTO chat_sessions(id, title, created_ns, updated_ns) VALUES(?,?,?,?)",
-			chatID, title, createdNS, now); err != nil {
+			"INSERT INTO chat_sessions(id, master_id, title, created_ns, updated_ns) VALUES(?,?,?,?,?)",
+			chatID, masterID, title, createdNS, now); err != nil {
 			return knowledge.Chat{}, err
 		}
 	} else if err != nil {
@@ -192,8 +209,8 @@ func (s *Store) AppendTurn(ctx context.Context, chatID string, turn knowledge.Tu
 func (s *Store) GetChat(ctx context.Context, chatID string) (knowledge.Chat, error) {
 	var c knowledge.Chat
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, title, created_ns, updated_ns, summary, summary_until_turn FROM chat_sessions WHERE id=?", chatID).
-		Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Summary, &c.SummaryUntilTurn)
+		"SELECT id, COALESCE(master_id,'laiquyouxin'), title, created_ns, updated_ns, summary, summary_until_turn FROM chat_sessions WHERE id=?", chatID).
+		Scan(&c.ID, &c.MasterID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Summary, &c.SummaryUntilTurn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return knowledge.Chat{}, knowledge.ErrMissing
 	}
@@ -273,14 +290,14 @@ func (s *Store) Rename(ctx context.Context, chatID, title string) error {
 // History 按最后更新时间倒序读取全部已持久化的会话及其完整轮次。
 func (s *Store) History(ctx context.Context) ([]knowledge.Chat, error) {
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT id, title, created_ns, updated_ns, summary, summary_until_turn FROM chat_sessions ORDER BY updated_ns DESC, id")
+		"SELECT id, COALESCE(master_id,'laiquyouxin'), title, created_ns, updated_ns, summary, summary_until_turn FROM chat_sessions ORDER BY updated_ns DESC, id")
 	if err != nil {
 		return nil, err
 	}
 	chats := []knowledge.Chat{}
 	for rows.Next() {
 		var c knowledge.Chat
-		if err := rows.Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Summary, &c.SummaryUntilTurn); err != nil {
+		if err := rows.Scan(&c.ID, &c.MasterID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Summary, &c.SummaryUntilTurn); err != nil {
 			rows.Close()
 			return nil, err
 		}

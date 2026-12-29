@@ -339,6 +339,9 @@ func (s *stubHistoryStore) GetChat(context.Context, string) (knowledge.Chat, err
 func (s *stubHistoryStore) AppendTurn(context.Context, string, knowledge.Turn) (knowledge.Chat, error) {
 	return knowledge.Chat{}, nil
 }
+func (s *stubHistoryStore) AppendTurnForMaster(context.Context, string, string, knowledge.Turn) (knowledge.Chat, error) {
+	return knowledge.Chat{}, nil
+}
 func (s *stubHistoryStore) Rename(context.Context, string, string) error      { return nil }
 func (s *stubHistoryStore) History(context.Context) ([]knowledge.Chat, error) { return nil, nil }
 func (s *stubHistoryStore) Remove(context.Context, string) error              { return nil }
@@ -462,5 +465,67 @@ func TestLoadSkillsDirOnDemandAndHotReload(t *testing.T) {
 	}
 	if !slices.Contains(state.UnlockedToolsSnapshot(), "fetch_stock_snapshot") {
 		t.Fatalf("load_skill 未动态解锁配套工具：%v", state.UnlockedToolsSnapshot())
+	}
+}
+
+func TestMultiMasterRuntimeIsolationAndHandover(t *testing.T) {
+	var mu sync.Mutex
+	seenPrompts := map[string]string{}
+	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
+		var body struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			return nil, err
+		}
+		allSys := ""
+		for _, m := range body.Messages {
+			if m.Role == "system" {
+				allSys += m.Content + "\n"
+			}
+		}
+		userQ := body.Messages[len(body.Messages)-1].Content
+		mu.Lock()
+		seenPrompts[userQ] = allSys
+		mu.Unlock()
+		sse := "data: {\"choices\":[{\"delta\":{\"content\":\"收到独立分析\"},\"finish_reason\":\"stop\"}]}\ndata: [DONE]\n\n"
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sse))}, nil
+	})})
+	t.Cleanup(restore)
+
+	m1 := knowledge.Master{
+		ID:      "laiquyouxin",
+		Name:    "来去由心",
+		Default: true,
+		Mind:    knowledge.Mind{Identity: knowledge.MindIdentity{Name: "来去由心", Role: "短线情绪龙头派"}},
+	}
+	m2 := knowledge.Master{
+		ID:   "trend_master",
+		Name: "趋势大师",
+		Mind: knowledge.Mind{Identity: knowledge.MindIdentity{Name: "趋势大师", Role: "中线均线波段派"}},
+	}
+	masters := knowledge.NewMasterRegistry(m1, m2)
+	rt := NewMultiMasterRuntime(masters, DefaultSkills(false), NewToolRegistry(), retrieval.Inference{Provider: "deepseek", APIKey: "k"})
+
+	ans1, fb1, err1 := rt.Run(t.Context(), Request{MasterID: "laiquyouxin", Question: "Q1"}, nil)
+	ans2, fb2, err2 := rt.Run(t.Context(), Request{
+		MasterID:     "trend_master",
+		Question:     "Q2",
+		HandoverNote: "标的：东方财富（300059），现价 18.20",
+	}, nil)
+	if err1 != nil || fb1 || err2 != nil || fb2 {
+		t.Fatalf("多大师并发/切换执行失败：%v %t / %v %t", err1, fb1, err2, fb2)
+	}
+	if ans1.Title != "来去由心" || ans2.Title != "趋势大师" {
+		t.Fatalf("大师答复抬头未隔离：ans1=%q ans2=%q", ans1.Title, ans2.Title)
+	}
+	if !strings.Contains(seenPrompts["Q1"], "短线情绪龙头派") || strings.Contains(seenPrompts["Q1"], "中线均线波段派") {
+		t.Fatalf("来去由心提示词混入其他大师：%s", seenPrompts["Q1"])
+	}
+	if !strings.Contains(seenPrompts["Q2"], "中线均线波段派") || !strings.Contains(seenPrompts["Q2"], "东方财富（300059）") {
+		t.Fatalf("趋势大师提示词或转问客观背景未注入：%s", seenPrompts["Q2"])
 	}
 }

@@ -62,8 +62,8 @@ type chatStore interface {
 	market.RegistryStore
 }
 
-// loadSessionContext 从数据库加载会话并按“热窗口 + 滚动摘要”装配本轮上下文，同时读取跨会话用户长期记忆。
-func loadSessionContext(ctx context.Context, deps serverDeps, reqID string, req askRequest) (agent.SessionContext, []knowledge.MemoryItem) {
+// loadSessionContext 从数据库加载会话并确定绑定大师，按“热窗口 + 滚动摘要”装配本轮上下文，同时读取跨大师共享的长期记忆。
+func loadSessionContext(ctx context.Context, deps serverDeps, reqID string, req askRequest) (string, agent.SessionContext, []knowledge.MemoryItem) {
 	var stored knowledge.Chat
 	if req.ChatID != "" && deps.Store != nil {
 		chat, err := deps.Store.GetChat(ctx, req.ChatID)
@@ -75,6 +75,17 @@ func loadSessionContext(ctx context.Context, deps serverDeps, reqID string, req 
 			stored = chat
 		}
 	}
+	// 既有会话始终锁定其绑定的大师，防止同会话中途人格串台；新会话按请求指定的 master_id 解析。
+	masterID := strings.TrimSpace(req.MasterID)
+	if stored.MasterID != "" {
+		masterID = stored.MasterID
+	}
+	if deps.Masters != nil {
+		masterID = deps.Masters.Resolve(masterID).ID
+	} else if masterID == "" {
+		masterID = knowledge.DefaultMasterID
+	}
+
 	var session agent.SessionContext
 	if deps.ContextMgr != nil {
 		session = deps.ContextMgr.PrepareSession(ctx, reqID, stored, req.History, req.Previous)
@@ -91,17 +102,17 @@ func loadSessionContext(ctx context.Context, deps serverDeps, reqID string, req 
 			memories = list
 		}
 	}
-	return session, memories
+	return masterID, session, memories
 }
 
-// persistTurn 将已完成的单轮问答自动持久化到 SQLite，失败仅记日志不阻断用户阅读。
-func persistTurn(ctx context.Context, db knowledge.HistoryStore, chatID, question string, answer knowledge.Answer) (knowledge.Chat, bool) {
+// persistTurn 将已完成的单轮问答自动持久化到 SQLite 并绑定对应大师，失败仅记日志不阻断用户阅读。
+func persistTurn(ctx context.Context, db knowledge.HistoryStore, chatID, masterID, question string, answer knowledge.Answer) (knowledge.Chat, bool) {
 	if chatID == "" || db == nil {
 		return knowledge.Chat{}, false
 	}
-	saved, err := db.AppendTurn(ctx, chatID, knowledge.Turn{Question: question, Answer: answer})
+	saved, err := db.AppendTurnForMaster(ctx, chatID, masterID, knowledge.Turn{Question: question, Answer: answer})
 	if err != nil {
-		slog.Warn("保存会话失败", "会话", chatID, "错误", err)
+		slog.Warn("保存会话失败", "会话", chatID, "大师", masterID, "错误", err)
 		return knowledge.Chat{}, false
 	}
 	return saved, true
@@ -114,10 +125,11 @@ func handleChat(c *gin.Context, deps serverDeps, req askRequest) (knowledge.Answ
 	ctx, cancel := context.WithTimeout(c.Request.Context(), chatTimeout)
 	defer cancel()
 
-	session, memories := loadSessionContext(ctx, deps, reqID, req)
+	masterID, session, memories := loadSessionContext(ctx, deps, reqID, req)
 	slog.Info("收到提问",
 		"req_id", reqID,
 		"方式", "同步",
+		"大师", masterID,
 		"会话", req.ChatID,
 		"热窗口", fmt.Sprintf("%d条", len(session.RecentHistory)),
 		"摘要", yesNo(session.Summary != ""),
@@ -131,8 +143,10 @@ func handleChat(c *gin.Context, deps serverDeps, req askRequest) (knowledge.Answ
 	var firstTokenMS int64 = -1
 	answer, isFallback, err := deps.Runtime.Run(ctx, agent.Request{
 		RequestID:      reqID,
+		MasterID:       masterID,
 		Question:       req.Question,
 		Previous:       session.PreviousTopic,
+		HandoverNote:   req.HandoverNote,
 		SessionSummary: session.Summary,
 		UserMemories:   memories,
 		History:        session.RecentHistory,
@@ -157,7 +171,7 @@ func handleChat(c *gin.Context, deps serverDeps, req askRequest) (knowledge.Answ
 		slog.Error("对话失败", "req_id", reqID, "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "错误", err)
 		return knowledge.Answer{}, err
 	}
-	_, persisted := persistTurn(ctx, deps.Store, req.ChatID, req.Question, answer)
+	_, persisted := persistTurn(ctx, deps.Store, req.ChatID, masterID, req.Question, answer)
 	slog.Info("回复完成",
 		"req_id", reqID,
 		"耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()),
@@ -205,10 +219,11 @@ func handleChatStream(c *gin.Context, deps serverDeps, req askRequest) {
 		}
 	}
 
-	session, memories := loadSessionContext(ctx, deps, reqID, req)
+	masterID, session, memories := loadSessionContext(ctx, deps, reqID, req)
 	slog.Info("收到提问",
 		"req_id", reqID,
 		"方式", "流式",
+		"大师", masterID,
 		"会话", req.ChatID,
 		"热窗口", fmt.Sprintf("%d条", len(session.RecentHistory)),
 		"摘要", yesNo(session.Summary != ""),
@@ -222,8 +237,10 @@ func handleChatStream(c *gin.Context, deps serverDeps, req askRequest) {
 	var firstTokenMS int64 = -1
 	answer, isFallback, err := deps.Runtime.Run(ctx, agent.Request{
 		RequestID:      reqID,
+		MasterID:       masterID,
 		Question:       req.Question,
 		Previous:       session.PreviousTopic,
+		HandoverNote:   req.HandoverNote,
 		SessionSummary: session.Summary,
 		UserMemories:   memories,
 		History:        session.RecentHistory,
@@ -264,9 +281,10 @@ func handleChatStream(c *gin.Context, deps serverDeps, req askRequest) {
 		return
 	}
 
-	saved, persisted := persistTurn(ctx, deps.Store, req.ChatID, req.Question, answer)
+	saved, persisted := persistTurn(ctx, deps.Store, req.ChatID, masterID, req.Question, answer)
 	slog.Info("回复完成",
 		"req_id", reqID,
+		"大师", masterID,
 		"耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()),
 		"首字", formatMS(firstTokenMS),
 		"检索", retrievalLabel(retrievalKind),
@@ -281,6 +299,7 @@ func handleChatStream(c *gin.Context, deps serverDeps, req askRequest) {
 		"answer":    answer,
 		"fallback":  isFallback,
 		"chat_id":   saved.ID,
+		"master_id": masterID,
 		"title":     saved.Title,
 		"persisted": persisted,
 	})

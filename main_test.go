@@ -265,4 +265,16 @@ func TestDiskSkillsAndMemoryRoutes(t *testing.T) {
 	if delRes.Code != 204 {
 		t.Fatalf("删除长期记忆失败：%d", delRes.Code)
 	}
+
+	// 3：验证磁盘 masters/ 目录加载及 /api/catalog 返回多大师列表。
+	masters, err := knowledge.LoadMastersDir("masters", knowledge.Catalog{}, nil)
+	if err != nil || len(masters.All()) == 0 {
+		t.Fatalf("加载磁盘 masters/ 目录失败：%v", err)
+	}
+	catHandler := newRouter(serverDeps{Store: db, Masters: masters, Skills: skills, Tools: agent.NewToolRegistry()})
+	catRes := httptest.NewRecorder()
+	catHandler.ServeHTTP(catRes, httptest.NewRequest("GET", "/api/catalog?master=laiquyouxin", nil))
+	if catRes.Code != 200 || !strings.Contains(catRes.Body.String(), `"active_master":"laiquyouxin"`) || !strings.Contains(catRes.Body.String(), `"masters":[`) {
+		t.Fatalf("多大师目录接口返回异常：%d %s", catRes.Code, catRes.Body.String())
+	}
 }

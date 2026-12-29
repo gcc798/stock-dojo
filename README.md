@@ -1,6 +1,6 @@
-# 来去由心 · 个人股票知识库与零框架 Agent 研习室
+# 股道研习室 · 多大师股票知识库与零框架 Agent 平台
 
-一个**开箱可用、零第三方 Agent 框架**的本机个人股票知识库与拟人化分析 Agent。
+一个**开箱可用、零第三方 Agent 框架**的本机多大师个人股票知识库与拟人化分析平台（内置首位大师「来去由心」，支持按目录无限扩展更多流派大师）。
 
 - **实用价值**：融合“来去由心”多来源交易知识库（406 份逐字稿 + 外部文章/复盘/笔记扩展）与免费 A 股盘中实时/盘后多维行情，以第一人称自然中文陪你系统学战法、拆解个股涨跌原因、推演大盘与持仓，并自动沉淀本地股票码表、会话历史与个人长期记忆。
 - **学习价值**：不依赖 LangChain / CrewAI，用清晰可读的纯 Go（零额外框架依赖）完整实现了 **全局只读单例 `Runtime`、`ToolRegistry`、磁盘 `skills/*/SKILL.md` 三层渐进式按需加载与热更新、热窗口 + 惰性滚动摘要压缩、跨会话长期记忆、混合检索与中文结构化日志**，适合作为从零掌握生产级 Agent 工程的实战教材。
@@ -17,6 +17,7 @@
 | **磁盘 `SKILL.md` 按需加载与热更新** | [`skills/`](skills/) 目录存放标准 `SKILL.md`；启动仅扫元数据索引，命中时按需加载正文，直接编辑 Markdown 下一轮即生效，无需重编译 |
 | **会话持久化 + 滚动摘要压缩** | 每轮问答自动存入 SQLite；超过热窗口（4 轮）且攒满批次（4 轮）后自动滚动压缩历史纪要，既防长对话遗忘关键持仓成本，又保护 DeepSeek 前缀缓存命中率 |
 | **跨会话长期记忆（透明可控）** | 支持对话自动沉淀及网页右上角「记忆」面板手动增删你的交易风格、盯盘条件、关注方向与风控纪律 |
+| **多大师独立知识库 + 换位大师看这轮** | 按 [`masters/<id>/`](masters/README.md) 目录隔离每位大师的思想总纲、专题与知识库（防不同流派串味）；会话按大师独立绑定，股票码表与长期记忆全局共享，支持一键将纯客观盘面转给另一位大师独立点评 |
 | **简洁中文运行日志** | 基于 Go 标准库 `log/slog`，按 `[r-0001]` 请求号串联整条 Agent 决策、工具耗时、缓存命中与 Token 用量流水，告别黑盒排查 |
 
 ---
@@ -90,10 +91,12 @@ python3 -B scripts/build_topics.py
 支持将任意 Markdown / 纯文本导入本机多来源扩展库（`--type` 支持 `article` / `note` / `review` / `report` / `transcript`）：
 
 ```sh
-python3 -B scripts/ingest_knowledge.py --input <文件或目录> --type review --tags 复盘,主线
+python3 -B scripts/ingest_knowledge.py --master laiquyouxin --input <文件或目录> --type review --tags 复盘,主线
 make index   # 若已启用向量索引则同步更新；未建向量也会自动走 FTS5 检索
 make run
 ```
+
+接入第二位大师（如趋势派、价值派）的完整 3 步说明见 [`masters/README.md`](masters/README.md)。
 
 ### 3. 备份与全量校验
 
@@ -145,6 +148,7 @@ go test -tags sqlite_fts5 -race ./...
 │   ├── market/         # 免费 A 股双源行情客户端、分时情绪特征提取与代码识别
 │   ├── retrieval/      # FTS5 + Jina 混合检索、DeepSeek/Ollama 流式推理与 Tool Calling
 │   └── store/          # SQLite 存储与 Goose 迁移（索引、会话、摘要、长期记忆、股票码表/日K）
+├── masters/            # 多大师配置目录（按 masters/<id>/ 隔离 mind.json 与 topics.json，扩展指南见 masters/README.md）
 ├── skills/             # 磁盘领域技能目录（SKILL.md，按需加载 + 修改即热更新）
 ├── knowledge/          # 静态知识配置（mind.json、topics.json、cards.json、review.json）
 ├── web/                # React 19 + TypeScript + Vite 前端源码（构建后嵌入 Go 二进制）

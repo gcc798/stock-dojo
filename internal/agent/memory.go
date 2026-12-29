@@ -120,7 +120,7 @@ func (m *ContextManager) compactTurns(
 	defer cancel()
 
 	// 1：构造股票场景专用压缩提示词，强制锚定标的代码、持仓成本、周期与核心判断。
-	const summarySystem = `你是“来去由心”对话系统的会话纪要压缩器。请将已有纪要和新增对话轮次合并为一份精炼、客观的中文会话纪要（控制在 250~450 字）。
+	const summarySystem = `你是股票研习室的会话纪要压缩器。请将已有纪要和新增对话轮次合并为一份精炼、客观的中文会话纪要（控制在 250~450 字）。
 必须优先保留以下股票与学习关键锚点，绝不编造未提及的数据：
 1. 讨论过的具体标的（名称与 6 位代码）
 2. 用户明确交代的持仓状态、成本价、仓位、操作周期（短线/波段/日内）或盯盘条件
@@ -135,7 +135,7 @@ func (m *ContextManager) compactTurns(
 	fmt.Fprintf(&input, "【新增需压缩的对话（第 %d~%d 轮）】\n", fromTurn+1, toTurn)
 	for i, turn := range turns {
 		fmt.Fprintf(&input, "第%d轮-用户：%s\n", fromTurn+i+1, clipCompactText(turn.Question, compactTurnClipRunes))
-		fmt.Fprintf(&input, "第%d轮-来去由心：%s\n", fromTurn+i+1, clipCompactText(turn.Answer.Message, compactTurnClipRunes))
+		fmt.Fprintf(&input, "第%d轮-大师：%s\n", fromTurn+i+1, clipCompactText(turn.Answer.Message, compactTurnClipRunes))
 	}
 
 	inf := m.Inference

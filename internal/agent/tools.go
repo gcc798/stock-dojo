@@ -25,15 +25,16 @@ const (
 
 // ToolDeps 汇总所有原子工具共享的基础设施依赖，便于在不同入口或测试中统一装配。
 type ToolDeps struct {
-	Repo         knowledge.Repository  // 本地知识库只读检索仓库
-	Registry     market.RegistryStore  // 本地股票码表与历史日 K 缓存仓库
-	Memory       knowledge.MemoryStore // 跨会话用户长期记忆存储（可选）
-	Skills       *SkillRegistry        // 领域技能注册表，供 load_skill 按需加载正文（可选）
-	Encoder      *retrieval.Encoder    // 本机语义向量编码器
-	MarketClient *market.Client        // 免费公开 A 股行情客户端
-	Catalog      knowledge.Catalog     // 教学卡片与补充要点目录
-	Mind         knowledge.Mind        // 作者第一人称思想总纲
-	Topics       []knowledge.Topic     // 跨来源专题知识目录
+	Repo         knowledge.Repository      // 本地知识库只读检索仓库
+	Registry     market.RegistryStore      // 本地股票码表与历史日 K 缓存仓库
+	Memory       knowledge.MemoryStore     // 跨会话用户长期记忆存储（可选）
+	Skills       *SkillRegistry            // 领域技能注册表，供 load_skill 按需加载正文（可选）
+	Masters      *knowledge.MasterRegistry // 多大师只读注册表（支持按当前大师严格隔离知识与专题）
+	Encoder      *retrieval.Encoder        // 本机语义向量编码器
+	MarketClient *market.Client            // 免费公开 A 股行情客户端
+	Catalog      knowledge.Catalog         // 兼容单大师测试的教学卡片与补充要点目录
+	Mind         knowledge.Mind            // 兼容单大师测试的作者思想总纲
+	Topics       []knowledge.Topic         // 兼容单大师测试的跨来源专题知识目录
 }
 
 // RegisterDefaultTools 向注册表装配全套标准原子工具；未传入行情、记忆或技能依赖时自动省略对应工具。
@@ -41,12 +42,14 @@ func RegisterDefaultTools(reg *ToolRegistry, deps ToolDeps) {
 	reg.Register(&SearchKnowledgeTool{
 		repo:    deps.Repo,
 		encoder: deps.Encoder,
+		masters: deps.Masters,
 		catalog: deps.Catalog,
 		topics:  deps.Topics,
 	})
 	reg.Register(&ListTopicsTool{
-		mind:   deps.Mind,
-		topics: deps.Topics,
+		masters: deps.Masters,
+		mind:    deps.Mind,
+		topics:  deps.Topics,
 	})
 	if deps.MarketClient != nil && deps.Registry != nil {
 		reg.Register(&ResolveStockTool{
@@ -306,12 +309,13 @@ func (t *FetchStockSnapshotTool) Execute(ctx context.Context, raw json.RawMessag
 	return ToolResult{Content: market.FormatForPrompt(snap)}, nil
 }
 
-// SearchKnowledgeTool 在本机多来源知识库（逐字稿/文章/复盘/笔记）与专题库中执行跨来源混合检索。
+// SearchKnowledgeTool 在本机多来源知识库与当前大师专题库中执行按大师严格隔离的混合检索。
 type SearchKnowledgeTool struct {
-	repo    knowledge.Repository // 本地知识片段检索仓库
-	encoder *retrieval.Encoder   // 本机向量编码器（为空时降级全文检索）
-	catalog knowledge.Catalog    // 已核验的教学卡片与补充要点
-	topics  []knowledge.Topic    // 跨来源专题目录
+	repo    knowledge.Repository      // 本地知识片段检索仓库
+	encoder *retrieval.Encoder        // 本机向量编码器（为空时降级全文检索）
+	masters *knowledge.MasterRegistry // 多大师只读注册表（非空时按 state.MasterID 严格隔离检索）
+	catalog knowledge.Catalog         // 单大师回退用教学卡片与补充要点
+	topics  []knowledge.Topic         // 单大师回退用跨来源专题目录
 }
 
 // Name 返回知识库检索工具的注册名称。
@@ -319,7 +323,7 @@ func (t *SearchKnowledgeTool) Name() string { return "search_knowledge" }
 
 // Description 返回供模型理解知识库检索能力的说明文本。
 func (t *SearchKnowledgeTool) Description() string {
-	return "在本机知识库（全文 FTS5 + 语义向量混合检索）和跨来源专题目录中，检索与指定战法、交易概念、盘面现象（如炸板六原则、竞价三一、题材分化、缩量背离、证券护盘、趋势平台修复等）相关的来去由心核心逻辑与原文参考依据。"
+	return "在当前大师专属的本机知识库（全文 FTS5 + 语义向量混合检索）与专题目录中，检索与指定战法、交易概念、盘面现象相关的核心逻辑与原文参考依据。"
 }
 
 // Parameters 返回知识库检索工具的 JSON Schema 入参定义。
@@ -336,7 +340,7 @@ func (t *SearchKnowledgeTool) Parameters() map[string]any {
 	}
 }
 
-// Execute 执行跨来源混合检索并关联专题与核验要点，将可溯源原文写入运行态供前端折叠展示。
+// Execute 执行按大师严格隔离的跨来源混合检索并关联专题与核验要点，将可溯源原文写入运行态供前端折叠展示。
 func (t *SearchKnowledgeTool) Execute(ctx context.Context, raw json.RawMessage, state *RunState) (ToolResult, error) {
 	var args struct {
 		Query string `json:"query"`
@@ -353,13 +357,23 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, raw json.RawMessage, 
 	}
 
 	prev := ""
+	masterID := ""
 	if state != nil {
 		prev = state.Previous
+		masterID = state.MasterID
 	}
-	matchedTopics := knowledge.MatchTopics(t.topics, query, maxMatchedTopics)
-	card := knowledge.Match(t.catalog.Cards, query, prev)
+	topics := t.topics
+	catalog := t.catalog
+	if t.masters != nil {
+		m := t.masters.Resolve(masterID)
+		masterID = m.ID
+		topics = m.Topics
+		catalog = m.Catalog
+	}
+	matchedTopics := knowledge.MatchTopics(topics, query, maxMatchedTopics)
+	card := knowledge.Match(catalog.Cards, query, prev)
 
-	rows, notice, err := retrieval.SearchDiverse(ctx, t.repo, t.encoder, query)
+	rows, notice, err := retrieval.SearchDiverseForMaster(ctx, t.repo, t.encoder, masterID, query)
 	if err != nil {
 		return ToolResult{}, err
 	}
@@ -368,7 +382,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, raw json.RawMessage, 
 		kind = "hybrid"
 	}
 
-	bundle, err := retrieval.PrepareMentorBundle(ctx, t.repo, rows, matchedTopics, card, t.catalog.Supplements, query)
+	bundle, err := retrieval.PrepareMentorBundle(ctx, t.repo, rows, matchedTopics, card, catalog.Supplements, query)
 	if err != nil {
 		return ToolResult{}, err
 	}
@@ -389,6 +403,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, raw json.RawMessage, 
 	}
 	slog.Info("知识检索",
 		"req_id", reqIDOf(state),
+		"大师", masterID,
 		"模式", modeLabel,
 		"词", query,
 		"命中", fmt.Sprintf("%d条", len(bundle.Sources)),
@@ -419,10 +434,11 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, raw json.RawMessage, 
 	return ToolResult{Content: b.String()}, nil
 }
 
-// ListTopicsTool 返回作者完整六层炒股思想总纲和全部专题目录，适用于体系总览与新手入门规划。
+// ListTopicsTool 返回当前大师完整的核心思想框架和全部专题目录，适用于体系总览与新手入门规划。
 type ListTopicsTool struct {
-	mind   knowledge.Mind    // 作者六层核心思想总纲
-	topics []knowledge.Topic // 全部跨来源专题目录
+	masters *knowledge.MasterRegistry // 多大师只读注册表
+	mind    knowledge.Mind            // 单大师回退用核心思想总纲
+	topics  []knowledge.Topic         // 单大师回退用专题目录
 }
 
 // Name 返回知识体系导航工具的注册名称。
@@ -430,7 +446,7 @@ func (t *ListTopicsTool) Name() string { return "list_knowledge_topics" }
 
 // Description 返回供模型理解体系目录查询能力的说明文本。
 func (t *ListTopicsTool) Description() string {
-	return "读取来去由心完整的六层炒股思想框架与全部已整理的专题目录，适合回答“你会什么”“从哪里开始学”“整套体系包含哪些战法”等全局导航问题。"
+	return "读取当前大师完整的核心炒股思想框架与全部已整理的专题目录，适合回答“你会什么”“从哪里开始学”“整套体系包含哪些战法”等全局导航问题。"
 }
 
 // Parameters 返回知识体系导航工具的空入参 JSON Schema 定义。
@@ -441,18 +457,29 @@ func (t *ListTopicsTool) Parameters() map[string]any {
 	}
 }
 
-// Execute 返回完整的六层炒股思想框架与全部专题目录，并将前若干专题写入运行态元数据。
+// Execute 返回当前大师的思想框架与全部专题目录，并将前若干专题写入运行态元数据。
 func (t *ListTopicsTool) Execute(_ context.Context, _ json.RawMessage, state *RunState) (ToolResult, error) {
-	if state != nil {
-		state.AddTopics(t.topics[:min(maxMatchedTopics, len(t.topics))])
+	mind := t.mind
+	topics := t.topics
+	if t.masters != nil {
+		masterID := ""
+		if state != nil {
+			masterID = state.MasterID
+		}
+		m := t.masters.Resolve(masterID)
+		mind = m.Mind
+		topics = m.Topics
+	}
+	if state != nil && len(topics) > 0 {
+		state.AddTopics(topics[:min(maxMatchedTopics, len(topics))])
 	}
 	var b strings.Builder
-	b.WriteString("### 六层核心思想框架\n")
-	for _, layer := range t.mind.Framework {
+	b.WriteString("### 核心思想框架\n")
+	for _, layer := range mind.Framework {
 		fmt.Fprintf(&b, "- **%s**：%s\n", layer.Layer, layer.Summary)
 	}
 	b.WriteString("\n### 全部专题目录\n")
-	for i, topic := range t.topics {
+	for i, topic := range topics {
 		fmt.Fprintf(&b, "%d. **%s**（%s）：%s\n", i+1, topic.Name, topic.Category, topic.Summary)
 	}
 	return ToolResult{Content: b.String()}, nil

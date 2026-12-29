@@ -62,13 +62,14 @@ func (c Card) DisplayPoints() [][4]string {
 	return result
 }
 
-// Source 保留知识片段定位、来源类型与未改写的原文。
+// Source 保留知识片段定位、所属大师、来源类型与未改写的原文。
 type Source struct {
 	ID         string // 知识片段唯一标识（如 docID:序号）
 	Title      string // 所属文档或来源标题
 	Marker     string // 时间戳、章节号或段落定位标记
 	Text       string // 未改写的原始知识文本（前端展示与校验用）
 	Line       int    // 片段在原文档中的起始行号
+	MasterID   string `json:"MasterID,omitempty"`   // 所属大师知识库标识（默认 laiquyouxin）
 	SourceType string `json:"SourceType,omitempty"` // 来源类型（如 transcript / article / review / note）
 	Clean      string `json:"-"`                    // 去除口水词后的清洗正文（供检索与模型阅读，不对外序列化）
 	Revision   string `json:"-"`                    // 对应原稿的校验版本（不对外序列化）
@@ -79,6 +80,13 @@ type Repository interface {
 	Lookup(context.Context, string) (Source, error)
 	Search(context.Context, string) ([]Source, error)
 	SearchCourse(context.Context, string, string) ([]Source, error)
+}
+
+// MasterRepository 扩展支持按大师知识库严格隔离检索，避免不同流派观点互相串味。
+type MasterRepository interface {
+	Repository
+	SearchForMaster(ctx context.Context, masterID, q string) ([]Source, error)
+	SearchCourseForMaster(ctx context.Context, masterID, q, course string) ([]Source, error)
 }
 
 // Answer 分开呈现答复正文、参考依据及可选的客观盘面快照。

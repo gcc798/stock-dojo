@@ -28,15 +28,17 @@ const (
 )
 
 // Runtime 封装零框架 Agent 运行时：路由 Skill → 执行流式 Tool Calling 循环 → 输出最终答复。
+// 运行期完全只读，支持多大师、多用户高并发复用同一个全局单例。
 type Runtime struct {
-	Mind      knowledge.Mind      // 作者第一人称人设与核心思想总纲
-	Skills    *SkillRegistry      // 领域技能注册表，负责意图匹配与工具授权
-	Tools     *ToolRegistry       // 原子工具注册表，负责协议导出与执行
-	Inference retrieval.Inference // 底层大模型推理配置
-	MaxSteps  int                 // 单轮最大工具循环步数上限（防死循环）
+	Masters   *knowledge.MasterRegistry // 多大师只读注册表（每轮按 Request.MasterID 解析对应大师思想）
+	Mind      knowledge.Mind            // 单大师兼容模式下的兜底思想总纲
+	Skills    *SkillRegistry            // 领域技能注册表，负责意图匹配与磁盘按需加载
+	Tools     *ToolRegistry             // 原子工具注册表，负责协议导出与执行
+	Inference retrieval.Inference       // 底层大模型推理配置
+	MaxSteps  int                       // 单轮最大工具循环步数上限（防死循环）
 }
 
-// NewRuntime 创建装配好人设、技能、工具与推理配置的 Agent 运行时。
+// NewRuntime 创建单大师兼容模式的 Agent 运行时。
 func NewRuntime(mind knowledge.Mind, skills *SkillRegistry, tools *ToolRegistry, inference retrieval.Inference) *Runtime {
 	return &Runtime{
 		Mind:      mind,
@@ -44,6 +46,33 @@ func NewRuntime(mind knowledge.Mind, skills *SkillRegistry, tools *ToolRegistry,
 		Tools:     tools,
 		Inference: inference,
 		MaxSteps:  DefaultMaxSteps,
+	}
+}
+
+// NewMultiMasterRuntime 创建支持多大师按需切换与知识严格隔离的全局只读单例 Agent 运行时。
+func NewMultiMasterRuntime(masters *knowledge.MasterRegistry, skills *SkillRegistry, tools *ToolRegistry, inference retrieval.Inference) *Runtime {
+	return &Runtime{
+		Masters:   masters,
+		Mind:      masters.Default().Mind,
+		Skills:    skills,
+		Tools:     tools,
+		Inference: inference,
+		MaxSteps:  DefaultMaxSteps,
+	}
+}
+
+func (rt *Runtime) resolveMaster(masterID string) knowledge.Master {
+	if rt.Masters != nil {
+		return rt.Masters.Resolve(masterID)
+	}
+	name := strings.TrimSpace(rt.Mind.Identity.Name)
+	if name == "" {
+		name = knowledge.DefaultMaster().Name
+	}
+	return knowledge.Master{
+		ID:   knowledge.DefaultMasterID,
+		Name: name,
+		Mind: rt.Mind,
 	}
 }
 
@@ -57,8 +86,12 @@ func (rt *Runtime) Run(ctx context.Context, req Request, sink EventSink) (knowle
 	}
 	emit(Event{Kind: EventStatus, Label: "正在思考…"})
 
-	// 1：按需匹配当前轮技能，仅对命中的技能加载磁盘 SKILL.md 正文，其余技能只暴露轻量目录索引。
+	// 1：解析本轮选定的大师配置，按需匹配当前轮技能，仅对命中技能加载磁盘 SKILL.md 正文。
+	master := rt.resolveMaster(req.MasterID)
+	req.MasterID = master.ID
 	state := NewRunState(req)
+	state.MasterID = master.ID
+	state.MasterName = master.Name
 	matchedSkills, allowedTools := rt.Skills.Match(req.Question, req.History)
 	activeSkills := make([]Skill, 0, len(matchedSkills))
 	activeIDs := map[string]bool{}
@@ -81,12 +114,13 @@ func (rt *Runtime) Run(ctx context.Context, req Request, sink EventSink) (knowle
 	}
 	slog.Info("技能路由",
 		"req_id", state.RequestID,
+		"大师", master.Name,
 		"技能", strings.Join(skillNames, "、"),
 		"工具", strings.Join(allowedTools, ","),
 	)
 
-	// 2：拼装系统提示词（思想总纲 + 跨会话长期记忆 + 激活技能正文 + 未激活技能目录），并创建请求栈私有的推理配置副本。
-	systemPrompt := buildAgentSystemPrompt(rt.Mind, req.UserMemories, activeSkills, inactiveSkills)
+	// 2：拼装系统提示词（当前大师思想总纲 + 跨会话长期记忆 + 激活技能正文 + 未激活技能目录），并创建请求栈私有的推理配置副本。
+	systemPrompt := buildAgentSystemPrompt(master.Mind, req.UserMemories, activeSkills, inactiveSkills)
 	inference := rt.Inference
 	inference.Observe = req.Observe
 
@@ -107,7 +141,7 @@ func (rt *Runtime) runToolLoop(
 	inference retrieval.Inference,
 	emit EventSink,
 ) (knowledge.Answer, bool, error) {
-	messages := buildInitialMessages(systemPrompt, req.SessionSummary, req.History, req.Question)
+	messages := buildInitialMessages(systemPrompt, req.SessionSummary, req.HandoverNote, req.History, req.Question)
 	maxSteps := rt.MaxSteps
 	if maxSteps <= 0 {
 		maxSteps = DefaultMaxSteps
@@ -273,6 +307,12 @@ func (rt *Runtime) runWithDeterministicPlan(
 			Content: "【本会话更早轮次的历史纪要（已压缩保留关键锚点）】\n" + summary,
 		})
 	}
+	if note := strings.TrimSpace(req.HandoverNote); note != "" {
+		chatMsgs = append(chatMsgs, knowledge.ChatMessage{
+			Role:    "system",
+			Content: "【用户从其他大师转问过来的纯客观盘面与背景（请完全按你自己的思想体系独立分析）】\n" + note,
+		})
+	}
 	start := max(0, len(req.History)-maxHistoryMessages)
 	for _, msg := range req.History[start:] {
 		if (msg.Role == "user" || msg.Role == "assistant") && strings.TrimSpace(msg.Content) != "" {
@@ -360,7 +400,10 @@ func (rt *Runtime) emitMeta(state *RunState, emit EventSink) {
 func (rt *Runtime) assembleAnswer(text string, state *RunState) knowledge.Answer {
 	_, topics, sources, snap := state.SnapshotMeta()
 	topicID := ""
-	title := "来去由心"
+	title := state.MasterName
+	if strings.TrimSpace(title) == "" {
+		title = knowledge.DefaultMaster().Name
+	}
 	if snap != nil && snap.Stock.Name != "" {
 		title = fmt.Sprintf("%s（%s）盘面拆解", snap.Stock.Name, snap.Stock.Code)
 	}
@@ -397,14 +440,21 @@ func mergeToolNames(base, extra []string) []string {
 	return merged
 }
 
-func buildInitialMessages(systemPrompt, sessionSummary string, history []knowledge.ChatMessage, question string) []retrieval.AgentMessage {
-	msgs := make([]retrieval.AgentMessage, 0, len(history)+3)
+func buildInitialMessages(systemPrompt, sessionSummary, handoverNote string, history []knowledge.ChatMessage, question string) []retrieval.AgentMessage {
+	msgs := make([]retrieval.AgentMessage, 0, len(history)+4)
 	msgs = append(msgs, retrieval.AgentMessage{Role: "system", Content: systemPrompt})
 	// 将稳定滚动的会话历史纪要紧跟系统提示词放置，最大化命中 DeepSeek 前缀缓存。
 	if summary := strings.TrimSpace(sessionSummary); summary != "" {
 		msgs = append(msgs, retrieval.AgentMessage{
 			Role:    "system",
 			Content: "【本会话更早轮次的历史纪要（已压缩保留关键锚点）】\n" + summary,
+		})
+	}
+	// 跨大师转问时仅注入纯客观背景（标的/行情/持仓前提），绝不引入前一位大师的主观观点。
+	if note := strings.TrimSpace(handoverNote); note != "" {
+		msgs = append(msgs, retrieval.AgentMessage{
+			Role:    "system",
+			Content: "【用户希望你独立点评的客观盘面与背景（请完全按你自己的交易思想体系作答）】\n" + note,
 		})
 	}
 	start := max(0, len(history)-maxHistoryMessages)

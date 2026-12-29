@@ -61,13 +61,14 @@ func run() error {
 		Registry:     db,
 		Memory:       db,
 		Skills:       skills,
+		Masters:      ka.Masters,
 		Encoder:      encoder,
 		MarketClient: marketClient,
 		Catalog:      ka.Catalog,
 		Mind:         ka.Mind,
 		Topics:       ka.Topics,
 	})
-	runtime := agent.NewRuntime(ka.Mind, skills, tools, inference)
+	runtime := agent.NewMultiMasterRuntime(ka.Masters, skills, tools, inference)
 	contextMgr := &agent.ContextManager{
 		Store:     db,
 		Inference: inference,
@@ -79,6 +80,7 @@ func run() error {
 		Handler: newRouter(serverDeps{
 			Store:      db,
 			Catalog:    ka.Catalog,
+			Masters:    ka.Masters,
 			Mind:       ka.Mind,
 			Topics:     ka.Topics,
 			Count:      len(ka.Rows),
@@ -103,6 +105,7 @@ func serveGracefully(ctx context.Context, server *http.Server, ka knowledgeAsset
 		"地址", "http://"+server.Addr,
 		"模型", inference.Provider+"/"+inference.Model,
 		"思考", yesNo(inference.Thinking),
+		"大师", fmt.Sprintf("%d位", len(ka.Masters.All())),
 		"知识库", fmt.Sprintf("%d条(扩展%d)", len(ka.Rows), ka.ExtraCount),
 		"专题", fmt.Sprintf("%d个", len(ka.Topics)),
 		"技能", fmt.Sprintf("%d个(skills)", len(skills.All())),

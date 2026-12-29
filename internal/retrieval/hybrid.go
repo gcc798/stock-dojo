@@ -217,18 +217,35 @@ func normalizeCourseKey(title, courseID string) string {
 	return cleaned
 }
 
-// SearchDiverse 面向自然对话的跨课混合检索：点名具体课程时锁单课，其余情况跨多课取证并去重同课副本。
+// SearchDiverse 面向自然对话的跨来源混合检索；不限定大师时检索全部知识库。
 func SearchDiverse(ctx context.Context, db knowledge.Repository, encoder *Encoder, q string) ([]knowledge.Source, string, error) {
-	if title, _ := knowledge.CourseReference(q); title != "" {
-		return SearchCourse(ctx, db, encoder, q, "")
+	return SearchDiverseForMaster(ctx, db, encoder, "", q)
+}
+
+// SearchDiverseForMaster 仅在指定大师的知识库内执行跨来源混合检索（点名具体资料时锁单来源，其余情况跨多来源取证并去重）。
+func SearchDiverseForMaster(ctx context.Context, db knowledge.Repository, encoder *Encoder, masterID, q string) ([]knowledge.Source, string, error) {
+	masterID = strings.TrimSpace(masterID)
+	if masterID == "" {
+		if title, _ := knowledge.CourseReference(q); title != "" {
+			return SearchCourse(ctx, db, encoder, q, "")
+		}
 	}
-	rows, err := db.Search(ctx, q)
+	var rows []knowledge.Source
+	var err error
+	if mr, ok := db.(knowledge.MasterRepository); ok && masterID != "" {
+		rows, err = mr.SearchForMaster(ctx, masterID, q)
+	} else {
+		rows, err = db.Search(ctx, q)
+	}
 	if err != nil {
 		return nil, "", err
 	}
 	var lexical []string
 	byID := make(map[string]knowledge.Source, len(rows))
 	for _, r := range rows {
+		if masterID != "" && r.MasterID != "" && r.MasterID != masterID {
+			continue
+		}
 		lexical = append(lexical, r.ID)
 		byID[r.ID] = r
 	}
@@ -256,9 +273,9 @@ func SearchDiverse(ctx context.Context, db knowledge.Repository, encoder *Encode
 	results := make([]knowledge.Source, 0, maxTotal)
 	seenID := map[string]bool{}
 	perCourse := map[string]int{}
-	// 同一门课若在全量库里同时存在带年份和无年份两个副本，仅保留排名最先出现的那个版本。
+	// 同一门资料若在全量库里同时存在带年份和无年份两个副本，仅保留排名最先出现的那个版本。
 	chosenCourseByTitle := map[string]string{}
-	// 1：按融合顺序跨多课筛选原段，每门课最多保留 2 段以兼顾多视角。
+	// 1：按融合顺序跨多来源筛选原段，每份来源最多保留 2 段，并严格过滤至当前大师知识库。
 	for _, id := range ids {
 		if len(results) >= maxTotal-1 {
 			break
@@ -276,6 +293,9 @@ func SearchDiverse(ctx context.Context, db knowledge.Repository, encoder *Encode
 				}
 				return nil, "", lookupErr
 			}
+		}
+		if masterID != "" && row.MasterID != "" && row.MasterID != masterID {
+			continue
 		}
 		courseID, _, _ := strings.Cut(row.ID, ":")
 		key := normalizeCourseKey(row.Title, courseID)
@@ -308,6 +328,9 @@ func SearchDiverse(ctx context.Context, db knowledge.Repository, encoder *Encode
 				}
 				if err != nil {
 					return nil, "", err
+				}
+				if masterID != "" && row.MasterID != "" && row.MasterID != masterID {
+					continue
 				}
 				seenID[row.ID] = true
 				results = append(results, row)

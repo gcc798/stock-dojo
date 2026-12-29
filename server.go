@@ -23,26 +23,37 @@ const maxQuestionRunes = 4000
 const maxRequestBytes = 256 << 10
 
 type askRequest struct {
-	ChatID   string                  `json:"chat_id"`  // 会话唯一标识（可选，用于自动持久化与续聊）
-	Question string                  `json:"question"` // 本轮用户提问或粘贴的盘面描述
-	Previous string                  `json:"previous"` // 上一轮命中的主题或卡片 ID
-	Mode     string                  `json:"mode"`     // 请求模式：chat / study / extract / search
-	History  []knowledge.ChatMessage `json:"history"`  // 前端传入的历史消息兜底列表
+	ChatID       string                  `json:"chat_id"`       // 会话唯一标识（可选，用于自动持久化与续聊）
+	MasterID     string                  `json:"master_id"`     // 指定本次对话所属的大师唯一标识（新会话生效，默认取平台默认大师）
+	Question     string                  `json:"question"`      // 本轮用户提问或粘贴的盘面描述
+	Previous     string                  `json:"previous"`      // 上一轮命中的主题或卡片 ID
+	HandoverNote string                  `json:"handover_note"` // 跨大师转问时携带的纯客观盘面/背景（可选）
+	Mode         string                  `json:"mode"`          // 请求模式：chat / study / extract / search
+	History      []knowledge.ChatMessage `json:"history"`       // 前端传入的历史消息兜底列表
 }
 
 // serverDeps 聚合 HTTP 服务所需的全部已装配依赖。
 type serverDeps struct {
-	Store      chatStore             // 统一存储实现（知识检索、会话持久化、长期记忆、股票码表）
-	Catalog    knowledge.Catalog     // 已核验的教学卡片与补充要点目录
-	Mind       knowledge.Mind        // 作者第一人称身份画像与思想总纲
-	Topics     []knowledge.Topic     // 跨来源专题知识目录
-	Count      int                   // 已加载到知识库的总片段数
-	Encoder    *retrieval.Encoder    // 本机 Jina 向量编码器
-	Inference  retrieval.Inference   // 大模型推理配置（DeepSeek / Ollama）
-	Tools      *agent.ToolRegistry   // 已注册的 Agent 原子工具表
-	Skills     *agent.SkillRegistry  // 已注册的 Agent 领域技能表
-	Runtime    *agent.Runtime        // 全局只读单例 Agent 运行时（多并发安全复用）
-	ContextMgr *agent.ContextManager // 会话热窗口与滚动摘要压缩管理器
+	Store      chatStore                 // 统一存储实现（知识检索、会话持久化、长期记忆、股票码表）
+	Catalog    knowledge.Catalog         // 已核验的教学卡片与补充要点目录
+	Masters    *knowledge.MasterRegistry // 多大师只读注册表（支持动态切换与按大师隔离）
+	Mind       knowledge.Mind            // 默认大师第一人称身份画像与思想总纲
+	Topics     []knowledge.Topic         // 默认大师跨来源专题知识目录
+	Count      int                       // 已加载到知识库的总片段数
+	Encoder    *retrieval.Encoder        // 本机 Jina 向量编码器
+	Inference  retrieval.Inference       // 大模型推理配置（DeepSeek / Ollama）
+	Tools      *agent.ToolRegistry       // 已注册的 Agent 原子工具表
+	Skills     *agent.SkillRegistry      // 已注册的 Agent 领域技能表
+	Runtime    *agent.Runtime            // 全局只读单例 Agent 运行时（多并发安全复用）
+	ContextMgr *agent.ContextManager     // 会话热窗口与滚动摘要压缩管理器
+}
+
+type masterSummary struct {
+	ID      string `json:"id"`      // 大师唯一标识
+	Name    string `json:"name"`    // 大师显示名称
+	Tagline string `json:"tagline"` // 流派一句话定位
+	Default bool   `json:"default"` // 是否为默认大师
+	Count   int    `json:"count"`   // 归属该大师的可检索知识片段数
 }
 
 type catalogCategory struct {
@@ -58,9 +69,20 @@ type catalogItem struct {
 
 // newRouter 装配安全中间件、API 路由与嵌入式前端静态资源。
 func newRouter(deps serverDeps) http.Handler {
-	// 兼容测试构造场景：未显式传入全局单例 Runtime 或 ContextMgr 时在此按只读依赖装配一次。
+	// 兼容测试构造场景：未显式传入多大师注册表、全局单例 Runtime 或 ContextMgr 时在此按只读依赖装配一次。
+	if deps.Masters == nil {
+		def := knowledge.DefaultMaster()
+		if strings.TrimSpace(deps.Mind.Identity.Name) != "" {
+			def.Mind = deps.Mind
+			def.Name = deps.Mind.Identity.Name
+		}
+		def.Topics = deps.Topics
+		def.Catalog = deps.Catalog
+		def.PassageCount = deps.Count
+		deps.Masters = knowledge.NewMasterRegistry(def)
+	}
 	if deps.Runtime == nil && deps.Tools != nil && deps.Skills != nil {
-		deps.Runtime = agent.NewRuntime(deps.Mind, deps.Skills, deps.Tools, deps.Inference)
+		deps.Runtime = agent.NewMultiMasterRuntime(deps.Masters, deps.Skills, deps.Tools, deps.Inference)
 	}
 	if deps.ContextMgr == nil {
 		deps.ContextMgr = &agent.ContextManager{Store: deps.Store, Inference: deps.Inference}
@@ -114,6 +136,13 @@ func bindAskRequest(c *gin.Context) (askRequest, bool) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的会话标识"})
 		return askRequest{}, false
 	}
+	if req.MasterID != "" && !chatIDPattern.MatchString(req.MasterID) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的大师标识"})
+		return askRequest{}, false
+	}
+	if utf8.RuneCountInString(req.HandoverNote) > maxQuestionRunes {
+		req.HandoverNote = string([]rune(req.HandoverNote)[:maxQuestionRunes])
+	}
 	if len(req.History) > 40 {
 		req.History = req.History[len(req.History)-40:]
 	}
@@ -122,21 +151,46 @@ func bindAskRequest(c *gin.Context) (askRequest, bool) {
 
 func catalogHandler(deps serverDeps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		names := make([]string, 0, len(deps.Topics)+len(deps.Catalog.Cards))
-		if len(deps.Topics) > 0 {
-			for _, topic := range deps.Topics {
+		active := deps.Masters.Resolve(c.Query("master"))
+		allMasters := deps.Masters.All()
+		masterList := make([]masterSummary, 0, len(allMasters))
+		for _, m := range allMasters {
+			cnt := m.PassageCount
+			if cnt == 0 && m.ID == deps.Masters.Default().ID {
+				cnt = deps.Count
+			}
+			masterList = append(masterList, masterSummary{
+				ID:      m.ID,
+				Name:    m.Name,
+				Tagline: m.Tagline,
+				Default: m.Default,
+				Count:   cnt,
+			})
+		}
+
+		names := make([]string, 0, len(active.Topics)+len(active.Catalog.Cards))
+		if len(active.Topics) > 0 {
+			for _, topic := range active.Topics {
 				names = append(names, topic.Name)
 			}
 		} else {
-			for _, card := range deps.Catalog.Cards {
+			for _, card := range active.Catalog.Cards {
 				names = append(names, card.Name)
 			}
 		}
+		activeCount := active.PassageCount
+		if activeCount == 0 && active.ID == deps.Masters.Default().ID {
+			activeCount = deps.Count
+		}
 		c.JSON(http.StatusOK, gin.H{
-			"topics":     names,
-			"categories": groupTopics(deps.Topics),
-			"framework":  deps.Mind.Framework,
-			"count":      deps.Count,
+			"masters":       masterList,
+			"active_master": active.ID,
+			"master_name":   active.Name,
+			"topics":        names,
+			"categories":    groupTopics(active.Topics),
+			"framework":     active.Mind.Framework,
+			"count":         activeCount,
+			"total_count":   deps.Count,
 		})
 	}
 }
@@ -174,8 +228,9 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 	ctx := c.Request.Context()
 	reqID := nextRequestID()
 	started := time.Now()
-	slog.Info("原文检索开始", "req_id", reqID, "模式", req.Mode, "会话", req.ChatID, "提问", previewText(req.Question, 48))
-	cards := deps.Catalog.Cards
+	master := deps.Masters.Resolve(req.MasterID)
+	slog.Info("原文检索开始", "req_id", reqID, "大师", master.ID, "模式", req.Mode, "会话", req.ChatID, "提问", previewText(req.Question, 48))
+	cards := master.Catalog.Cards
 	card := knowledge.Match(cards, req.Question, req.Previous)
 	if knowledge.Boundary(req.Question) == "" && (req.Mode == "search" || req.Mode == "extract" || card == nil) {
 		var rows []knowledge.Source
@@ -187,7 +242,7 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 			rows = answer.Sources
 			notice = "单篇引文筛选"
 		} else {
-			rows, notice, err = retrieval.SearchDiverse(ctx, deps.Store, deps.Encoder, req.Question)
+			rows, notice, err = retrieval.SearchDiverseForMaster(ctx, deps.Store, deps.Encoder, master.ID, req.Question)
 		}
 		if err != nil {
 			slog.Error("原文检索失败", "req_id", reqID, "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "错误", err)
@@ -204,7 +259,7 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 					a.Message += " 下方附相关知识要点，便于核对其他条件。"
 					a.Points = append(a.Points, card.DisplayPoints()...)
 				}
-				persistTurn(ctx, deps.Store, req.ChatID, req.Question, a)
+				persistTurn(ctx, deps.Store, req.ChatID, master.ID, req.Question, a)
 				slog.Info("原文检索完成", "req_id", reqID, "模式", "摘录", "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "依据", fmt.Sprintf("%d条", len(a.Sources)), "要点", fmt.Sprintf("%d条", len(a.Points)))
 				c.JSON(http.StatusOK, a)
 				return
@@ -218,7 +273,7 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 			notice += " · 相关片段仅供核对。"
 		}
 		ans := knowledge.Answer{Title: "检索知识原文", Message: notice, Sources: rows}
-		persistTurn(ctx, deps.Store, req.ChatID, req.Question, ans)
+		persistTurn(ctx, deps.Store, req.ChatID, master.ID, req.Question, ans)
 		slog.Info("原文检索完成", "req_id", reqID, "模式", "查原文", "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "依据", fmt.Sprintf("%d条", len(rows)))
 		c.JSON(http.StatusOK, ans)
 		return
@@ -229,7 +284,7 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "知识库查询或校验失败"})
 		return
 	}
-	persistTurn(ctx, deps.Store, req.ChatID, req.Question, a)
+	persistTurn(ctx, deps.Store, req.ChatID, master.ID, req.Question, a)
 	slog.Info("原文检索完成", "req_id", reqID, "模式", "专题卡片", "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "依据", fmt.Sprintf("%d条", len(a.Sources)), "专题", a.Topic)
 	c.JSON(http.StatusOK, a)
 }
