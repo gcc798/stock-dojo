@@ -3,12 +3,16 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"gpjjv2/internal/knowledge"
 	"gpjjv2/internal/market"
@@ -250,5 +254,213 @@ func TestResolveStockToolLearnsAliasOnceThenReusesLocally(t *testing.T) {
 	res2, err := tool.Execute(t.Context(), json.RawMessage(`{"query":"宁王"}`), state)
 	if err != nil || !strings.Contains(res2.Content, "本地码表命中") || remoteCalls != 1 {
 		t.Fatalf("第二次查询未命中本地缓存：res=%+v err=%v remoteCalls=%d", res2, err, remoteCalls)
+	}
+}
+
+func TestRuntimeSingletonConcurrentRequestsDoNotCrossTalk(t *testing.T) {
+	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
+		var body struct {
+			Messages []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			return nil, err
+		}
+		last := body.Messages[len(body.Messages)-1].Content
+		// 按用户编号返回不同输出 Token，验证各并发请求的 Observe 回调与正文完全隔离。
+		tok := len(last)
+		sse := fmt.Sprintf(
+			"data: {\"choices\":[{\"delta\":{\"content\":\"回复:%s\"},\"finish_reason\":\"stop\"}]}\ndata: {\"choices\":[],\"usage\":{\"completion_tokens\":%d}}\ndata: [DONE]\n\n",
+			last, tok,
+		)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sse))}, nil
+	})})
+	t.Cleanup(restore)
+
+	// 全局仅创建一个只读 Runtime 单例，供 8 个并发请求同时复用。
+	rt := NewRuntime(
+		knowledge.DefaultMind(),
+		DefaultSkills(false),
+		NewToolRegistry(),
+		retrieval.Inference{Provider: "deepseek", Model: "deepseek-flash", APIKey: "k"},
+	)
+
+	const workers = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := range workers {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			q := fmt.Sprintf("用户%d-%s", id, strings.Repeat("问", id+1))
+			gotTokens := 0
+			ans, isFallback, err := rt.Run(t.Context(), Request{
+				RequestID:      fmt.Sprintf("r-%04d", id+1),
+				Question:       q,
+				SessionSummary: fmt.Sprintf("摘要-%d", id),
+				UserMemories:   []knowledge.MemoryItem{{Category: "style", Content: fmt.Sprintf("偏好-%d", id)}},
+				Observe: func(u retrieval.Usage) {
+					gotTokens += u.Output
+				},
+			}, nil)
+			if err != nil || isFallback {
+				errs <- fmt.Errorf("worker %d 执行失败: err=%v fallback=%t", id, err, isFallback)
+				return
+			}
+			if ans.Message != "回复:"+q {
+				errs <- fmt.Errorf("worker %d 发生正文串台: got=%q want=%q", id, ans.Message, "回复:"+q)
+				return
+			}
+			if gotTokens != len(q) {
+				errs <- fmt.Errorf("worker %d 发生 Token 统计串台: got=%d want=%d", id, gotTokens, len(q))
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+}
+
+type stubHistoryStore struct {
+	mu          sync.Mutex
+	summary     string
+	untilTurn   int
+	updateCalls int
+}
+
+func (s *stubHistoryStore) Save(context.Context, knowledge.Chat) error { return nil }
+func (s *stubHistoryStore) GetChat(context.Context, string) (knowledge.Chat, error) {
+	return knowledge.Chat{}, knowledge.ErrMissing
+}
+func (s *stubHistoryStore) AppendTurn(context.Context, string, knowledge.Turn) (knowledge.Chat, error) {
+	return knowledge.Chat{}, nil
+}
+func (s *stubHistoryStore) Rename(context.Context, string, string) error      { return nil }
+func (s *stubHistoryStore) History(context.Context) ([]knowledge.Chat, error) { return nil, nil }
+func (s *stubHistoryStore) Remove(context.Context, string) error              { return nil }
+func (s *stubHistoryStore) UpdateSessionSummary(_ context.Context, _ string, expected, next int, summary string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.updateCalls++
+	if s.untilTurn != expected {
+		return false, nil
+	}
+	s.untilTurn = next
+	s.summary = summary
+	return true, nil
+}
+
+func TestContextManagerRollingSummaryAndLazyBatching(t *testing.T) {
+	compactCalls := 0
+	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(*http.Request) (*http.Response, error) {
+		compactCalls++
+		sse := "data: {\"choices\":[{\"delta\":{\"content\":\"已讨论300059东方财富，用户半仓成本18.5元偏短线。\"},\"finish_reason\":\"stop\"}]}\ndata: [DONE]\n\n"
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sse))}, nil
+	})})
+	t.Cleanup(restore)
+
+	storeStub := &stubHistoryStore{}
+	mgr := &ContextManager{
+		Store:     storeStub,
+		Inference: retrieval.Inference{Provider: "deepseek", Model: "deepseek-flash", APIKey: "k"},
+	}
+
+	makeTurns := func(n int) []knowledge.Turn {
+		out := make([]knowledge.Turn, n)
+		for i := range n {
+			out[i] = knowledge.Turn{
+				Question: fmt.Sprintf("第%d轮提问", i+1),
+				Answer:   knowledge.Answer{Message: fmt.Sprintf("第%d轮回答", i+1)},
+			}
+		}
+		return out
+	}
+
+	// 1：总计 7 轮时滑出热窗口仅 3 轮（< 4 轮批次），不触发压缩以保护前缀缓存稳定。
+	ctx7 := mgr.PrepareSession(t.Context(), "r-1", knowledge.Chat{ID: "c1", Turns: makeTurns(7)}, nil, "")
+	if ctx7.CompressedNow || compactCalls != 0 || ctx7.Summary != "" {
+		t.Fatalf("未满批次不应提前触发压缩：%+v calls=%d", ctx7, compactCalls)
+	}
+
+	// 2：总计 8 轮时滑出热窗口满 4 轮，触发一次滚动压缩并通过乐观锁落库。
+	ctx8 := mgr.PrepareSession(t.Context(), "r-2", knowledge.Chat{ID: "c1", Turns: makeTurns(8)}, nil, "")
+	if !ctx8.CompressedNow || compactCalls != 1 || ctx8.SummaryUntilTurn != 4 || !strings.Contains(ctx8.Summary, "300059") {
+		t.Fatalf("满批次后滚动压缩未按预期生效：%+v calls=%d", ctx8, compactCalls)
+	}
+	if len(ctx8.RecentHistory) != 8 { // 热窗口 4 轮 = 8 条消息
+		t.Fatalf("压缩后热窗口消息数应为 8，实际 %d", len(ctx8.RecentHistory))
+	}
+
+	// 3：第 9 轮（已压缩到第 4 轮，新滑出仅 1 轮）不重复压缩，复用稳定摘要。
+	ctx9 := mgr.PrepareSession(t.Context(), "r-3", knowledge.Chat{
+		ID:               "c1",
+		Summary:          ctx8.Summary,
+		SummaryUntilTurn: ctx8.SummaryUntilTurn,
+		Turns:            makeTurns(9),
+	}, nil, "")
+	if ctx9.CompressedNow || compactCalls != 1 || ctx9.Summary != ctx8.Summary {
+		t.Fatalf("未到下一批次不应重复压缩：%+v calls=%d", ctx9, compactCalls)
+	}
+}
+
+func TestLoadSkillsDirOnDemandAndHotReload(t *testing.T) {
+	dir := t.TempDir()
+	coreDir := filepath.Join(dir, "core")
+	optDir := filepath.Join(dir, "stock")
+	if err := os.MkdirAll(coreDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(optDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	coreFile := filepath.Join(coreDir, "SKILL.md")
+	optFile := filepath.Join(optDir, "SKILL.md")
+	if err := os.WriteFile(coreFile, []byte("---\nid: core\nname: 核心技能\ndescription: 基础教学\nalways_active: true\ntools: search_knowledge, load_skill\n---\n\n第一版核心正文\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(optFile, []byte("---\nid: stock\nname: 个股技能\ndescription: 个股分析\nalways_active: false\nrequires_market: true\nmatch_stock_code: true\ntools: fetch_stock_snapshot\ncues: 为什么跌\n---\n\n按需加载的个股正文\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1：启动扫描仅加载元数据，不提前把正文塞入内存。
+	reg, err := LoadSkillsDir(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coreMeta, ok := reg.Get("core")
+	if !ok || coreMeta.Instructions != "" {
+		t.Fatalf("第 1 层元数据加载不应预载正文：%+v", coreMeta)
+	}
+
+	// 2：按需 Resolve 后读取正文；修改磁盘文件 mtime 后自动热更新。
+	resolved1, err := reg.Resolve(coreMeta)
+	if err != nil || resolved1.Instructions != "第一版核心正文" {
+		t.Fatalf("按需加载正文失败：%+v %v", resolved1, err)
+	}
+	future := time.Now().Add(2 * time.Second)
+	if err := os.WriteFile(coreFile, []byte("---\nid: core\nname: 核心技能\ndescription: 基础教学\nalways_active: true\ntools: search_knowledge, load_skill\n---\n\n第二版热更新正文\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(coreFile, future, future); err != nil {
+		t.Fatal(err)
+	}
+	resolved2, err := reg.Resolve(coreMeta)
+	if err != nil || resolved2.Instructions != "第二版热更新正文" {
+		t.Fatalf("磁盘 SKILL.md 修改后未触发热更新：%+v %v", resolved2, err)
+	}
+
+	// 3：通过 load_skill 工具按需加载未预激活技能并动态解锁其工具白名单。
+	loadTool := &LoadSkillTool{skills: reg}
+	state := NewRunState(Request{RequestID: "r-skill", Question: "随便聊聊"})
+	res, err := loadTool.Execute(t.Context(), json.RawMessage(`{"skill_id":"stock"}`), state)
+	if err != nil || !strings.Contains(res.Content, "按需加载的个股正文") {
+		t.Fatalf("load_skill 执行失败：%+v %v", res, err)
+	}
+	if !slices.Contains(state.UnlockedToolsSnapshot(), "fetch_stock_snapshot") {
+		t.Fatalf("load_skill 未动态解锁配套工具：%v", state.UnlockedToolsSnapshot())
 	}
 }

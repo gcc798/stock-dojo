@@ -32,15 +32,17 @@ type askRequest struct {
 
 // serverDeps 聚合 HTTP 服务所需的全部已装配依赖。
 type serverDeps struct {
-	Store     chatStore            // 统一存储实现（知识检索、会话持久化、股票码表）
-	Catalog   knowledge.Catalog    // 已核验的教学卡片与补充要点目录
-	Mind      knowledge.Mind       // 作者第一人称身份画像与思想总纲
-	Topics    []knowledge.Topic    // 跨来源专题知识目录
-	Count     int                  // 已加载到知识库的总片段数
-	Encoder   *retrieval.Encoder   // 本机 Jina 向量编码器
-	Inference retrieval.Inference  // 大模型推理配置（DeepSeek / Ollama）
-	Tools     *agent.ToolRegistry  // 已注册的 Agent 原子工具表
-	Skills    *agent.SkillRegistry // 已注册的 Agent 领域技能表
+	Store      chatStore             // 统一存储实现（知识检索、会话持久化、长期记忆、股票码表）
+	Catalog    knowledge.Catalog     // 已核验的教学卡片与补充要点目录
+	Mind       knowledge.Mind        // 作者第一人称身份画像与思想总纲
+	Topics     []knowledge.Topic     // 跨来源专题知识目录
+	Count      int                   // 已加载到知识库的总片段数
+	Encoder    *retrieval.Encoder    // 本机 Jina 向量编码器
+	Inference  retrieval.Inference   // 大模型推理配置（DeepSeek / Ollama）
+	Tools      *agent.ToolRegistry   // 已注册的 Agent 原子工具表
+	Skills     *agent.SkillRegistry  // 已注册的 Agent 领域技能表
+	Runtime    *agent.Runtime        // 全局只读单例 Agent 运行时（多并发安全复用）
+	ContextMgr *agent.ContextManager // 会话热窗口与滚动摘要压缩管理器
 }
 
 type catalogCategory struct {
@@ -56,11 +58,20 @@ type catalogItem struct {
 
 // newRouter 装配安全中间件、API 路由与嵌入式前端静态资源。
 func newRouter(deps serverDeps) http.Handler {
+	// 兼容测试构造场景：未显式传入全局单例 Runtime 或 ContextMgr 时在此按只读依赖装配一次。
+	if deps.Runtime == nil && deps.Tools != nil && deps.Skills != nil {
+		deps.Runtime = agent.NewRuntime(deps.Mind, deps.Skills, deps.Tools, deps.Inference)
+	}
+	if deps.ContextMgr == nil {
+		deps.ContextMgr = &agent.ContextManager{Store: deps.Store, Inference: deps.Inference}
+	}
+
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery(), securityHeaders())
 
 	historyRoutes(r, deps.Store)
+	memoryRoutes(r, deps.Store)
 	snapshotRoutes(r, deps.Store, deps.Catalog.Cards)
 	r.GET("/favicon.ico", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	r.GET("/api/catalog", catalogHandler(deps))

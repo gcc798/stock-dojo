@@ -213,3 +213,56 @@ func TestConsoleHandlerFormat(t *testing.T) {
 	}
 	t.Log("\n" + out)
 }
+
+func TestDiskSkillsAndMemoryRoutes(t *testing.T) {
+	// 1：验证项目根目录 skills/*/SKILL.md 可被第 1 层元数据加载并在命中时按需读取正文。
+	skills, err := agent.LoadSkillsDir("skills", true)
+	if err != nil {
+		t.Fatalf("加载磁盘 skills 目录失败：%v", err)
+	}
+	if len(skills.All()) != 3 {
+		t.Fatalf("期望加载 3 个磁盘技能，实际 %d", len(skills.All()))
+	}
+	matched, tools := skills.Match("帮我看看 300059 今天为什么跌？", nil)
+	if len(matched) != 3 || !slices.Contains(tools, "fetch_stock_snapshot") {
+		t.Fatalf("磁盘技能按需路由异常：matched=%d tools=%v", len(matched), tools)
+	}
+	for _, s := range matched {
+		resolved, err := skills.Resolve(s)
+		if err != nil || strings.TrimSpace(resolved.Instructions) == "" {
+			t.Fatalf("磁盘技能 %s 按需加载正文失败：%v", s.ID, err)
+		}
+	}
+
+	// 2：验证 /api/memories 的增、查、删接口。
+	db, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	handler := newRouter(serverDeps{Store: db, Mind: knowledge.DefaultMind(), Skills: skills, Tools: agent.NewToolRegistry()})
+
+	postReq := httptest.NewRequest("POST", "/api/memories", strings.NewReader(`{"category":"style","content":"偏短线低吸，午盘后看盘"}`))
+	postReq.Header.Set("Content-Type", "application/json")
+	postRes := httptest.NewRecorder()
+	handler.ServeHTTP(postRes, postReq)
+	if postRes.Code != 200 {
+		t.Fatalf("新增长期记忆失败：%d %s", postRes.Code, postRes.Body.String())
+	}
+	var saved knowledge.MemoryItem
+	if err := json.Unmarshal(postRes.Body.Bytes(), &saved); err != nil || saved.ID == "" {
+		t.Fatalf("解析新增长期记忆失败：%v %s", err, postRes.Body.String())
+	}
+
+	getRes := httptest.NewRecorder()
+	handler.ServeHTTP(getRes, httptest.NewRequest("GET", "/api/memories", nil))
+	if getRes.Code != 200 || !strings.Contains(getRes.Body.String(), "偏短线低吸") {
+		t.Fatalf("读取长期记忆列表失败：%d %s", getRes.Code, getRes.Body.String())
+	}
+
+	delRes := httptest.NewRecorder()
+	handler.ServeHTTP(delRes, httptest.NewRequest("DELETE", "/api/memories/"+saved.ID, nil))
+	if delRes.Code != 204 {
+		t.Fatalf("删除长期记忆失败：%d", delRes.Code)
+	}
+}

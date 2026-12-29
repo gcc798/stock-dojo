@@ -192,8 +192,8 @@ func (s *Store) AppendTurn(ctx context.Context, chatID string, turn knowledge.Tu
 func (s *Store) GetChat(ctx context.Context, chatID string) (knowledge.Chat, error) {
 	var c knowledge.Chat
 	err := s.db.QueryRowContext(ctx,
-		"SELECT id, title, created_ns, updated_ns FROM chat_sessions WHERE id=?", chatID).
-		Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt)
+		"SELECT id, title, created_ns, updated_ns, summary, summary_until_turn FROM chat_sessions WHERE id=?", chatID).
+		Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Summary, &c.SummaryUntilTurn)
 	if errors.Is(err, sql.ErrNoRows) {
 		return knowledge.Chat{}, knowledge.ErrMissing
 	}
@@ -206,6 +206,24 @@ func (s *Store) GetChat(ctx context.Context, chatID string) (knowledge.Chat, err
 	}
 	c.Turns = turns
 	return c, nil
+}
+
+// UpdateSessionSummary 通过乐观锁原子更新会话滚动摘要，防止同会话并发压缩覆盖更新后的版本。
+func (s *Store) UpdateSessionSummary(ctx context.Context, chatID string, expectedUntilTurn, newUntilTurn int, summary string) (bool, error) {
+	if strings.TrimSpace(chatID) == "" || newUntilTurn < expectedUntilTurn {
+		return false, errors.New("会话摘要更新参数无效")
+	}
+	res, err := s.db.ExecContext(ctx,
+		"UPDATE chat_sessions SET summary=?, summary_until_turn=? WHERE id=? AND summary_until_turn=?",
+		strings.TrimSpace(summary), newUntilTurn, chatID, expectedUntilTurn)
+	if err != nil {
+		return false, fmt.Errorf("更新会话摘要: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("读取摘要更新行数: %w", err)
+	}
+	return affected > 0, nil
 }
 
 func (s *Store) loadTurns(ctx context.Context, chatID string) ([]knowledge.Turn, error) {
@@ -255,14 +273,14 @@ func (s *Store) Rename(ctx context.Context, chatID, title string) error {
 // History 按最后更新时间倒序读取全部已持久化的会话及其完整轮次。
 func (s *Store) History(ctx context.Context) ([]knowledge.Chat, error) {
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT id, title, created_ns, updated_ns FROM chat_sessions ORDER BY updated_ns DESC, id")
+		"SELECT id, title, created_ns, updated_ns, summary, summary_until_turn FROM chat_sessions ORDER BY updated_ns DESC, id")
 	if err != nil {
 		return nil, err
 	}
 	chats := []knowledge.Chat{}
 	for rows.Next() {
 		var c knowledge.Chat
-		if err := rows.Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.Summary, &c.SummaryUntilTurn); err != nil {
 			rows.Close()
 			return nil, err
 		}

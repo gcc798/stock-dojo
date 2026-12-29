@@ -210,3 +210,52 @@ func TestSearchCourseReference(t *testing.T) {
 		t.Fatalf("问题正文无关键词时丢失了点名课程：%v，错误 %v", rows, err)
 	}
 }
+
+func TestSessionSummaryOptimisticLockAndUserMemories(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	// 1：创建会话并验证乐观锁摘要更新（旧版本号不匹配时拒绝覆盖）。
+	if _, err := db.AppendTurn(ctx, "chat-sum-1", knowledge.Turn{
+		Question: "300059 怎么看？",
+		Answer:   knowledge.Answer{Title: "东方财富", Message: "先看大盘和证券板块。"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ok, err := db.UpdateSessionSummary(ctx, "chat-sum-1", 0, 4, "已讨论 300059，偏短线")
+	if err != nil || !ok {
+		t.Fatalf("首次乐观锁更新摘要失败：ok=%t err=%v", ok, err)
+	}
+	staleOK, err := db.UpdateSessionSummary(ctx, "chat-sum-1", 0, 5, "过时并发覆盖")
+	if err != nil || staleOK {
+		t.Fatalf("过时期望轮次不应覆盖已有摘要：staleOK=%t err=%v", staleOK, err)
+	}
+	chat, err := db.GetChat(ctx, "chat-sum-1")
+	if err != nil || chat.Summary != "已讨论 300059，偏短线" || chat.SummaryUntilTurn != 4 {
+		t.Fatalf("读取持久化摘要不符：%+v err=%v", chat, err)
+	}
+
+	// 2：验证跨会话长期记忆增删查与索引重建隔离。
+	saved, err := db.UpsertMemory(ctx, knowledge.MemoryItem{Category: "style", Content: "上班族，偏短线低吸与波段"})
+	if err != nil || saved.ID == "" || saved.Category != "style" {
+		t.Fatalf("保存长期记忆失败：%+v err=%v", saved, err)
+	}
+	if err := db.Replace(ctx, map[string]Passage{"p:0": {Source: knowledge.Source{ID: "p:0", Text: "知识"}, Searchable: true}}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := db.ListMemories(ctx)
+	if err != nil || len(list) != 1 || list[0].Content != "上班族，偏短线低吸与波段" {
+		t.Fatalf("读取长期记忆失败：%+v err=%v", list, err)
+	}
+	if err := db.DeleteMemory(ctx, saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	after, err := db.ListMemories(ctx)
+	if err != nil || len(after) != 0 {
+		t.Fatalf("删除长期记忆后列表应为空：%+v err=%v", after, err)
+	}
+}

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"sync"
+	"time"
 
 	"gpjjv2/internal/knowledge"
 	"gpjjv2/internal/retrieval"
@@ -65,26 +67,71 @@ func (r *ToolRegistry) Execute(ctx context.Context, name string, args json.RawMe
 	return tool.Execute(ctx, args, state)
 }
 
-// SkillRegistry 管理领域技能，按用户意图选择本轮激活的技能集合与工具白名单。
+type cachedSkillBody struct {
+	body    string    // 从磁盘读取并去除 Frontmatter 的技能正文
+	modTime time.Time // 磁盘文件的最近修改时间，用于判断热更新
+}
+
+// SkillRegistry 管理领域技能元数据目录，并在命中时按需加载（及热更新）磁盘 SKILL.md 正文。
 type SkillRegistry struct {
-	skills []Skill // 已注册的全部领域技能列表
+	mu        sync.RWMutex               // 保护技能列表与磁盘正文缓存的读写锁
+	skills    []Skill                    // 已注册的全部领域技能元数据列表
+	bodyCache map[string]cachedSkillBody // 按技能 ID 缓存的磁盘正文及文件修改时间
 }
 
 // NewSkillRegistry 创建技能注册表。
 func NewSkillRegistry(skills ...Skill) *SkillRegistry {
-	return &SkillRegistry{skills: append([]Skill(nil), skills...)}
+	return &SkillRegistry{
+		skills:    append([]Skill(nil), skills...),
+		bodyCache: map[string]cachedSkillBody{},
+	}
 }
 
 // Register 追加一个领域技能。
 func (r *SkillRegistry) Register(s Skill) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.skills = append(r.skills, s)
+}
+
+// All 返回已注册的全部技能元数据副本，供第 1 层轻量目录展示与启动统计使用。
+func (r *SkillRegistry) All() []Skill {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return slices.Clone(r.skills)
+}
+
+// Get 按 ID 查找已注册技能的元数据。
+func (r *SkillRegistry) Get(id string) (Skill, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, s := range r.skills {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return Skill{}, false
+}
+
+// Resolve 按需加载指定技能的完整操作指引正文；磁盘文件修改时自动热加载最新内容。
+func (r *SkillRegistry) Resolve(s Skill) (Skill, error) {
+	body, err := r.loadSkillInstructionsCached(s)
+	if err != nil {
+		return Skill{}, err
+	}
+	s.Instructions = body
+	return s, nil
 }
 
 // Match 根据本轮问题和对话历史筛选激活的技能，并汇总去重后的授权工具名列表。
 func (r *SkillRegistry) Match(question string, history []knowledge.ChatMessage) ([]Skill, []string) {
+	r.mu.RLock()
+	skills := slices.Clone(r.skills)
+	r.mu.RUnlock()
+
 	var active []Skill
 	var toolNames []string
-	for _, s := range r.skills {
+	for _, s := range skills {
 		if s.AlwaysActive || (s.Match != nil && s.Match(question, history)) {
 			active = append(active, s)
 			for _, name := range s.ToolNames {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +48,7 @@ func NewRuntime(mind knowledge.Mind, skills *SkillRegistry, tools *ToolRegistry,
 }
 
 // Run 执行完整的单轮 Agent 对话循环，通过 sink 推送状态、元数据、流式增量与终态答复。
+// Runtime 本身完全只读，所有请求级状态与回调均隔离在本次调用栈中，支持高并发复用同一全局单例。
 func (rt *Runtime) Run(ctx context.Context, req Request, sink EventSink) (knowledge.Answer, bool, error) {
 	emit := func(ev Event) {
 		if sink != nil {
@@ -55,26 +57,44 @@ func (rt *Runtime) Run(ctx context.Context, req Request, sink EventSink) (knowle
 	}
 	emit(Event{Kind: EventStatus, Label: "正在思考…"})
 
+	// 1：按需匹配当前轮技能，仅对命中的技能加载磁盘 SKILL.md 正文，其余技能只暴露轻量目录索引。
 	state := NewRunState(req)
-	activeSkills, allowedTools := rt.Skills.Match(req.Question, req.History)
-	skillNames := make([]string, 0, len(activeSkills))
-	for _, s := range activeSkills {
-		skillNames = append(skillNames, s.Name)
+	matchedSkills, allowedTools := rt.Skills.Match(req.Question, req.History)
+	activeSkills := make([]Skill, 0, len(matchedSkills))
+	activeIDs := map[string]bool{}
+	skillNames := make([]string, 0, len(matchedSkills))
+	for _, s := range matchedSkills {
+		resolved, err := rt.Skills.Resolve(s)
+		if err != nil {
+			slog.Warn("按需加载技能正文失败，跳过该技能", "req_id", state.RequestID, "技能", s.ID, "错误", err)
+			continue
+		}
+		activeSkills = append(activeSkills, resolved)
+		activeIDs[resolved.ID] = true
+		skillNames = append(skillNames, resolved.Name)
+	}
+	var inactiveSkills []Skill
+	for _, s := range rt.Skills.All() {
+		if !activeIDs[s.ID] {
+			inactiveSkills = append(inactiveSkills, s)
+		}
 	}
 	slog.Info("技能路由",
 		"req_id", state.RequestID,
 		"技能", strings.Join(skillNames, "、"),
 		"工具", strings.Join(allowedTools, ","),
 	)
-	systemPrompt := buildAgentSystemPrompt(rt.Mind, activeSkills)
 
-	// 本地 Ollama 模式复用同一套 ToolRegistry 执行确定性工具计划，避免小模型工具 JSON 波动。
-	if rt.Inference.Provider != "deepseek" {
-		return rt.runWithDeterministicPlan(ctx, req, state, systemPrompt, emit)
+	// 2：拼装系统提示词（思想总纲 + 跨会话长期记忆 + 激活技能正文 + 未激活技能目录），并创建请求栈私有的推理配置副本。
+	systemPrompt := buildAgentSystemPrompt(rt.Mind, req.UserMemories, activeSkills, inactiveSkills)
+	inference := rt.Inference
+	inference.Observe = req.Observe
+
+	// 3：本地 Ollama 模式走确定性工具计划，DeepSeek 模式走流式 Function Calling 循环。
+	if inference.Provider != "deepseek" {
+		return rt.runWithDeterministicPlan(ctx, req, state, systemPrompt, inference, emit)
 	}
-
-	// DeepSeek 模式执行原生流式 Function Calling Agent 循环。
-	return rt.runToolLoop(ctx, req, state, systemPrompt, rt.Tools.Specs(allowedTools), emit)
+	return rt.runToolLoop(ctx, req, state, systemPrompt, allowedTools, inference, emit)
 }
 
 // runToolLoop 执行多步流式 Function Calling 循环；若尚未输出正文时上游失败，自动降级为离线兜底答复。
@@ -83,10 +103,11 @@ func (rt *Runtime) runToolLoop(
 	req Request,
 	state *RunState,
 	systemPrompt string,
-	toolSpecs []retrieval.ToolSpec,
+	baseAllowedTools []string,
+	inference retrieval.Inference,
 	emit EventSink,
 ) (knowledge.Answer, bool, error) {
-	messages := buildInitialMessages(systemPrompt, req.History, req.Question)
+	messages := buildInitialMessages(systemPrompt, req.SessionSummary, req.History, req.Question)
 	maxSteps := rt.MaxSteps
 	if maxSteps <= 0 {
 		maxSteps = DefaultMaxSteps
@@ -95,14 +116,15 @@ func (rt *Runtime) runToolLoop(
 	wroteDelta := false
 	for step := range maxSteps {
 		isLastStep := step == maxSteps-1
-		stepTools := toolSpecs
-		if isLastStep {
-			// 最后一步撤掉工具列表，强制模型汇总已有事实给出完整回答。
-			stepTools = nil
+		var stepTools []retrieval.ToolSpec
+		if !isLastStep {
+			// 合并初始技能授权的工具与本轮 load_skill 动态解锁的工具。
+			allowed := mergeToolNames(baseAllowedTools, state.UnlockedToolsSnapshot())
+			stepTools = rt.Tools.Specs(allowed)
 		}
 
 		stepStart := time.Now()
-		res, err := rt.Inference.StreamToolStep(ctx, messages, stepTools, maxReplyTokens, true, retrieval.StreamCallbacks{
+		res, err := inference.StreamToolStep(ctx, messages, stepTools, maxReplyTokens, true, retrieval.StreamCallbacks{
 			OnThinking: func() {
 				if !wroteDelta {
 					emit(Event{Kind: EventStatus, Label: "正在思考…"})
@@ -124,7 +146,7 @@ func (rt *Runtime) runToolLoop(
 			if wroteDelta {
 				return knowledge.Answer{}, false, err
 			}
-			slog.Warn("模型调用失败，改走离线兜底", "req_id", state.RequestID, "供应商", rt.Inference.Provider, "步数", step+1, "错误", err)
+			slog.Warn("模型调用失败，改走离线兜底", "req_id", state.RequestID, "供应商", inference.Provider, "步数", step+1, "错误", err)
 			return rt.fallbackAnswer(ctx, req, state, emit), true, nil
 		}
 
@@ -213,11 +235,12 @@ func (rt *Runtime) runWithDeterministicPlan(
 	req Request,
 	state *RunState,
 	systemPrompt string,
+	inference retrieval.Inference,
 	emit EventSink,
 ) (knowledge.Answer, bool, error) {
 	var observations []string
 
-	// 1：若存在明确 6 位股票代码且注册了行情工具，先走 resolve_stock + fetch_stock_snapshot。
+	// 1：若存在明确 6 位股票代码且注册了行情工具，先走 fetch_stock_snapshot。
 	if code := market.ExtractCode(req.Question); code != "" {
 		if _, hasFetch := rt.Tools.Get("fetch_stock_snapshot"); hasFetch {
 			args, _ := json.Marshal(map[string]string{"code": code})
@@ -228,7 +251,7 @@ func (rt *Runtime) runWithDeterministicPlan(
 	}
 
 	// 2：使用增强检索词调用 search_knowledge。
-	searchQuery := rt.Inference.RewriteSearchQuery(ctx, req.Question, req.History)
+	searchQuery := inference.RewriteSearchQuery(ctx, req.Question, req.History)
 	if searchQuery == "" {
 		searchQuery = req.Question
 	}
@@ -242,8 +265,14 @@ func (rt *Runtime) runWithDeterministicPlan(
 
 	rt.emitMeta(state, emit)
 
-	chatMsgs := make([]knowledge.ChatMessage, 0, len(req.History)+2)
+	chatMsgs := make([]knowledge.ChatMessage, 0, len(req.History)+3)
 	chatMsgs = append(chatMsgs, knowledge.ChatMessage{Role: "system", Content: systemPrompt})
+	if summary := strings.TrimSpace(req.SessionSummary); summary != "" {
+		chatMsgs = append(chatMsgs, knowledge.ChatMessage{
+			Role:    "system",
+			Content: "【本会话更早轮次的历史纪要（已压缩保留关键锚点）】\n" + summary,
+		})
+	}
 	start := max(0, len(req.History)-maxHistoryMessages)
 	for _, msg := range req.History[start:] {
 		if (msg.Role == "user" || msg.Role == "assistant") && strings.TrimSpace(msg.Content) != "" {
@@ -257,7 +286,7 @@ func (rt *Runtime) runWithDeterministicPlan(
 	chatMsgs = append(chatMsgs, knowledge.ChatMessage{Role: "user", Content: userContent})
 
 	wroteDelta := false
-	text, err := rt.Inference.StreamText(ctx, chatMsgs, maxReplyTokens, false, retrieval.StreamCallbacks{
+	text, err := inference.StreamText(ctx, chatMsgs, maxReplyTokens, false, retrieval.StreamCallbacks{
 		OnDelta: func(chunk string) {
 			if !wroteDelta {
 				wroteDelta = true
@@ -273,7 +302,7 @@ func (rt *Runtime) runWithDeterministicPlan(
 		if wroteDelta {
 			return knowledge.Answer{}, false, err
 		}
-		slog.Warn("本地模型失败，改走离线兜底", "req_id", state.RequestID, "供应商", rt.Inference.Provider, "错误", err)
+		slog.Warn("本地模型失败，改走离线兜底", "req_id", state.RequestID, "供应商", inference.Provider, "错误", err)
 		return rt.fallbackAnswer(ctx, req, state, emit), true, nil
 	}
 	answer := rt.assembleAnswer(text, state)
@@ -355,9 +384,29 @@ func (rt *Runtime) assembleAnswer(text string, state *RunState) knowledge.Answer
 	}
 }
 
-func buildInitialMessages(systemPrompt string, history []knowledge.ChatMessage, question string) []retrieval.AgentMessage {
-	msgs := make([]retrieval.AgentMessage, 0, len(history)+2)
+func mergeToolNames(base, extra []string) []string {
+	if len(extra) == 0 {
+		return base
+	}
+	merged := slices.Clone(base)
+	for _, name := range extra {
+		if name != "" && !slices.Contains(merged, name) {
+			merged = append(merged, name)
+		}
+	}
+	return merged
+}
+
+func buildInitialMessages(systemPrompt, sessionSummary string, history []knowledge.ChatMessage, question string) []retrieval.AgentMessage {
+	msgs := make([]retrieval.AgentMessage, 0, len(history)+3)
 	msgs = append(msgs, retrieval.AgentMessage{Role: "system", Content: systemPrompt})
+	// 将稳定滚动的会话历史纪要紧跟系统提示词放置，最大化命中 DeepSeek 前缀缓存。
+	if summary := strings.TrimSpace(sessionSummary); summary != "" {
+		msgs = append(msgs, retrieval.AgentMessage{
+			Role:    "system",
+			Content: "【本会话更早轮次的历史纪要（已压缩保留关键锚点）】\n" + summary,
+		})
+	}
 	start := max(0, len(history)-maxHistoryMessages)
 	for _, msg := range history[start:] {
 		role := strings.TrimSpace(msg.Role)
@@ -375,8 +424,8 @@ func buildInitialMessages(systemPrompt string, history []knowledge.ChatMessage, 
 	return msgs
 }
 
-// buildAgentSystemPrompt 将作者思想总纲与当前激活的领域 Skill 指引合成为系统提示词。
-func buildAgentSystemPrompt(mind knowledge.Mind, activeSkills []Skill) string {
+// buildAgentSystemPrompt 将作者思想总纲、跨会话用户画像、已按需加载的正文技能和未激活技能轻量目录合成为系统提示词。
+func buildAgentSystemPrompt(mind knowledge.Mind, memories []knowledge.MemoryItem, activeSkills, inactiveSkills []Skill) string {
 	if strings.TrimSpace(mind.Identity.Name) == "" {
 		mind = knowledge.DefaultMind()
 	}
@@ -395,11 +444,26 @@ func buildAgentSystemPrompt(mind knowledge.Mind, activeSkills []Skill) string {
 		}
 	}
 
+	if len(memories) > 0 {
+		b.WriteString("\n## 这位老铁的长期画像与偏好（跨会话记忆，请自然贴合回复）\n")
+		for _, mem := range memories {
+			fmt.Fprintf(&b, "- [%s] %s\n", memoryCategoryLabel(mem.Category), mem.Content)
+		}
+	}
+
 	if len(activeSkills) > 0 {
-		b.WriteString("\n## 当前激活的技能与工具使用规范\n")
+		b.WriteString("\n## 当前激活的领域技能与工具规范\n")
 		for _, s := range activeSkills {
 			fmt.Fprintf(&b, "### %s\n%s\n\n", s.Name, s.Instructions)
 		}
+	}
+
+	if len(inactiveSkills) > 0 {
+		b.WriteString("## 其他可按需加载的技能目录（需要时可调用 load_skill 加载正文与配套工具）\n")
+		for _, s := range inactiveSkills {
+			fmt.Fprintf(&b, "- `%s`（%s）：%s\n", s.ID, s.Name, s.Description)
+		}
+		b.WriteString("\n")
 	}
 
 	if len(mind.Guardrails) > 0 {
@@ -413,4 +477,17 @@ func buildAgentSystemPrompt(mind knowledge.Mind, activeSkills []Skill) string {
 	b.WriteString("- 直接用自然流畅的第一人称中文回答，可适当使用小标题、加粗和简洁列表；不要输出 JSON，不要在正文中写片段编号或机械提及工具名称。\n")
 	b.WriteString("- 参考依据与盘面快照会由页面折叠展示在标题旁供老铁核对，你的正文应当逻辑自足、清晰透彻。\n")
 	return b.String()
+}
+
+func memoryCategoryLabel(category string) string {
+	switch category {
+	case "style":
+		return "交易风格"
+	case "watchlist":
+		return "关注标的"
+	case "discipline":
+		return "风控纪律"
+	default:
+		return "个人画像"
+	}
 }

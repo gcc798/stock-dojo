@@ -25,23 +25,31 @@ type ToolResult struct {
 	Content string // 注入给大模型阅读的结构化事实文本
 }
 
-// Skill 封装一类业务场景的思维指引与授权工具集，实现场景逻辑的模块化复用。
+// Skill 封装一类业务场景的思维指引与授权工具集，支持从磁盘 SKILL.md 按需加载正文并热更新。
 type Skill struct {
-	ID           string                                                      // 技能唯一标识（如 stock-analysis）
-	Name         string                                                      // 技能中文显示名称
-	Description  string                                                      // 技能职责说明
-	AlwaysActive bool                                                        // 是否在每轮对话中默认激活
-	ToolNames    []string                                                    // 该技能授权调用的原子工具白名单
-	Instructions string                                                      // 注入系统提示词的领域分析步骤与红线指引
-	Match        func(question string, history []knowledge.ChatMessage) bool // 条件激活判定函数
+	ID             string                                                      // 技能唯一标识（如 stock-analysis）
+	Name           string                                                      // 技能中文显示名称
+	Description    string                                                      // 技能职责说明（第 1 层目录索引展示用）
+	FilePath       string                                                      // 对应的磁盘 SKILL.md 文件路径（为空时使用内联 Instructions）
+	AlwaysActive   bool                                                        // 是否在每轮对话中默认激活
+	RequiresMarket bool                                                        // 是否依赖行情数据源（禁用行情时自动跳过）
+	MatchStockCode bool                                                        // 是否在出现 6 位 A 股代码时自动激活
+	ToolNames      []string                                                    // 该技能授权调用的原子工具白名单
+	Cues           []string                                                    // 触发该技能激活的关键词列表
+	ExcludeCues    []string                                                    // 命中这些纯理论关键词时不触发激活
+	Instructions   string                                                      // 注入系统提示词的领域分析步骤与红线指引（磁盘技能按需加载）
+	Match          func(question string, history []knowledge.ChatMessage) bool // 条件激活判定函数
 }
 
-// Request 封装单轮用户对话输入。
+// Request 封装单轮用户对话输入及本轮私有的记忆上下文与用量观测回调。
 type Request struct {
-	RequestID string                  // 单次请求链路追踪号（如 r-0001）
-	Question  string                  // 本轮用户提问内容
-	Previous  string                  // 上一轮主题标识，用于简短追问承接
-	History   []knowledge.ChatMessage // 历史多轮对话消息列表
+	RequestID      string                  // 单次请求链路追踪号（如 r-0001）
+	Question       string                  // 本轮用户提问内容
+	Previous       string                  // 上一轮主题标识，用于简短追问承接
+	SessionSummary string                  // 当前会话已滚动压缩的历史纪要（可选）
+	UserMemories   []knowledge.MemoryItem  // 跨会话用户长期画像与交易偏好列表（可选）
+	History        []knowledge.ChatMessage // 热窗口内保留的近期对话消息列表
+	Observe        func(retrieval.Usage)   // 本轮私有的大模型 Token 用量观测回调（避免写入单例 Runtime）
 }
 
 // EventKind 标识 Agent 运行过程中对外发出的事件类型，与传输协议（SSE/JSON）解耦。
@@ -70,7 +78,7 @@ type Event struct {
 // EventSink 接收 Agent 实时产出的事件。
 type EventSink func(Event)
 
-// RunState 保存单次 Agent 执行过程中各工具并发沉淀的参考依据、专题与盘面快照。
+// RunState 保存单次 Agent 执行过程中各工具并发沉淀的参考依据、专题、盘面快照与动态解锁工具。
 type RunState struct {
 	mu            sync.Mutex              // 并发工具回写状态时的互斥锁
 	RequestID     string                  // 单次请求链路追踪号
@@ -83,6 +91,7 @@ type RunState struct {
 	Sources       []knowledge.Source      // 本轮累计召回的知识参考依据（已去重）
 	Markets       []*market.StockSnapshot // 本轮拉取到的个股盘面快照列表
 	ToolTrace     []string                // 本轮实际执行过的工具名称轨迹
+	UnlockedTools []string                // 本轮通过 load_skill 按需动态解锁的额外工具白名单
 }
 
 // NewRunState 初始化单次运行的并发安全状态容器。
@@ -161,6 +170,24 @@ func (s *RunState) LatestMarket() *market.StockSnapshot {
 		return nil
 	}
 	return s.Markets[len(s.Markets)-1]
+}
+
+// UnlockTools 记录本轮通过按需加载技能而新解锁的工具名称，供下一步模型循环生效。
+func (s *RunState) UnlockTools(names []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, name := range names {
+		if name != "" && !slices.Contains(s.UnlockedTools, name) {
+			s.UnlockedTools = append(s.UnlockedTools, name)
+		}
+	}
+}
+
+// UnlockedToolsSnapshot 并发安全地复制当前已动态解锁的工具名称列表。
+func (s *RunState) UnlockedToolsSnapshot() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.UnlockedTools)
 }
 
 // SnapshotMeta 安全复制当前已收集的元数据，供流式事件推送或最终封装使用。

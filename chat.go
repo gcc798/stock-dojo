@@ -54,42 +54,44 @@ func retrievalLabel(kind string) string {
 	return "关键词检索"
 }
 
-// chatStore 同时提供知识检索、会话持久化与本地股票静态码表存储能力。
+// chatStore 同时提供知识检索、会话持久化、用户长期记忆与本地股票静态码表存储能力。
 type chatStore interface {
 	knowledge.Repository
 	knowledge.HistoryStore
+	knowledge.MemoryStore
 	market.RegistryStore
 }
 
-// resolveSessionHistory 优先从数据库读取已持久化会话的历史记录，确保复用历史会话时上下文完整可靠。
-func resolveSessionHistory(ctx context.Context, db knowledge.HistoryStore, chatID string, clientHistory []knowledge.ChatMessage, previous string) ([]knowledge.ChatMessage, string) {
-	if chatID == "" || db == nil {
-		return clientHistory, previous
-	}
-	stored, err := db.GetChat(ctx, chatID)
-	if err != nil {
-		if !errors.Is(err, knowledge.ErrMissing) {
-			slog.Warn("读取会话历史失败", "会话", chatID, "错误", err)
-		}
-		return clientHistory, previous
-	}
-	if len(stored.Turns) == 0 {
-		return clientHistory, previous
-	}
-	history := make([]knowledge.ChatMessage, 0, len(stored.Turns)*2)
-	for _, turn := range stored.Turns {
-		if strings.TrimSpace(turn.Question) != "" {
-			history = append(history, knowledge.ChatMessage{Role: "user", Content: turn.Question})
-		}
-		if strings.TrimSpace(turn.Answer.Message) != "" {
-			history = append(history, knowledge.ChatMessage{Role: "assistant", Content: turn.Answer.Message})
+// loadSessionContext 从数据库加载会话并按“热窗口 + 滚动摘要”装配本轮上下文，同时读取跨会话用户长期记忆。
+func loadSessionContext(ctx context.Context, deps serverDeps, reqID string, req askRequest) (agent.SessionContext, []knowledge.MemoryItem) {
+	var stored knowledge.Chat
+	if req.ChatID != "" && deps.Store != nil {
+		chat, err := deps.Store.GetChat(ctx, req.ChatID)
+		if err != nil {
+			if !errors.Is(err, knowledge.ErrMissing) {
+				slog.Warn("读取会话历史失败", "req_id", reqID, "会话", req.ChatID, "错误", err)
+			}
+		} else {
+			stored = chat
 		}
 	}
-	lastTopic := previous
-	if topic := stored.Turns[len(stored.Turns)-1].Answer.Topic; topic != "" {
-		lastTopic = topic
+	var session agent.SessionContext
+	if deps.ContextMgr != nil {
+		session = deps.ContextMgr.PrepareSession(ctx, reqID, stored, req.History, req.Previous)
+	} else {
+		session = agent.SessionContext{RecentHistory: req.History, PreviousTopic: req.Previous}
 	}
-	return history, lastTopic
+
+	var memories []knowledge.MemoryItem
+	if deps.Store != nil {
+		list, err := deps.Store.ListMemories(ctx)
+		if err != nil {
+			slog.Warn("读取长期记忆失败", "req_id", reqID, "错误", err)
+		} else {
+			memories = list
+		}
+	}
+	return session, memories
 }
 
 // persistTurn 将已完成的单轮问答自动持久化到 SQLite，失败仅记日志不阻断用户阅读。
@@ -105,40 +107,41 @@ func persistTurn(ctx context.Context, db knowledge.HistoryStore, chatID, questio
 	return saved, true
 }
 
-// handleChat 是同步 JSON 对话入口，复用已装配好的 ToolRegistry 与 SkillRegistry。
+// handleChat 是同步 JSON 对话入口，并发复用全局只读单例 Agent Runtime。
 func handleChat(c *gin.Context, deps serverDeps, req askRequest) (knowledge.Answer, error) {
 	started := time.Now()
 	reqID := nextRequestID()
 	ctx, cancel := context.WithTimeout(c.Request.Context(), chatTimeout)
 	defer cancel()
 
-	history, previous := resolveSessionHistory(ctx, deps.Store, req.ChatID, req.History, req.Previous)
+	session, memories := loadSessionContext(ctx, deps, reqID, req)
 	slog.Info("收到提问",
 		"req_id", reqID,
 		"方式", "同步",
 		"会话", req.ChatID,
-		"历史", fmt.Sprintf("%d条", len(history)),
+		"热窗口", fmt.Sprintf("%d条", len(session.RecentHistory)),
+		"摘要", yesNo(session.Summary != ""),
+		"记忆", fmt.Sprintf("%d条", len(memories)),
 		"提问", previewText(req.Question, questionPreviewRunes),
 	)
 
-	inference := deps.Inference
 	var usage retrieval.Usage
 	calls := 0
-	inference.Observe = func(u retrieval.Usage) {
-		calls++
-		usage.CacheHit += u.CacheHit
-		usage.CacheMiss += u.CacheMiss
-		usage.Output += u.Output
-	}
-	rt := agent.NewRuntime(deps.Mind, deps.Skills, deps.Tools, inference)
-
 	retrievalKind := "lexical"
 	var firstTokenMS int64 = -1
-	answer, isFallback, err := rt.Run(ctx, agent.Request{
-		RequestID: reqID,
-		Question:  req.Question,
-		Previous:  previous,
-		History:   history,
+	answer, isFallback, err := deps.Runtime.Run(ctx, agent.Request{
+		RequestID:      reqID,
+		Question:       req.Question,
+		Previous:       session.PreviousTopic,
+		SessionSummary: session.Summary,
+		UserMemories:   memories,
+		History:        session.RecentHistory,
+		Observe: func(u retrieval.Usage) {
+			calls++
+			usage.CacheHit += u.CacheHit
+			usage.CacheMiss += u.CacheMiss
+			usage.Output += u.Output
+		},
 	}, func(ev agent.Event) {
 		if ev.Kind == agent.EventMeta && ev.Retrieval != "" {
 			retrievalKind = ev.Retrieval
@@ -177,7 +180,7 @@ func handleChat(c *gin.Context, deps serverDeps, req askRequest) (knowledge.Answ
 	return answer, nil
 }
 
-// handleChatStream 是 SSE 流式对话入口，将 Agent 事件流实时转发为 SSE 并持久化最终轮次。
+// handleChatStream 是 SSE 流式对话入口，并发复用全局只读单例 Agent Runtime 并将事件流转发为 SSE。
 func handleChatStream(c *gin.Context, deps serverDeps, req askRequest) {
 	started := time.Now()
 	reqID := nextRequestID()
@@ -202,33 +205,34 @@ func handleChatStream(c *gin.Context, deps serverDeps, req askRequest) {
 		}
 	}
 
-	history, previous := resolveSessionHistory(ctx, deps.Store, req.ChatID, req.History, req.Previous)
+	session, memories := loadSessionContext(ctx, deps, reqID, req)
 	slog.Info("收到提问",
 		"req_id", reqID,
 		"方式", "流式",
 		"会话", req.ChatID,
-		"历史", fmt.Sprintf("%d条", len(history)),
+		"热窗口", fmt.Sprintf("%d条", len(session.RecentHistory)),
+		"摘要", yesNo(session.Summary != ""),
+		"记忆", fmt.Sprintf("%d条", len(memories)),
 		"提问", previewText(req.Question, questionPreviewRunes),
 	)
 
-	inference := deps.Inference
 	var usage retrieval.Usage
 	calls := 0
-	inference.Observe = func(u retrieval.Usage) {
-		calls++
-		usage.CacheHit += u.CacheHit
-		usage.CacheMiss += u.CacheMiss
-		usage.Output += u.Output
-	}
-	rt := agent.NewRuntime(deps.Mind, deps.Skills, deps.Tools, inference)
-
 	retrievalKind := "lexical"
 	var firstTokenMS int64 = -1
-	answer, isFallback, err := rt.Run(ctx, agent.Request{
-		RequestID: reqID,
-		Question:  req.Question,
-		Previous:  previous,
-		History:   history,
+	answer, isFallback, err := deps.Runtime.Run(ctx, agent.Request{
+		RequestID:      reqID,
+		Question:       req.Question,
+		Previous:       session.PreviousTopic,
+		SessionSummary: session.Summary,
+		UserMemories:   memories,
+		History:        session.RecentHistory,
+		Observe: func(u retrieval.Usage) {
+			calls++
+			usage.CacheHit += u.CacheHit
+			usage.CacheMiss += u.CacheMiss
+			usage.Output += u.Output
+		},
 	}, func(ev agent.Event) {
 		switch ev.Kind {
 		case agent.EventStatus:

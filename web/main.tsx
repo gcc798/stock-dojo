@@ -4,6 +4,7 @@ import {
   ArrowUp,
   ArrowUpRight,
   BookOpen,
+  Brain,
   Check,
   Compass,
   Database,
@@ -39,7 +40,15 @@ type Chat = {
   title?: string;
   created_at?: number;
   updated_at?: number;
+  summary?: string;
+  summary_until_turn?: number;
   turns: Turn[];
+};
+type MemoryItem = {
+  id: string;
+  category: string;
+  content: string;
+  updated_at?: number;
 };
 type CatalogItem = { id: string; name: string; summary: string };
 type CatalogCategory = { category: string; items: CatalogItem[] };
@@ -156,6 +165,10 @@ function App() {
   const [menu, setMenu] = useState(false);
   const [collapsed, collapse] = useState(false);
   const [library, setLibrary] = useState(false);
+  const [showMemory, setShowMemory] = useState(false);
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [memCategory, setMemCategory] = useState("style");
+  const [memDraft, setMemDraft] = useState("");
   const [mode, setMode] = useState<"chat" | "search">("chat");
   const [operating, setOperating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -241,8 +254,35 @@ function App() {
         if (!controller.signal.aborted) setError("无法读取本地历史会话。");
       }
     }
+    async function loadMemories() {
+      try {
+        const res = await fetch("/api/memories", {
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(8000),
+          ]),
+        });
+        const data: unknown = await res.json();
+        if (
+          res.ok &&
+          Array.isArray(data) &&
+          data.every(
+            (m): m is MemoryItem =>
+              record(m) &&
+              typeof m.id === "string" &&
+              typeof m.category === "string" &&
+              typeof m.content === "string",
+          )
+        ) {
+          setMemories(data);
+        }
+      } catch {
+        // 记忆面板加载失败不阻断主对话使用。
+      }
+    }
     void restore();
     void load();
+    void loadMemories();
     return () => {
       controller.abort();
       request.current?.abort();
@@ -356,7 +396,7 @@ function App() {
     }
   }
 
-  function switchChat(id: string, browse = false) {
+  function switchChat(id: string, browse = false, memoryView = false) {
     setConfirmDelete(false);
     setRenaming(false);
     autoScrollRef.current = true;
@@ -369,6 +409,81 @@ function App() {
     setInput("");
     setActive(id);
     setLibrary(browse);
+    setShowMemory(memoryView);
+  }
+
+  /** 拉取最新跨会话长期记忆列表（例如对话中自动沉淀了新偏好后同步展示）。 */
+  async function refreshMemories() {
+    try {
+      const res = await fetch("/api/memories", {
+        signal: AbortSignal.timeout(8000),
+      });
+      const data: unknown = await res.json();
+      if (
+        res.ok &&
+        Array.isArray(data) &&
+        data.every(
+          (m): m is MemoryItem =>
+            record(m) &&
+            typeof m.id === "string" &&
+            typeof m.category === "string" &&
+            typeof m.content === "string",
+        )
+      ) {
+        setMemories(data);
+      }
+    } catch {
+      // 忽略静默刷新错误。
+    }
+  }
+
+  async function addMemory() {
+    const content = memDraft.trim();
+    if (!content || operating) return;
+    setOperating(true);
+    setError("");
+    try {
+      const res = await fetch("/api/memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: memCategory, content }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const data: unknown = await res.json();
+      if (
+        !res.ok ||
+        !record(data) ||
+        typeof data.id !== "string" ||
+        typeof data.content !== "string" ||
+        typeof data.category !== "string"
+      ) {
+        throw Error();
+      }
+      setMemDraft("");
+      await refreshMemories();
+    } catch {
+      setError("保存长期记忆失败，内容需为 1 到 200 字。");
+    } finally {
+      setOperating(false);
+    }
+  }
+
+  async function deleteMemory(id: string) {
+    if (operating) return;
+    setOperating(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/memories/${id}`, {
+        method: "DELETE",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) throw Error();
+      setMemories((old) => old.filter((m) => m.id !== id));
+    } catch {
+      setError("删除长期记忆失败。");
+    } finally {
+      setOperating(false);
+    }
   }
 
   /** 将当前会话的完整历史转换成后端多轮上下文格式。 */
@@ -628,6 +743,7 @@ function App() {
         request.current = null;
         setBusy(false);
         setStatusLabel("");
+        void refreshMemories();
       }
     }
   }
@@ -725,19 +841,101 @@ function App() {
           <span className="crumb-root">来去由心研习室</span>
           <span>/</span>
           <span className="crumb-title">
-            {library ? "思想体系" : chat ? chatLabel(chat) : "对话交流"}
+            {showMemory
+              ? "长期记忆"
+              : library
+                ? "思想体系"
+                : chat
+                  ? chatLabel(chat)
+                  : "对话交流"}
           </span>
-          <button
-            className="directory"
-            onClick={() => switchChat("", !library)}
-          >
-            <Compass size={17} />
-            {library ? "返回对话" : "看体系目录"}
-          </button>
+          <div className="header-actions">
+            <button
+              className={`directory ${showMemory ? "active" : ""}`}
+              onClick={() => switchChat(active, false, !showMemory)}
+            >
+              <Brain size={16} />
+              记忆{memories.length > 0 ? ` · ${memories.length}` : ""}
+            </button>
+            <button
+              className="directory"
+              onClick={() => switchChat(active, !library, false)}
+            >
+              <Compass size={17} />
+              {library ? "返回对话" : "看体系目录"}
+            </button>
+          </div>
         </header>
         <div className="scroll" ref={scrollRef} onScroll={handleScroll}>
           <div className="page">
-            {library ? (
+            {showMemory ? (
+              <section className="library memory-panel">
+                <h1>跨会话长期记忆</h1>
+                <p>
+                  这些记忆会在每次对话中自动注入，让来去由心记住你的交易风格、盯盘条件和关注方向；你可以随时手动新增或删除。
+                </p>
+                <div className="memory-form">
+                  <select
+                    aria-label="记忆分类"
+                    value={memCategory}
+                    onChange={(e) => setMemCategory(e.target.value)}
+                  >
+                    <option value="style">交易风格</option>
+                    <option value="watchlist">关注标的</option>
+                    <option value="discipline">风控纪律</option>
+                    <option value="general">个人画像</option>
+                  </select>
+                  <input
+                    maxLength={200}
+                    value={memDraft}
+                    placeholder="例如：上班族无法全天盯盘，偏短线低吸与波段，关注人工智能主线"
+                    onChange={(e) => setMemDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void addMemory();
+                      }
+                    }}
+                  />
+                  <button
+                    disabled={operating || !memDraft.trim()}
+                    onClick={() => void addMemory()}
+                  >
+                    <Plus size={15} />
+                    保存
+                  </button>
+                </div>
+                {memories.length === 0 ? (
+                  <p className="memory-empty">
+                    还没有长期记忆。你可以在上方手动添加，或在聊天里直接告诉心哥“记住我偏短线波段、平时只能尾盘看盘”。
+                  </p>
+                ) : (
+                  <div className="memory-list">
+                    {memories.map((item) => (
+                      <div className="memory-item" key={item.id}>
+                        <span className="memory-tag">
+                          {item.category === "style"
+                            ? "交易风格"
+                            : item.category === "watchlist"
+                              ? "关注标的"
+                              : item.category === "discipline"
+                                ? "风控纪律"
+                                : "个人画像"}
+                        </span>
+                        <span className="memory-text">{item.content}</span>
+                        <button
+                          aria-label="删除记忆"
+                          disabled={operating}
+                          onClick={() => void deleteMemory(item.id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            ) : library ? (
               <section className="library">
                 <h1>来去由心炒股思想体系</h1>
                 <p>自上而下打通大局观与战法，点击任意专题直接开聊。</p>
@@ -834,6 +1032,9 @@ function App() {
               <span className="saved-badge">
                 <Database size={13} />
                 已自动存入本机库 · {chat.turns.length} 轮
+                {chat.summary_until_turn && chat.summary_until_turn > 0
+                  ? `（已压缩前 ${chat.summary_until_turn} 轮）`
+                  : ""}
               </span>
               {renaming ? (
                 <div className="rename-inline">
