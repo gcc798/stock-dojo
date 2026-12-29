@@ -14,6 +14,14 @@ SOURCE = ROOT / '素材/逐课语料'
 MARK = re.compile(r'^〔原段 (\d+) · 原标 [^\n〕]+〕$', re.M)
 TERMS = '竞价 三一 三日选股 低吸 龙头 题材 情绪 仓位 复盘 换手 缩量 放量 主力 资金流入 炸板 回封 止损 梯队 催化 关键点位 冲高回落 不及预期'.split()
 VISUAL = re.compile('看这张图|看这个图|看图|看这里|看这条线|这个位置|这一幕')
+TOPICS = {
+    '竞价与盘口': ('竞价', '抢筹', '封单', '盘口'),
+    '入场与退出': ('低吸', '打板', '止损', '卖点', '买点', '减仓'),
+    '量价与筹码': ('换手', '缩量', '放量', '爆量', '筹码'),
+    '题材与情绪': ('题材', '情绪', '梯队', '龙头', '催化'),
+    '复盘与纪律': ('复盘', '仓位', '交易纪律', '交易体系'),
+    '趋势与形态': ('平台', '趋势', '均线', '突破', '回封'),
+}
 
 
 def digest(data: bytes) -> str:
@@ -76,7 +84,8 @@ def near_pairs(bodies: dict[str, str]) -> list[dict]:
     return pairs
 
 
-def audit(root: Path, output: Path, sample_ids: list[str]) -> dict:
+def audit(root: Path, output: Path, sample_ids: list[str], *, full: bool = False,
+          variants: dict[str, str] | None = None, preferred: set[str] | None = None) -> dict:
     """每份文件均登记，存在结构错误时保留失败明细并阻止样本发布。"""
     docs, segments, failures = [], [], []
     bodies = {}
@@ -115,6 +124,9 @@ def audit(root: Path, output: Path, sample_ids: list[str]) -> dict:
             stream.write(json.dumps({k: v for k, v in row.items() if k != 'text'}, ensure_ascii=False) + '\n')
     if failures:
         raise ValueError(f'{len(failures)} 份资料解析失败，见 {output}/report.json')
+    if full:
+        publish_full(output, docs, segments, groups, variants or {}, preferred or set(), report)
+        return report
     selected = {d['id']: d for d in docs if d['id'] in sample_ids}
     if len(selected) != len(sample_ids):
         raise ValueError('样本 ID 缺失或重复')
@@ -134,14 +146,58 @@ def audit(root: Path, output: Path, sample_ids: list[str]) -> dict:
     return report
 
 
+def publish_full(output: Path, docs: list[dict], segments: list[dict], groups: dict[str, list[str]],
+                 variants: dict[str, str], preferred: set[str], report: dict) -> None:
+    """保留每个版本的原段，确定可检索版本并给段落打规则标签。"""
+    by_id = {doc['id']: doc for doc in docs}
+    primary = {
+        key: min(ids, key=lambda uid: (uid in variants, uid not in preferred, not by_id[uid]['date'], uid))
+        for key, ids in groups.items()
+    }
+    counts: Counter = Counter()
+    tag_counts: Counter = Counter()
+    courses: set[str] = set()
+    with (output / 'corpus.jsonl').open('x', encoding='utf-8') as stream:
+        for row in segments:
+            uid = row['id'].split(':', 1)[0]
+            doc = by_id[uid]
+            status = doc['status']
+            canonical = variants.get(uid, primary[doc['body_sha256']])
+            reason = '检索' if status == '待语义复核' else status
+            if canonical != uid and reason == '检索':
+                reason = '已复核近似版本' if uid in variants else '相同正文'
+            clean = '\n'.join(' '.join(line.split()) for line in row['text'].splitlines()).strip()
+            terms = [term for term in TERMS if term in clean]
+            topics = [label for label, words in TOPICS.items() if any(word in clean for word in words)]
+            if not topics and not terms:
+                topics = [f'课程主题·{label}' for label, words in TOPICS.items()
+                          if any(word in doc['title'] for word in words)] or ['片段主题待核']
+            tags = terms + topics + (['依赖画面待核'] if row['visual'] else [])
+            tags += ['日期待核'] if doc['date'] is None else []
+            tags += [reason] if reason != '检索' else []
+            counts[reason] += 1
+            tag_counts.update(tags)
+            if reason == '检索':
+                courses.add(uid)
+            item = dict(**row, clean=clean, tags=tags, source_sha256=doc['sha256'],
+                        title=doc['title'], date=doc['date'], searchable=reason == '检索',
+                        disposition=reason, canonical_id=canonical)
+            stream.write(json.dumps(item, ensure_ascii=False) + '\n')
+    report.update(version=2, indexed_courses=len(courses), dispositions=counts, tags=tag_counts)
+    (output / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True, type=Path, help='新建的本地审计版本目录')
+    parser.add_argument('--full', action='store_true', help='处理全部逐字稿并生成供网页使用的语料')
     args = parser.parse_args()
     if args.output.resolve().is_relative_to(SOURCE.resolve()):
         parser.error('不能写入原始素材目录')
     sample = json.loads((ROOT / 'evaluation/datasets/corpus-v1/sample.json').read_text(encoding='utf-8'))
-    print(json.dumps(audit(SOURCE, args.output, list(sample)), ensure_ascii=False, indent=2))
+    review = json.loads((ROOT / 'knowledge/review.json').read_text(encoding='utf-8'))['variants']
+    print(json.dumps(audit(SOURCE, args.output, list(sample), full=args.full, variants=review,
+                           preferred=set(sample) - set(review)), ensure_ascii=False, indent=2))
 
 
 if __name__ == '__main__':

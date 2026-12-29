@@ -1,7 +1,7 @@
 package retrieval
 
 import (
-	"gpjjv2/internal/lesson"
+	"gpjjv2/internal/knowledge"
 	"slices"
 	"strings"
 	"testing"
@@ -13,9 +13,18 @@ func TestFusion(t *testing.T) {
 		t.Fatal(ids)
 	}
 }
+
+func TestFusionReservesSecondLexicalHit(t *testing.T) {
+	lexical := []string{"case", "definition", "a", "b", "c", "d", "e"}
+	dense := []string{"a", "b", "c", "d", "e", "case"}
+	got := Fuse(lexical, dense)
+	if !slices.Contains(got[:4], "definition") {
+		t.Fatalf("仅全文命中的定义段被语义候选挤出：%v", got)
+	}
+}
 func TestExactOnly(t *testing.T) {
-	src := lesson.Source{ID: "a:1", Text: strings.Repeat("并不保证上涨。", 70)}
-	choices := candidates([]lesson.Source{src})
+	src := knowledge.Source{ID: "a:1", Text: strings.Repeat("并不保证上涨。", 70)}
+	choices := candidates([]knowledge.Source{src})
 	if len(choices) < 2 {
 		t.Fatal("缺少后续原文")
 	}
@@ -32,8 +41,8 @@ func TestExactOnly(t *testing.T) {
 	}
 }
 func TestPreserveNegative(t *testing.T) {
-	card := lesson.Card{Points: [][4]string{{"定义", "不能推出", "a:4", "那不是"}}}
-	rows := []lesson.Source{{ID: "a:4", Text: "三个第一就是三一吗？那不是。先看范围。"}, {ID: "b:9", Text: "其他课程"}}
+	card := knowledge.Card{Points: []knowledge.TeachingPoint{{Label: "定义", Text: "不能推出", Evidence: []knowledge.EvidenceRef{{PassageID: "a:4", Quote: "那不是"}}}}}
+	rows := []knowledge.Source{{ID: "a:4", Text: "三个第一就是三一吗？那不是。先看范围。"}, {ID: "b:9", Text: "其他课程"}}
 	items := grounded(&card, rows)
 	if len(items) != 1 || items[0].Text != rows[0].Text {
 		t.Fatal(items)

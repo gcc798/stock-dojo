@@ -70,13 +70,31 @@ class CorpusTest(unittest.TestCase):
         path = self.write('a', [(3, '不能放量' * 60)])
         out = self.root / 'audit'
         audit(self.source, out, ['a'])
-        cards = [{'points': [['条件', '解释', 'a:3', '不能放量']]}]
+        revision = json.loads((out / 'sources.json').read_text())[0]['sha256']
+        reference = {'passage_id': 'a:3', 'source_revision': revision, 'quote': '不能放量'}
+        cards = [{'points': [{'label': '条件', 'text': '解释', 'evidence': [reference]}]}]
         verify(out, cards, self.source)
         with self.assertRaisesRegex(ValueError, '证据校验失败'):
-            verify(out, [{'points': [['条件', '解释', 'a:3', '必须放量']]}], self.source)
+            invalid = {**reference, 'quote': '必须放量'}
+            verify(out, [{'points': [{'evidence': [invalid]}]}], self.source)
         path.write_text(path.read_text().replace('不能', '必须'))
         with self.assertRaisesRegex(ValueError, '来源发生变化'):
             verify(out, cards, self.source)
+
+    def test_full_publication_keeps_archives_and_tags(self) -> None:
+        text = '看这张图，低吸时不能  忽略题材。' * 20
+        self.write('a', [(0, text)])
+        self.write('b', [(0, text)])
+        self.write('c', [(0, '大家好')])
+        out = self.root / 'full'
+        report = audit(self.source, out, [], full=True, preferred={'b'})
+        rows = [json.loads(line) for line in (out / 'corpus.jsonl').read_text().splitlines()]
+        self.assertEqual(report['dispositions'], {'相同正文': 1, '检索': 1, '仅开场白': 1})
+        self.assertEqual([row['canonical_id'] for row in rows], ['b', 'b', 'c'])
+        self.assertEqual(rows[1]['text'], text)
+        self.assertIn('不能 忽略', rows[1]['clean'])
+        self.assertIn('依赖画面待核', rows[1]['tags'])
+        self.assertIn('题材与情绪', rows[1]['tags'])
 
     def test_near_versions(self) -> None:
         body = ''.join(f'第{i}个样本' for i in range(100))

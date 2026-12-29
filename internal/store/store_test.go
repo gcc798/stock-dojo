@@ -1,7 +1,10 @@
 package store
 
 import (
-	"gpjjv2/internal/lesson"
+	"gpjjv2/internal/knowledge"
+	"gpjjv2/internal/market"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -12,25 +15,29 @@ func TestReplace(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	r := lesson.Source{ID: "a:1", Title: "题材", Text: "观察板块梯队"}
+	r := knowledge.Source{ID: "a:1", Title: "题材", Text: "观察板块梯队", SourceType: "transcript"}
+	p := Passage{Source: r, Searchable: true}
 	for range 2 {
-		if err = db.Replace(ctx, map[string]lesson.Source{"a": r}); err != nil {
+		if err = db.Replace(ctx, map[string]Passage{"a": p}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if db.Replace(ctx, map[string]lesson.Source{"a": r, "b": r}) == nil {
+	if db.Replace(ctx, map[string]Passage{"a": p, "b": p}) == nil {
 		t.Fatal("重复键应回滚")
 	}
 	rows, err := db.Search(ctx, "板块梯队")
 	if err != nil || len(rows) != 1 || rows[0] != r {
 		t.Fatal(rows, err)
 	}
-	if err = db.Replace(ctx, map[string]lesson.Source{"c": {ID: "b:1", Text: "其他"}}); err != nil {
+	if err = db.Replace(ctx, map[string]Passage{"c": {ID: "b:1", Text: "观察板块梯队", Disposition: "相同正文"}}); err != nil {
 		t.Fatal(err)
 	}
 	rows, err = db.Search(ctx, "板块梯队")
 	if err != nil || len(rows) > 0 {
 		t.Fatal(rows, err)
+	}
+	if archived, err := db.Lookup(ctx, "b:1"); err != nil || archived.Text != p.Text {
+		t.Fatal("归档原段应可定位而不进入检索", archived, err)
 	}
 }
 
@@ -41,14 +48,14 @@ func TestHistoryIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	chat := lesson.Chat{ID: "sample", Turns: []lesson.Turn{{Question: "原始问题"}}}
+	chat := knowledge.Chat{ID: "sample", Turns: []knowledge.Turn{{Question: "原始问题"}}}
 	for _, q := range []string{"第一次", "第二次"} {
 		chat.Turns[0].Question = q
 		if err = db.Save(ctx, chat); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err = db.Replace(ctx, map[string]lesson.Source{"a": {ID: "a:1", Text: "课程"}}); err != nil {
+	if err = db.Replace(ctx, map[string]Passage{"a": {ID: "a:1", Text: "课程", Searchable: true}}); err != nil {
 		t.Fatal(err)
 	}
 	history, err := db.History(ctx)
@@ -61,5 +68,145 @@ func TestHistoryIndependent(t *testing.T) {
 	history, err = db.History(ctx)
 	if err != nil || len(history) != 0 {
 		t.Fatal(history, err)
+	}
+}
+
+func TestAppendTurnRenameAndReuseSession(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	// 1：连续追加两轮问答，验证顺序与自动标题。
+	chat, err := db.AppendTurn(ctx, "session-1", knowledge.Turn{
+		Question: "今天大盘缩量微跌怎么看？",
+		Answer:   knowledge.Answer{Title: "指数预案", Message: "先当观察区"},
+	})
+	if err != nil || len(chat.Turns) != 1 || chat.Title == "" {
+		t.Fatalf("首轮入库异常：%+v, %v", chat, err)
+	}
+	chat, err = db.AppendTurn(ctx, "session-1", knowledge.Turn{
+		Question: "那手里后排票要不要先走？",
+		Answer:   knowledge.Answer{Title: "题材分化", Message: "趁拉升先减或出局"},
+	})
+	if err != nil || len(chat.Turns) != 2 || chat.Turns[1].Question != "那手里后排票要不要先走？" {
+		t.Fatalf("续聊追加异常：%+v, %v", chat, err)
+	}
+
+	// 2：重命名会话并在知识库重建后验证会话完整保留。
+	if err := db.Rename(ctx, "session-1", "科技主线分化推演"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Replace(ctx, map[string]Passage{"a:0": {Source: knowledge.Source{ID: "a:0", Text: "课程"}, Searchable: true}}); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := db.GetChat(ctx, "session-1")
+	if err != nil || reloaded.Title != "科技主线分化推演" || len(reloaded.Turns) != 2 {
+		t.Fatalf("重建索引后会话读取异常：%+v, %v", reloaded, err)
+	}
+}
+
+func TestLoadExtraAndSourceTypePersistence(t *testing.T) {
+	dir := t.TempDir()
+	// 缺少目录时返回空映射而非错误。
+	empty, err := LoadExtra(dir)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("空目录应返回 nil：%v %v", empty, err)
+	}
+	payload := `{"id":"ext_demo:0","title":"每日复盘笔记","marker":"review · 盘后总结","line":3,"text":"后排拉升看修复出局点","clean":"后排拉升看修复出局点","source_type":"review","tags":["复盘"],"searchable":true}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "passages.jsonl"), []byte(payload), 0600); err != nil {
+		t.Fatal(err)
+	}
+	extra, err := LoadExtra(dir)
+	if err != nil || len(extra) != 1 || extra["ext_demo:0"].SourceType != "review" {
+		t.Fatalf("加载扩展知识异常：%+v, %v", extra, err)
+	}
+	ctx := t.Context()
+	db, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Replace(ctx, extra); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.Lookup(ctx, "ext_demo:0")
+	if err != nil || got.SourceType != "review" || got.Title != "每日复盘笔记" {
+		t.Fatalf("读取多来源知识类型失败：%+v, %v", got, err)
+	}
+	hits, err := db.Search(ctx, "修复出局")
+	if err != nil || len(hits) != 1 || hits[0].SourceType != "review" {
+		t.Fatalf("全文检索多来源知识失败：%+v, %v", hits, err)
+	}
+}
+
+func TestStockRegistryAndDailyCacheSurviveKnowledgeReplace(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	if err := db.UpsertStock(ctx, market.StockInfo{
+		Code:     "300059",
+		Market:   "sz",
+		Name:     "东方财富",
+		Aliases:  []string{"东财"},
+		Industry: "证券",
+		Concepts: []string{"互联网金融", "券商概念"},
+		Profile:  "互联网券商与金融信息龙头",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SaveDailyBars(ctx, "300059", []market.DailyBar{
+		{TradeDate: "2026-12-26", Open: 17.8, Close: 17.95, High: 18.1, Low: 17.7, Amount: 1.2e9, PctChg: 0.84},
+		{TradeDate: "2026-12-29", Open: 17.93, Close: 17.94, High: 18.01, Low: 17.82, Amount: 1.08e9, PctChg: -0.06},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 知识库索引重建不应影响本地股票码表和历史收盘日 K 缓存。
+	if err := db.Replace(ctx, map[string]Passage{"a:0": {Source: knowledge.Source{ID: "a:0", Text: "知识"}, Searchable: true}}); err != nil {
+		t.Fatal(err)
+	}
+	found, err := db.FindStockByNameOrAlias(ctx, "东财")
+	if err != nil || found.Code != "300059" || found.Industry != "证券" {
+		t.Fatalf("按别名读取本地码表失败：%+v, %v", found, err)
+	}
+	bars, err := db.GetRecentBars(ctx, "300059", 10)
+	if err != nil || len(bars) != 2 || bars[1].TradeDate != "2026-12-29" {
+		t.Fatalf("读取历史日 K 缓存失败：%+v, %v", bars, err)
+	}
+}
+
+func TestSearchCourseReference(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	passages := map[string]Passage{
+		"earlier":  {ID: "a:0", Title: "1月1日 样本甲", Text: "复盘记录关键信息", Searchable: true},
+		"later":    {ID: "b:0", Title: "1月2日 样本甲", Text: "复盘记录关键信息", Searchable: true},
+		"other":    {ID: "c:0", Title: "1月2日 样本乙", Text: "复盘记录关键信息", Searchable: true},
+		"compound": {ID: "0:0", Title: "2026年1月2日 样本甲+其他主题", Text: "复盘记录复盘记录复盘记录", Searchable: true},
+	}
+	if err := db.Replace(ctx, passages); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.Search(ctx, "1月2日那篇《样本甲》如何记录复盘？")
+	if err != nil || len(rows) != 2 || rows[0].ID != "b:0" || rows[1].ID != "0:0" {
+		t.Fatalf("应在指定日期和课程中检索，得到 %v，错误 %v", rows, err)
+	}
+	rows, err = db.SearchCourse(ctx, "怎样记录复盘？", "b")
+	if err != nil || len(rows) != 1 || rows[0].ID != "b:0" {
+		t.Fatalf("按课程补取正文时混入其他课程：%v，错误 %v", rows, err)
+	}
+	rows, err = db.Search(ctx, "1月2日那篇《样本甲》呢？")
+	if err != nil || len(rows) < 1 || rows[0].ID != "b:0" {
+		t.Fatalf("问题正文无关键词时丢失了点名课程：%v，错误 %v", rows, err)
 	}
 }

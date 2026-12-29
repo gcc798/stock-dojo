@@ -51,7 +51,7 @@ func inferenceConfig(path string) (retrieval.Inference, error) {
 	}
 	switch provider := get("INFERENCE_PROVIDER", "ollama"); provider {
 	case "ollama":
-		return retrieval.Inference{Provider: provider, Model: get("OLLAMA_MODEL", retrieval.StudyModel)}, nil
+		return retrieval.Inference{Provider: provider, Model: get("OLLAMA_MODEL", retrieval.DefaultLocalModel)}, nil
 	case "deepseek":
 		key := get("DEEPSEEK_API_KEY", "")
 		if key == "" {

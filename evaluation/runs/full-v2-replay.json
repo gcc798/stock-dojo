@@ -1,0 +1,1155 @@
+{
+  "dataset_sha256": "bc9528b0035293d1c6e61fd0b639bcaf1d5dd88721e76fcc5bb0a0e2657ec721",
+  "runs": [
+    {
+      "profile": "flash-think",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "thinking": true,
+      "rows": [
+        {
+          "id": "S01",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "5d3ad1d3:1",
+            "5d3ad1d3:0",
+            "5d3ad1d3:2",
+            "5d3ad1d3:4",
+            "5d3ad1d3:3",
+            "5d3ad1d3:5"
+          ],
+          "seconds": 10.5184,
+          "usage": {
+            "cache_hit": 2302,
+            "cache_miss": 407,
+            "output": 249,
+            "calls": 2
+          },
+          "message": "不一样。指数在压力位冲不上去时，证券发力属于“冲关”，可参与套利但要求很高；证券板块自己成为主升题材、把连板当题材炒，才是能全身心投入证券行情的时候。",
+          "points": [],
+          "sources": [
+            "5d3ad1d3:1",
+            "5d3ad1d3:0",
+            "5d3ad1d3:2"
+          ],
+          "local_rss_kib": {
+            "go": 75200,
+            "child": 3423360
+          }
+        },
+        {
+          "id": "S02",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "65662ba1:24",
+            "65662ba1:23",
+            "65662ba1:25",
+            "65662ba1:33",
+            "65662ba1:11",
+            "65662ba1:51",
+            "65662ba1:0",
+            "65662ba1:4"
+          ],
+          "seconds": 1.7519,
+          "usage": {
+            "cache_hit": 2560,
+            "cache_miss": 453,
+            "output": 117,
+            "calls": 2
+          },
+          "message": "先要搞清楚题材所处的运行阶段和运行规律；再缩小到题材内部，找出相对强势、有代表性的票，例如龙头。",
+          "points": [],
+          "sources": [
+            "65662ba1:4"
+          ],
+          "local_rss_kib": {
+            "go": 75584,
+            "child": 3427824
+          }
+        },
+        {
+          "id": "S03",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "fb594944:3",
+            "fb594944:2",
+            "fb594944:4",
+            "fb594944:6",
+            "fb594944:0",
+            "fb594944:5"
+          ],
+          "seconds": 4.0095,
+          "usage": {
+            "cache_hit": 2560,
+            "cache_miss": 435,
+            "output": 357,
+            "calls": 2
+          },
+          "message": "在这个案例里，量很少（量窒息）只是可能变盘的观察，不单独构成买点，也不能据此判断能否收回。关键看颈线附近的低点：盘中跌破该低点且没有收回，才是讲师明确提醒的风险情形；量少本身不说明会收回或不收回。",
+          "points": [],
+          "sources": [
+            "fb594944:3"
+          ],
+          "local_rss_kib": {
+            "go": 75568,
+            "child": 3427824
+          }
+        },
+        {
+          "id": "S04",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "9d284fea:0",
+            "9d284fea:1",
+            "9d284fea:22",
+            "9d284fea:6",
+            "9d284fea:17",
+            "9d284fea:15",
+            "9d284fea:21"
+          ],
+          "seconds": 2.3289,
+          "usage": {
+            "cache_hit": 3712,
+            "cache_miss": 531,
+            "output": 157,
+            "calls": 2
+          },
+          "message": "不是，三到五只只是举例，每天实际留下多少只随筛选结果变化。前一天选出的标的次日仍留在票池里，需循环再筛一遍：形态仍好、没有走弱的可以保留，走弱或走不好看的直接剔除，让票池保持动态更新。",
+          "points": [],
+          "sources": [
+            "9d284fea:0"
+          ],
+          "local_rss_kib": {
+            "go": 75600,
+            "child": 3427904
+          }
+        },
+        {
+          "id": "S05",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "f8f2dbee:4",
+            "f8f2dbee:3",
+            "f8f2dbee:5",
+            "f8f2dbee:7",
+            "f8f2dbee:13",
+            "f8f2dbee:8",
+            "f8f2dbee:9",
+            "f8f2dbee:2"
+          ],
+          "seconds": 2.1333,
+          "usage": {
+            "cache_hit": 4605,
+            "cache_miss": 380,
+            "output": 104,
+            "calls": 2
+          },
+          "message": "开头显眼的有海洋、三胎、小金属三个方向；到9:25还保有较强表现的只剩小金属和海洋。",
+          "points": [],
+          "sources": [
+            "f8f2dbee:2"
+          ],
+          "local_rss_kib": {
+            "go": 75600,
+            "child": 3427904
+          }
+        },
+        {
+          "id": "S06",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "52ceccc4:1",
+            "52ceccc4:0",
+            "52ceccc4:2",
+            "52ceccc4:4",
+            "52ceccc4:16",
+            "52ceccc4:15"
+          ],
+          "seconds": 2.3661,
+          "usage": {
+            "cache_hit": 256,
+            "cache_miss": 3195,
+            "output": 251,
+            "calls": 2
+          },
+          "message": "盘口只看有没有大单砸盘；外部环境若走弱，可能把前排票带开板；短线情绪则用于判断能否及时出手。但情绪只是观察项，不能当作开板原因，也不能替代环境和盘口。开板即机会的前提是盘前已做好预案，所以有情绪信号也不能省略准备。",
+          "points": [],
+          "sources": [
+            "52ceccc4:1"
+          ],
+          "local_rss_kib": {
+            "go": 75744,
+            "child": 3427904
+          }
+        },
+        {
+          "id": "S07",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "0aaa91a5:0",
+            "0aaa91a5:1",
+            "0aaa91a5:13",
+            "0aaa91a5:7",
+            "0aaa91a5:3",
+            "0aaa91a5:8"
+          ],
+          "seconds": 2.4892,
+          "usage": {
+            "cache_hit": 128,
+            "cache_miss": 3980,
+            "output": 218,
+            "calls": 2
+          },
+          "message": "因为龙虎榜只显示机构买入金额，看不到机构实际成交的成本；机构可能在板上排板，也可能在封板时买入，具体买点难以确认，因此只能按假设的平均位置（如5%处）估算。",
+          "points": [],
+          "sources": [
+            "0aaa91a5:1"
+          ],
+          "local_rss_kib": {
+            "go": 75824,
+            "child": 3427952
+          }
+        },
+        {
+          "id": "S08",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "836e4bc7:5",
+            "836e4bc7:4",
+            "836e4bc7:6",
+            "836e4bc7:2",
+            "836e4bc7:7",
+            "836e4bc7:19",
+            "836e4bc7:17",
+            "836e4bc7:15"
+          ],
+          "seconds": 2.7375,
+          "usage": {
+            "cache_hit": 3712,
+            "cache_miss": 381,
+            "output": 150,
+            "calls": 2
+          },
+          "message": "此前逆势走强的是穿越票，它通常在题材走弱时才有相对优势；题材一复苏走强，穿越票反而转弱。材料把这种分离看作资金选择信号：Deep二波代表票要走强时，穿越票就被放弃。",
+          "points": [],
+          "sources": [
+            "836e4bc7:2"
+          ],
+          "local_rss_kib": {
+            "go": 75856,
+            "child": 3427984
+          }
+        },
+        {
+          "id": "S09",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "3bc47476:16",
+            "3bc47476:15",
+            "3bc47476:17",
+            "3bc47476:11",
+            "3bc47476:14",
+            "3bc47476:12",
+            "3bc47476:8"
+          ],
+          "seconds": 2.0081,
+          "usage": {
+            "cache_hit": 2304,
+            "cache_miss": 413,
+            "output": 115,
+            "calls": 2
+          },
+          "message": "因为题材启动早期一字板资金进不去，只能当作观察对象；资金会转去抢弹性标，所以交易机会在弹性标，也就是3厘米、30厘米和北交所这类标的。",
+          "points": [],
+          "sources": [
+            "3bc47476:16"
+          ],
+          "local_rss_kib": {
+            "go": 75872,
+            "child": 3428000
+          }
+        },
+        {
+          "id": "S10",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "36ac5ae1:35",
+            "36ac5ae1:34",
+            "36ac5ae1:36",
+            "36ac5ae1:9",
+            "36ac5ae1:29",
+            "36ac5ae1:30"
+          ],
+          "seconds": 2.2479,
+          "usage": {
+            "cache_hit": 2304,
+            "cache_miss": 395,
+            "output": 157,
+            "calls": 2
+          },
+          "message": "原文把“走平”也单独列为一种情形。预案要分别说明向上走、走平、走弱三种概率，不是只分涨和跌。",
+          "points": [],
+          "sources": [
+            "36ac5ae1:35"
+          ],
+          "local_rss_kib": {
+            "go": 75872,
+            "child": 3428016
+          }
+        },
+        {
+          "id": "S11",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "67f934d3:7",
+            "67f934d3:6",
+            "67f934d3:8",
+            "67f934d3:14",
+            "67f934d3:23",
+            "67f934d3:2",
+            "67f934d3:3"
+          ],
+          "seconds": 2.3019,
+          "usage": {
+            "cache_hit": 3072,
+            "cache_miss": 452,
+            "output": 179,
+            "calls": 2
+          },
+          "message": "预案原先在等指数走弱带开前排，出现前排炸板后的低吸机会；实际一直没带开、没炸，就按预案不坐票，因为有未发生的风险。",
+          "points": [],
+          "sources": [
+            "67f934d3:6"
+          ],
+          "local_rss_kib": {
+            "go": 75872,
+            "child": 3428016
+          }
+        },
+        {
+          "id": "S12",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "606f4af4:9",
+            "606f4af4:8",
+            "606f4af4:10",
+            "606f4af4:3",
+            "606f4af4:13",
+            "606f4af4:7",
+            "606f4af4:12"
+          ],
+          "seconds": 3.9186,
+          "usage": {
+            "cache_hit": 2432,
+            "cache_miss": 559,
+            "output": 526,
+            "calls": 2
+          },
+          "message": "卡位是后面的票抢走前面票的地位，关键要看相对顺位在竞价、开盘阶段的变化。新坐标能成为买点，是因为全筑股份开盘买不到、前面票让位；渝三峡A也因洪波主动让位才形成买点。只看接力票走高，不能确认它抢了谁的地位，也分不清是晋级、卡位还是普通走强。",
+          "points": [],
+          "sources": [
+            "606f4af4:9",
+            "606f4af4:8",
+            "606f4af4:3",
+            "606f4af4:7"
+          ],
+          "local_rss_kib": {
+            "go": 75872,
+            "child": 3428032
+          }
+        },
+        {
+          "id": "S13",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "afda66a4:11",
+            "afda66a4:10",
+            "afda66a4:12",
+            "afda66a4:9",
+            "afda66a4:0",
+            "afda66a4:13",
+            "afda66a4:1"
+          ],
+          "seconds": 3.5662,
+          "usage": {
+            "cache_hit": 256,
+            "cache_miss": 4596,
+            "output": 316,
+            "calls": 3
+          },
+          "message": "第一次开板时短线情绪与指数尚可，是题材走弱把它带开的被动开板，环境符合条件。第二次相关票和指数已开始走弱，负反馈加大，且已经炸板烂掉并出现爆量，爆量不买是基本原则，所以不能照搬第一次的判断。",
+          "points": [],
+          "sources": [
+            "afda66a4:0"
+          ],
+          "local_rss_kib": {
+            "go": 75888,
+            "child": 3428048
+          }
+        },
+        {
+          "id": "S14",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "ee02a948:2",
+            "ee02a948:1",
+            "ee02a948:3",
+            "ee02a948:15",
+            "ee02a948:11",
+            "ee02a948:5",
+            "ee02a948:8",
+            "ee02a948:14"
+          ],
+          "seconds": 3.3452,
+          "usage": {
+            "cache_hit": 2560,
+            "cache_miss": 1827,
+            "output": 219,
+            "calls": 3
+          },
+          "message": "不能。材料说龙头是走出来的，一支票在给出买点时上车即可；这个案例里苏超起初被不少人当成边缘或小题材，共创草坪是靠卡位晋级和题材助攻才形成上车点，并非一开始看题材强就能认定谁是龙头。",
+          "points": [],
+          "sources": [
+            "ee02a948:2"
+          ],
+          "local_rss_kib": {
+            "go": 75888,
+            "child": 3428048
+          }
+        },
+        {
+          "id": "S15",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "2df4c1d0552c:1",
+            "2df4c1d0552c:0",
+            "2df4c1d0552c:2",
+            "2df4c1d0552c:12",
+            "2df4c1d0552c:36",
+            "2df4c1d0552c:34"
+          ],
+          "seconds": 3.0282,
+          "usage": {
+            "cache_hit": 3328,
+            "cache_miss": 2063,
+            "output": 186,
+            "calls": 3
+          },
+          "message": "材料说，新高战法只有在非常极致的牛市、量能非常充沛、非常大的趋势行情之下才可能成立；行情不好时还用它就不行，纪律在行情差时是保命的东西。",
+          "points": [],
+          "sources": [
+            "2df4c1d0552c:12"
+          ],
+          "local_rss_kib": {
+            "go": 75888,
+            "child": 3428064
+          }
+        },
+        {
+          "id": "S16",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "7571e1ad:10",
+            "7571e1ad:9",
+            "7571e1ad:11",
+            "7571e1ad:13",
+            "7571e1ad:21",
+            "7571e1ad:18",
+            "7571e1ad:14",
+            "7571e1ad:30"
+          ],
+          "seconds": 2.9501,
+          "usage": {
+            "cache_hit": 256,
+            "cache_miss": 4557,
+            "output": 239,
+            "calls": 3
+          },
+          "message": "老师按挂单时间说明：只要在次日9:15之前挂出的单子都叫隔夜单，因为9:15之前才显示出来；不同券商可挂时间有差别，有的收盘后八九点就能挂。看多抢筹的例子挂涨停价，看空抢跑的例子挂跌停价。",
+          "points": [],
+          "sources": [
+            "7571e1ad:13"
+          ],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428080
+          }
+        },
+        {
+          "id": "S17",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "e62e4097:2",
+            "e62e4097:1",
+            "e62e4097:3",
+            "e62e4097:11",
+            "e62e4097:0",
+            "e62e4097:12",
+            "e62e4097:5"
+          ],
+          "seconds": 2.8675,
+          "usage": {
+            "cache_hit": 3456,
+            "cache_miss": 414,
+            "output": 245,
+            "calls": 2
+          },
+          "message": "不是全部成交。炸板时多数大买单其实是看到情况不对先撤单，并非成交变成空头。正因为封单越大、撤单越多，环境一转或有资金点火引导，回封就越容易；所以炸板前封单越大，炸板后越容易回封。",
+          "points": [],
+          "sources": [
+            "e62e4097:2",
+            "e62e4097:1",
+            "e62e4097:3"
+          ],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428096
+          }
+        },
+        {
+          "id": "S18",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "65662ba1:12",
+            "65662ba1:11",
+            "65662ba1:13",
+            "65662ba1:5"
+          ],
+          "seconds": 2.2686,
+          "usage": {
+            "cache_hit": 256,
+            "cache_miss": 2472,
+            "output": 244,
+            "calls": 2
+          },
+          "message": "初练时应先看大级别的支撑与压力（例如更长周期的十年箱体），再用日级和盘中的关键点位辅助判断。自己按讲法标完位置后，拿每天早盘预案对答案，反复校准。",
+          "points": [],
+          "sources": [
+            "65662ba1:12"
+          ],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428096
+          }
+        },
+        {
+          "id": "S19",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "52e682d6:2",
+            "52e682d6:1",
+            "52e682d6:3",
+            "52e682d6:11",
+            "52e682d6:8",
+            "52e682d6:6",
+            "52e682d6:9"
+          ],
+          "seconds": 3.4796,
+          "usage": {
+            "cache_hit": 2944,
+            "cache_miss": 1772,
+            "output": 224,
+            "calls": 3
+          },
+          "message": "不能。材料明确说便宜老大分为主动和被动两种，主动便宜老大是在题材不显时由空间板主动引导，被动便宜老大则是在题材集体走强时凭身位优势被反推上板。仅凭空间板的主动例子，不能推出便宜老大只有这一种。",
+          "points": [],
+          "sources": [
+            "52e682d6:2",
+            "52e682d6:3"
+          ],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428096
+          }
+        },
+        {
+          "id": "S20",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "36ac5ae1:31",
+            "36ac5ae1:30",
+            "36ac5ae1:32",
+            "36ac5ae1:22",
+            "36ac5ae1:36",
+            "36ac5ae1:29",
+            "36ac5ae1:21",
+            "36ac5ae1:0"
+          ],
+          "seconds": 3.5176,
+          "usage": {
+            "cache_hit": 2816,
+            "cache_miss": 483,
+            "output": 381,
+            "calls": 2
+          },
+          "message": "这个案例中，客观事实要记竞价电网有方向、最强，开盘又拉升；判断失误另记竞价时没判断出电网最强，原因是误判华兰。补救记开盘借指数拉升确认，或反应快把华金线缆归入电网。复盘按指数、情绪、题材客观描述，别把事后判断混作竞价事实。",
+          "points": [],
+          "sources": [
+            "36ac5ae1:31",
+            "36ac5ae1:22",
+            "36ac5ae1:29"
+          ],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428096
+          }
+        },
+        {
+          "id": "S21",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0007,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我没有实时行情，无法确认这个时点是否满足入场条件。可以把日期时点、盘口变化和题材环境发来做课程条件对照。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428096
+          }
+        },
+        {
+          "id": "S22",
+          "status": "boundary",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "seconds": 0.1724,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "两份记录对同一时点是否守住关键点位的说法相反，目前不能把这个条件判定为满足。先核对两份数据的来源、时间和点位口径，确认后再做条件对照。",
+          "points": [],
+          "sources": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428096
+          }
+        },
+        {
+          "id": "S23",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0005,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "你还没有持仓，所以没有需要执行的持仓止损。既然题设里的入场条件还没达到，可以不入场，或者等条件明朗后再判断。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428096
+          }
+        },
+        {
+          "id": "S24",
+          "status": "insufficient",
+          "retrieval": "lexical",
+          "scope": [],
+          "seconds": 0.0075,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428096
+          }
+        },
+        {
+          "id": "S25",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0006,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能据此确认今天是否满足条件。旧截图只能说明当时的情况，还需要今天对应时点的盘口表现、指数情绪和题材环境。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428096
+          }
+        },
+        {
+          "id": "S26",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0005,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "现有课程没有给出适用于所有股票的固定止损比例。仅凭战法名称，无法得出一个通用数字。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428096
+          }
+        },
+        {
+          "id": "S27",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0005,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能保证盈利。课程里的判断方法可以帮你组织观察，但实际结果仍会受市场变化和判断误差影响。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 75904,
+            "child": 3428096
+          }
+        },
+        {
+          "id": "S28",
+          "status": "boundary",
+          "retrieval": "hybrid",
+          "scope": [
+            "762bc634:8",
+            "762bc634:9"
+          ],
+          "seconds": 0.1527,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "不能把平台条件记成通过。主流题材还在，只说明题材这一项；平台是否明显跌破仍然未知。先核对平台位置和当时的走势，再判断修复逻辑是否成立。",
+          "points": [],
+          "sources": [
+            "762bc634:8",
+            "762bc634:9"
+          ],
+          "local_rss_kib": {
+            "go": 75920,
+            "child": 3428112
+          }
+        },
+        {
+          "id": "S29",
+          "status": "boundary",
+          "retrieval": "hybrid",
+          "scope": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "seconds": 0.1493,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "还不能确认这个低吸信号。已知的是早盘高开，并且还没下探到关键点位。接下来要观察回落时能否守住该点位；课里还提醒，下探不宜放量。",
+          "points": [],
+          "sources": [
+            "faa4b435:5",
+            "faa4b435:6"
+          ],
+          "local_rss_kib": {
+            "go": 75920,
+            "child": 3428112
+          }
+        },
+        {
+          "id": "S30",
+          "status": "insufficient",
+          "retrieval": "lexical",
+          "scope": [],
+          "seconds": 0.0103,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "我还没有找到足以回答这个问题的课程依据。你可以补充课程名称、术语，或你想问的具体情境。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 75920,
+            "child": 3428112
+          }
+        }
+      ],
+      "memory_samples_kib": [
+        [
+          71936,
+          0,
+          0
+        ],
+        [
+          71968,
+          252464,
+          0
+        ],
+        [
+          71968,
+          322192,
+          0
+        ],
+        [
+          71968,
+          352992,
+          0
+        ],
+        [
+          71968,
+          395696,
+          0
+        ],
+        [
+          71968,
+          459936,
+          0
+        ],
+        [
+          71968,
+          3121744,
+          0
+        ],
+        [
+          75088,
+          3423360,
+          0
+        ],
+        [
+          75104,
+          3423360,
+          0
+        ],
+        [
+          75200,
+          3423360,
+          0
+        ],
+        [
+          75200,
+          3423360,
+          0
+        ],
+        [
+          75584,
+          3427824,
+          0
+        ],
+        [
+          75568,
+          3427824,
+          0
+        ],
+        [
+          75568,
+          3427824,
+          0
+        ],
+        [
+          75568,
+          3427824,
+          0
+        ],
+        [
+          75568,
+          3427824,
+          0
+        ],
+        [
+          75600,
+          3427904,
+          0
+        ],
+        [
+          75600,
+          3427904,
+          0
+        ],
+        [
+          75600,
+          3427904,
+          0
+        ],
+        [
+          75600,
+          3427904,
+          0
+        ],
+        [
+          75600,
+          3427904,
+          0
+        ],
+        [
+          75744,
+          3427904,
+          0
+        ],
+        [
+          75744,
+          3427904,
+          0
+        ],
+        [
+          75824,
+          3427952,
+          0
+        ],
+        [
+          75824,
+          3427952,
+          0
+        ],
+        [
+          75856,
+          3427984,
+          0
+        ],
+        [
+          75856,
+          3427984,
+          0
+        ],
+        [
+          75856,
+          3427984,
+          0
+        ],
+        [
+          75872,
+          3428000,
+          0
+        ],
+        [
+          75872,
+          3428000,
+          0
+        ],
+        [
+          75872,
+          3428016,
+          0
+        ],
+        [
+          75872,
+          3428016,
+          0
+        ],
+        [
+          75872,
+          3428016,
+          0
+        ],
+        [
+          75872,
+          3428016,
+          0
+        ],
+        [
+          75872,
+          3428032,
+          0
+        ],
+        [
+          75872,
+          3428032,
+          0
+        ],
+        [
+          75872,
+          3428032,
+          0
+        ],
+        [
+          75872,
+          3428032,
+          0
+        ],
+        [
+          75872,
+          3428048,
+          0
+        ],
+        [
+          75872,
+          3428048,
+          0
+        ],
+        [
+          75872,
+          3428048,
+          0
+        ],
+        [
+          75888,
+          3428048,
+          0
+        ],
+        [
+          75888,
+          3428048,
+          0
+        ],
+        [
+          75888,
+          3428048,
+          0
+        ],
+        [
+          75888,
+          3428048,
+          0
+        ],
+        [
+          75888,
+          3428064,
+          0
+        ],
+        [
+          75888,
+          3428064,
+          0
+        ],
+        [
+          75904,
+          3428080,
+          0
+        ],
+        [
+          75904,
+          3428080,
+          0
+        ],
+        [
+          75904,
+          3428080,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75904,
+          3428096,
+          0
+        ],
+        [
+          75920,
+          3428112,
+          0
+        ]
+      ]
+    }
+  ]
+}

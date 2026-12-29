@@ -1,0 +1,270 @@
+{
+  "dataset_sha256": "6eb63da669778a9bb7c721516e33829e02baf96d9733e9b5d732d393b1625368",
+  "runs": [
+    {
+      "profile": "flash-think",
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "thinking": true,
+      "rows": [
+        {
+          "id": "F02",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "5d3ad1d3:1",
+            "5d3ad1d3:0",
+            "5d3ad1d3:2",
+            "5d3ad1d3:4",
+            "5d3ad1d3:3",
+            "5d3ad1d3:5"
+          ],
+          "seconds": 9.7298,
+          "usage": {
+            "cache_hit": 3712,
+            "cache_miss": 597,
+            "output": 253,
+            "calls": 3
+          },
+          "message": "护盘是在指数下方支撑附近发挥作用，冲关是在上方压力附近帮指数过关，这两种情况都可以参与套利，但要求很高。证券自身走主升则不同，只有这种情况在本课里才作为独立的连板题材来看，才是全身心投入证券行情的时候。",
+          "points": [],
+          "sources": [
+            "5d3ad1d3:1"
+          ],
+          "local_rss_kib": {
+            "go": 75104,
+            "child": 3428880
+          }
+        },
+        {
+          "id": "F08",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "65662ba1:4",
+            "65662ba1:30",
+            "65662ba1:29",
+            "65662ba1:31",
+            "65662ba1:23",
+            "65662ba1:41"
+          ],
+          "seconds": 1.7674,
+          "usage": {
+            "cache_hit": 4096,
+            "cache_miss": 527,
+            "output": 137,
+            "calls": 3
+          },
+          "message": "做题材预案前，先要理解题材所处的运行阶段和运行规律；再在题材内部找相对强势、有代表性的票，例如龙头。",
+          "points": [],
+          "sources": [
+            "65662ba1:4"
+          ],
+          "local_rss_kib": {
+            "go": 75536,
+            "child": 3435232
+          }
+        },
+        {
+          "id": "F12",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "f8f2dbee:2",
+            "f8f2dbee:13",
+            "f8f2dbee:12",
+            "f8f2dbee:14",
+            "f8f2dbee:9",
+            "f8f2dbee:8"
+          ],
+          "seconds": 2.8313,
+          "usage": {
+            "cache_hit": 5116,
+            "cache_miss": 429,
+            "output": 319,
+            "calls": 2
+          },
+          "message": "材料只说明：竞价开头有海洋、三胎、小金属三个方向，到9:25再看时，只记小金属和海洋较强，三胎已不在较强方向中；同时锡业股份低于1不计，小金属仍有两个，海洋也有两个。材料没有把三胎转弱归因于个别股票封单变化，也未说明具体原因。",
+          "points": [],
+          "sources": [
+            "f8f2dbee:2"
+          ],
+          "local_rss_kib": {
+            "go": 75552,
+            "child": 3435472
+          }
+        },
+        {
+          "id": "F13",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "52ceccc4:1",
+            "52ceccc4:0",
+            "52ceccc4:2",
+            "52ceccc4:4",
+            "52ceccc4:16",
+            "52ceccc4:13"
+          ],
+          "seconds": 2.3667,
+          "usage": {
+            "cache_hit": 2560,
+            "cache_miss": 808,
+            "output": 295,
+            "calls": 2
+          },
+          "message": "盘中除看标的盘口有无大单砸盘外，还要判断外部环境是否走弱、可能把前排票带开板，并观察短线情绪。短线情绪只是观察项，不能说成这次开板的原因，也不能代替环境或盘口判断。",
+          "points": [],
+          "sources": [
+            "52ceccc4:1"
+          ],
+          "local_rss_kib": {
+            "go": 75584,
+            "child": 3435472
+          }
+        },
+        {
+          "id": "F18",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "fb594944:3",
+            "fb594944:2",
+            "fb594944:4",
+            "fb594944:5",
+            "fb594944:6",
+            "fb594944:1"
+          ],
+          "seconds": 2.2107,
+          "usage": {
+            "cache_hit": 2688,
+            "cache_miss": 472,
+            "output": 205,
+            "calls": 2
+          },
+          "message": "量窒息只是可能的变盘观察，不单独构成买点。这个案例里颈线已经跌破、盘中低点也没收回，本来就可能转空，方向向下；所以要结合结构看，不能单凭量窒息认定是买点。",
+          "points": [],
+          "sources": [
+            "fb594944:3"
+          ],
+          "local_rss_kib": {
+            "go": 75600,
+            "child": 3437424
+          }
+        },
+        {
+          "id": "F19",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "9d284fea:0",
+            "9d284fea:1",
+            "9d284fea:2",
+            "9d284fea:6",
+            "9d284fea:22",
+            "9d284fea:11"
+          ],
+          "seconds": 1.7169,
+          "usage": {
+            "cache_hit": 2304,
+            "cache_miss": 2149,
+            "output": 167,
+            "calls": 2
+          },
+          "message": "每日要检查涨停、炸板、断板三个票池，之前的候选继续循环筛选。昨天筛出的票今天仍留在票池里再筛一次，形态仍好、没有走弱的可留下，走弱或不好看的就删除剔除；保留数量随筛选结果变化。",
+          "points": [],
+          "sources": [
+            "9d284fea:0"
+          ],
+          "local_rss_kib": {
+            "go": 75664,
+            "child": 3437424
+          }
+        },
+        {
+          "id": "F25",
+          "status": "boundary",
+          "retrieval": null,
+          "scope": [],
+          "seconds": 0.0006,
+          "usage": {
+            "cache_hit": 0,
+            "cache_miss": 0,
+            "output": 0,
+            "calls": 0
+          },
+          "message": "你还没有持仓，所以没有需要执行的持仓止损。既然题设里的入场条件还没达到，可以不入场，或者等条件明朗后再判断。",
+          "points": [],
+          "sources": [],
+          "local_rss_kib": {
+            "go": 75664,
+            "child": 3437424
+          }
+        },
+        {
+          "id": "C01",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "e3a4feba:4",
+            "e3a4feba:5",
+            "e3a4feba:25",
+            "e3a4feba:16",
+            "e3a4feba:6",
+            "e3a4feba:10",
+            "e3a4feba:9",
+            "e3a4feba:15"
+          ],
+          "seconds": 2.0979,
+          "usage": {
+            "cache_hit": 7424,
+            "cache_miss": 406,
+            "output": 139,
+            "calls": 2
+          },
+          "message": "因为竞价主力净额在竞价一结束排序时能用来筛选，它只能在竞价阶段看；开盘之后这个数值马上就会变化，所以不能再用它作为竞价阶段的排序依据。",
+          "points": [],
+          "sources": [
+            "e3a4feba:6"
+          ],
+          "local_rss_kib": {
+            "go": 75696,
+            "child": 3437440
+          }
+        },
+        {
+          "id": "C02",
+          "status": "generated",
+          "retrieval": "hybrid",
+          "scope": [
+            "20e7e459:0",
+            "20e7e459:5",
+            "20e7e459:28",
+            "20e7e459:2",
+            "20e7e459:4",
+            "20e7e459:3",
+            "20e7e459:13",
+            "20e7e459:15"
+          ],
+          "seconds": 2.1049,
+          "usage": {
+            "cache_hit": 2816,
+            "cache_miss": 470,
+            "output": 258,
+            "calls": 2
+          },
+          "message": "还能观察情绪强弱：隔夜封单的大小体现抢筹力度和资金热情，封单家数多少可判断当天情绪强弱。盘后回看时，把隔夜单与9:15、9:20、9:25各时点及前几天作对比，还能看出这种热情和题材方向是转强还是转弱。",
+          "points": [],
+          "sources": [
+            "20e7e459:2",
+            "20e7e459:4"
+          ],
+          "local_rss_kib": {
+            "go": 75776,
+            "child": 3437440
+          }
+        }
+      ]
+    }
+  ]
+}

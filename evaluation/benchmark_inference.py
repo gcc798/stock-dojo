@@ -9,10 +9,11 @@ from pathlib import Path
 import signal
 import subprocess
 import time
+import threading
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from benchmark_study import ROOT, query
+from benchmark_study import ROOT, memory_samples, query
 
 DATASET = ROOT / "evaluation/datasets/web-study-v2/holdout.json"
 PROFILES = {
@@ -61,6 +62,7 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     parser.add_argument("profiles", nargs="+", choices=PROFILES)
     parser.add_argument("--dataset", type=Path, default=DATASET)
+    parser.add_argument("--sample-memory", action="store_true", help="每秒同步采样 Go 和本地模型进程 RSS")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("结果文件已存在")
@@ -74,20 +76,38 @@ def main() -> None:
             report["runs"].append({
                 "profile": profile, "provider": provider, "model": model, "thinking": thinking, "rows": rows,
             })
-            for case in cases:
-                row = query(case)
-                rows.append(row)
-                rss = subprocess.check_output(["ps", "-axo", "pid=,ppid=,rss="], text=True)
-                processes = [tuple(map(int, line.split())) for line in rss.splitlines()]
-                row["local_rss_kib"] = {
-                    "go": sum(rss for process, _, rss in processes if process == pid),
-                    "child": sum(rss for _, parent, rss in processes if parent == pid),
-                }
-                print(profile, row["id"], row["status"], row["seconds"], row["usage"], flush=True)
-                # 每题落盘，保留进程中断前已经完成的结果。
-                path = args.output.with_suffix(".tmp")
-                path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                path.replace(args.output)
+            stop = threading.Event()
+            samples: list[list[int]] = []
+            sampler = None
+            if args.sample_memory:
+                sampler = threading.Thread(target=memory_samples, args=(pid, stop, samples))
+                sampler.start()
+            try:
+                for case in cases:
+                    row = query(case)
+                    rss = subprocess.check_output(["ps", "-axo", "pid=,ppid=,rss="], text=True)
+                    processes = [tuple(map(int, line.split())) for line in rss.splitlines()]
+                    row["local_rss_kib"] = {
+                        "go": sum(size for process, _, size in processes if process == pid),
+                        "child": sum(size for _, parent, size in processes if parent == pid),
+                    }
+                    rows.append(row)
+                    print(profile, row["id"], row["status"], row["seconds"], row["usage"], flush=True)
+                    # 每题落盘，保留进程中断前已经完成的结果。
+                    save_report(args.output, report)
+            finally:
+                if sampler is not None:
+                    stop.set()
+                    sampler.join()
+                    report["runs"][-1]["memory_samples_kib"] = samples
+                    save_report(args.output, report)
+
+
+def save_report(output: Path, report: dict) -> None:
+    """原子更新评测报告。"""
+    path = output.with_suffix(".tmp")
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path.replace(output)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-package lesson
+package knowledge
 
 import (
 	"context"
@@ -9,14 +9,19 @@ import (
 
 // Snapshot 仅用于本次请求，时间按上海当地时间输入。事实由使用者判定。
 type Snapshot struct {
-	Symbol, At, Holding, Period, Topic string
-	Facts                              map[string]string
+	Symbol  string            // 股票代码或标的名称
+	At      string            // 观察时点（上海时间 YYYY-MM-DDTHH:MM）
+	Holding string            // 持仓状态（未持仓 / 已持仓）
+	Period  string            // 操作周期（日内 / 短线 / 波段）
+	Topic   string            // 拟对照的战法专题 ID
+	Facts   map[string]string // 用户逐项判定的条件状态（满足 / 不满足 / 冲突 / 未知）
 }
 
 // Rule 描述用户需要核对的课堂事实及其来源。
 type Rule struct {
-	Label, ID string
-	Optional  bool
+	Label    string // 核对条件的中文名称
+	ID       string // 对应知识原文片段 ID
+	Optional bool   // 是否为辅助参考项（false 表示核心必要前提）
 }
 
 // Rules 限制快照可用范围，不将观察角度组合成交易信号。

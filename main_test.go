@@ -1,14 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
-	"gpjjv2/internal/lesson"
+	"gpjjv2/internal/agent"
+	"gpjjv2/internal/knowledge"
 	"gpjjv2/internal/retrieval"
 	"gpjjv2/internal/store"
+	"log/slog"
 	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -16,7 +20,7 @@ func TestPilot(t *testing.T) {
 	if _, err := os.Stat("data/corpus-audit/v1/sample.jsonl"); os.IsNotExist(err) {
 		t.Skip("需要本地审计样本")
 	}
-	var catalog struct{ Cards []lesson.Card }
+	var catalog knowledge.Catalog
 	var review struct{ Variants map[string]string }
 	var questions []struct {
 		ID, Question string
@@ -27,7 +31,7 @@ func TestPilot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rows, err := store.Load("data/corpus-audit/v1", catalog.Cards, review.Variants)
+	rows, err := store.Load("data/corpus-audit/v1", catalog, review.Variants)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,9 +43,19 @@ func TestPilot(t *testing.T) {
 	if err = db.Replace(t.Context(), rows); err != nil {
 		t.Fatal(err)
 	}
-	encoder := &retrieval.Encoder{}
+	encoder := &retrieval.Encoder{DataDir: "data/corpus-audit/v1"}
 	defer encoder.Close()
-	handler := router(db, catalog.Cards, len(rows), encoder, retrieval.Inference{})
+	tools := agent.NewToolRegistry()
+	agent.RegisterDefaultTools(tools, agent.ToolDeps{Repo: db, Registry: db, Encoder: encoder, Catalog: catalog, Mind: knowledge.DefaultMind()})
+	handler := newRouter(serverDeps{
+		Store:   db,
+		Catalog: catalog,
+		Mind:    knowledge.DefaultMind(),
+		Count:   len(rows),
+		Encoder: encoder,
+		Tools:   tools,
+		Skills:  agent.DefaultSkills(false),
+	})
 	for _, q := range questions {
 		t.Run(q.ID, func(t *testing.T) {
 			body, err := json.Marshal(map[string]string{"question": q.Question})
@@ -52,7 +66,7 @@ func TestPilot(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			res := httptest.NewRecorder()
 			handler.ServeHTTP(res, req)
-			var a lesson.Answer
+			var a knowledge.Answer
 			if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &a) != nil {
 				t.Fatal(res.Code)
 			}
@@ -60,10 +74,142 @@ func TestPilot(t *testing.T) {
 				t.Fatal("误答边界题")
 			}
 			for _, group := range q.Evidence {
-				if !slices.ContainsFunc(a.Sources, func(r lesson.Source) bool { return slices.Contains(group, r.ID) }) {
+				if !slices.ContainsFunc(a.Sources, func(r knowledge.Source) bool { return slices.Contains(group, r.ID) }) {
 					t.Errorf("缺少证据 %v", group)
 				}
 			}
 		})
 	}
+}
+
+func TestFullCorpus(t *testing.T) {
+	const dir = "data/corpus-audit/full-v1"
+	if _, err := os.Stat(dir + "/corpus.jsonl"); os.IsNotExist(err) {
+		t.Skip("需要本机全量语料")
+	}
+	var catalog knowledge.Catalog
+	var report struct{ Segments int }
+	if err := config("knowledge/cards.json", &catalog); err != nil {
+		t.Fatal(err)
+	}
+	if err := config(dir+"/report.json", &report); err != nil {
+		t.Fatal(err)
+	}
+	passages, err := store.Load(dir, catalog, nil)
+	if err != nil || len(passages) != report.Segments {
+		t.Fatalf("全量加载 %d/%d 段，错误 %v", len(passages), report.Segments, err)
+	}
+	db, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Replace(t.Context(), passages); err != nil {
+		t.Fatal(err)
+	}
+	for id, passage := range passages {
+		if passage.Searchable {
+			continue
+		}
+		source, err := db.Lookup(t.Context(), id)
+		if err != nil || source.Text != passage.Text || len(passage.Tags) == 0 {
+			t.Fatalf("归档原段 %s 的来源或标签丢失: %v", id, err)
+		}
+	}
+	mind, topics, err := loadMindAndTopics(passages, true)
+	if err != nil || mind.Identity.Name == "" || len(topics) == 0 {
+		t.Fatalf("全量思想总纲或专题校验失败：mind=%+v topics=%d err=%v", mind.Identity, len(topics), err)
+	}
+}
+
+func TestCatalogAndStreamFallback(t *testing.T) {
+	db, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Replace(t.Context(), map[string]store.Passage{
+		"c1:0": {Source: knowledge.Source{ID: "c1:0", Title: "竞价三一战法", Text: "竞价三一不是三项都第一"}, Searchable: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	topics := []knowledge.Topic{{
+		ID: "auction", Name: "竞价三一与隔夜封单", Category: "竞价与盘口",
+		Keywords: []string{"竞价三一"}, Summary: "先限定范围再综合看三项。",
+		Rules: []string{"不是三项全第一"}, Passages: []string{"c1:0"},
+	}}
+	tools := agent.NewToolRegistry()
+	agent.RegisterDefaultTools(tools, agent.ToolDeps{Repo: db, Registry: db, Mind: knowledge.DefaultMind(), Topics: topics})
+	handler := newRouter(serverDeps{
+		Store:     db,
+		Mind:      knowledge.DefaultMind(),
+		Topics:    topics,
+		Count:     1,
+		Inference: retrieval.Inference{Provider: "deepseek"},
+		Tools:     tools,
+		Skills:    agent.DefaultSkills(false),
+	})
+
+	// 1：验证知识地图目录接口返回分类与专题列表。
+	catRes := httptest.NewRecorder()
+	handler.ServeHTTP(catRes, httptest.NewRequest("GET", "/api/catalog", nil))
+	if catRes.Code != 200 || !strings.Contains(catRes.Body.String(), "竞价三一与隔夜封单") {
+		t.Fatalf("目录接口返回异常：%d %s", catRes.Code, catRes.Body.String())
+	}
+
+	// 2：传入 chat_id 时流式接口应走优雅降级、自动持久化会话并支持重命名与复查。
+	body := `{"chat_id":"persist-demo-1","question":"竞价三一是不是三项都第一？"}`
+	req := httptest.NewRequest("POST", "/api/chat/stream", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	streamRes := httptest.NewRecorder()
+	handler.ServeHTTP(streamRes, req)
+	out := streamRes.Body.String()
+	if streamRes.Code != 200 || !strings.Contains(out, "event: meta") || !strings.Contains(out, "event: done") || !strings.Contains(out, `"persisted":true`) {
+		t.Fatalf("流式接口未正常持久化并返回 meta/done：%d\n%s", streamRes.Code, out)
+	}
+
+	// 3：验证可从数据库直接读取该会话，并支持重命名与继续追问复用。
+	getRes := httptest.NewRecorder()
+	handler.ServeHTTP(getRes, httptest.NewRequest("GET", "/api/history/persist-demo-1", nil))
+	if getRes.Code != 200 || !strings.Contains(getRes.Body.String(), "竞价三一是不是三项都第一") {
+		t.Fatalf("持久化会话读取失败：%d %s", getRes.Code, getRes.Body.String())
+	}
+	renameReq := httptest.NewRequest("PATCH", "/api/history/persist-demo-1", strings.NewReader(`{"title":"竞价三一学习"}`))
+	renameReq.Header.Set("Content-Type", "application/json")
+	renameRes := httptest.NewRecorder()
+	handler.ServeHTTP(renameRes, renameReq)
+	if renameRes.Code != 200 || !strings.Contains(renameRes.Body.String(), "竞价三一学习") {
+		t.Fatalf("会话重命名失败：%d %s", renameRes.Code, renameRes.Body.String())
+	}
+	secondReq := httptest.NewRequest("POST", "/api/chat/stream", strings.NewReader(`{"chat_id":"persist-demo-1","question":"弱势环境呢？"}`))
+	secondReq.Header.Set("Content-Type", "application/json")
+	secondRes := httptest.NewRecorder()
+	handler.ServeHTTP(secondRes, secondReq)
+	saved, err := db.GetChat(t.Context(), "persist-demo-1")
+	if err != nil || saved.Title != "竞价三一学习" || len(saved.Turns) != 2 {
+		t.Fatalf("续聊后会话轮次或标题未保留：%+v, %v", saved, err)
+	}
+}
+
+func TestConsoleHandlerFormat(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(&consoleHandler{out: &buf, level: slog.LevelInfo, mu: &sync.Mutex{}})
+	logger.Debug("调试信息默认不输出", "代码", "300059")
+	logger.Info("收到提问", "req_id", "r-0001", "方式", "流式", "提问", "宁王今天为什么跌？", "空字段", "")
+	logger.Warn("东财行情异常，已切腾讯备源", "req_id", "r-0001", "代码", "300750")
+
+	out := buf.String()
+	if strings.Contains(out, "调试信息默认不输出") {
+		t.Fatalf("Info 级别不应输出 Debug 日志：%s", out)
+	}
+	if !strings.Contains(out, "[信息] [r-0001] 收到提问 | 方式=流式 提问=宁王今天为什么跌？") {
+		t.Fatalf("中文结构化日志格式异常：%s", out)
+	}
+	if strings.Contains(out, "空字段=") {
+		t.Fatalf("空值字段应自动省略：%s", out)
+	}
+	if !strings.Contains(out, "[警告] [r-0001] 东财行情异常，已切腾讯备源 | 代码=300750") {
+		t.Fatalf("警告级别日志格式异常：%s", out)
+	}
+	t.Log("\n" + out)
 }

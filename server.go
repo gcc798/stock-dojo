@@ -1,0 +1,262 @@
+package main
+
+import (
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gin-gonic/gin"
+
+	"gpjjv2/internal/agent"
+	"gpjjv2/internal/knowledge"
+	"gpjjv2/internal/retrieval"
+)
+
+// maxQuestionRunes 允许用户粘贴完整盘面、复盘记录或持仓信息展开讨论。
+const maxQuestionRunes = 4000
+
+// maxRequestBytes 限制单次对话请求体体积（含多轮历史上下文）。
+const maxRequestBytes = 256 << 10
+
+type askRequest struct {
+	ChatID   string                  `json:"chat_id"`  // 会话唯一标识（可选，用于自动持久化与续聊）
+	Question string                  `json:"question"` // 本轮用户提问或粘贴的盘面描述
+	Previous string                  `json:"previous"` // 上一轮命中的主题或卡片 ID
+	Mode     string                  `json:"mode"`     // 请求模式：chat / study / extract / search
+	History  []knowledge.ChatMessage `json:"history"`  // 前端传入的历史消息兜底列表
+}
+
+// serverDeps 聚合 HTTP 服务所需的全部已装配依赖。
+type serverDeps struct {
+	Store     chatStore            // 统一存储实现（知识检索、会话持久化、股票码表）
+	Catalog   knowledge.Catalog    // 已核验的教学卡片与补充要点目录
+	Mind      knowledge.Mind       // 作者第一人称身份画像与思想总纲
+	Topics    []knowledge.Topic    // 跨来源专题知识目录
+	Count     int                  // 已加载到知识库的总片段数
+	Encoder   *retrieval.Encoder   // 本机 Jina 向量编码器
+	Inference retrieval.Inference  // 大模型推理配置（DeepSeek / Ollama）
+	Tools     *agent.ToolRegistry  // 已注册的 Agent 原子工具表
+	Skills    *agent.SkillRegistry // 已注册的 Agent 领域技能表
+}
+
+type catalogCategory struct {
+	Category string        `json:"category"` // 知识地图分组名称
+	Items    []catalogItem `json:"items"`    // 该分组下的专题条目列表
+}
+
+type catalogItem struct {
+	ID      string `json:"id"`      // 专题唯一标识
+	Name    string `json:"name"`    // 专题显示名称
+	Summary string `json:"summary"` // 专题核心逻辑摘要
+}
+
+// newRouter 装配安全中间件、API 路由与嵌入式前端静态资源。
+func newRouter(deps serverDeps) http.Handler {
+	gin.SetMode(gin.ReleaseMode)
+	r := gin.New()
+	r.Use(gin.Recovery(), securityHeaders())
+
+	historyRoutes(r, deps.Store)
+	snapshotRoutes(r, deps.Store, deps.Catalog.Cards)
+	r.GET("/favicon.ico", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	r.GET("/api/catalog", catalogHandler(deps))
+	r.POST("/api/chat/stream", chatStreamHandler(deps))
+	r.POST("/api/ask", askHandler(deps))
+
+	mountFrontend(r)
+	return r
+}
+
+func securityHeaders() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.Request.Header.Get("Sec-Fetch-Site") == "cross-site" {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		if origin := c.Request.Header.Get("Origin"); origin != "" && origin != "http://"+c.Request.Host {
+			c.AbortWithStatus(http.StatusForbidden)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.Header("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+		c.Next()
+	}
+}
+
+func bindAskRequest(c *gin.Context) (askRequest, bool) {
+	var req askRequest
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxRequestBytes)
+	if c.ContentType() != "application/json" || c.ShouldBindJSON(&req) != nil ||
+		strings.TrimSpace(req.Question) == "" || utf8.RuneCountInString(req.Question) > maxQuestionRunes {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("请输入 1 到 %d 字的问题或盘面描述", maxQuestionRunes)})
+		return askRequest{}, false
+	}
+	if req.Mode != "" && req.Mode != "chat" && req.Mode != "study" && req.Mode != "extract" && req.Mode != "search" {
+		c.Status(http.StatusBadRequest)
+		return askRequest{}, false
+	}
+	if req.ChatID != "" && !chatIDPattern.MatchString(req.ChatID) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的会话标识"})
+		return askRequest{}, false
+	}
+	if len(req.History) > 40 {
+		req.History = req.History[len(req.History)-40:]
+	}
+	return req, true
+}
+
+func catalogHandler(deps serverDeps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		names := make([]string, 0, len(deps.Topics)+len(deps.Catalog.Cards))
+		if len(deps.Topics) > 0 {
+			for _, topic := range deps.Topics {
+				names = append(names, topic.Name)
+			}
+		} else {
+			for _, card := range deps.Catalog.Cards {
+				names = append(names, card.Name)
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"topics":     names,
+			"categories": groupTopics(deps.Topics),
+			"framework":  deps.Mind.Framework,
+			"count":      deps.Count,
+		})
+	}
+}
+
+func chatStreamHandler(deps serverDeps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		req, ok := bindAskRequest(c)
+		if !ok {
+			return
+		}
+		handleChatStream(c, deps, req)
+	}
+}
+
+func askHandler(deps serverDeps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		req, ok := bindAskRequest(c)
+		if !ok {
+			return
+		}
+		if req.Mode == "chat" || req.Mode == "study" {
+			answer, err := handleChat(c, deps, req)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "知识库查询或校验失败"})
+				return
+			}
+			c.JSON(http.StatusOK, answer)
+			return
+		}
+		handleSearchOrExtract(c, deps, req)
+	}
+}
+
+func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
+	ctx := c.Request.Context()
+	reqID := nextRequestID()
+	started := time.Now()
+	slog.Info("原文检索开始", "req_id", reqID, "模式", req.Mode, "会话", req.ChatID, "提问", previewText(req.Question, 48))
+	cards := deps.Catalog.Cards
+	card := knowledge.Match(cards, req.Question, req.Previous)
+	if knowledge.Boundary(req.Question) == "" && (req.Mode == "search" || req.Mode == "extract" || card == nil) {
+		var rows []knowledge.Source
+		var notice string
+		var err error
+		if req.Mode == "extract" && card != nil {
+			var answer knowledge.Answer
+			answer, err = knowledge.Ask(ctx, deps.Store, cards, req.Question, req.Previous)
+			rows = answer.Sources
+			notice = "单篇引文筛选"
+		} else {
+			rows, notice, err = retrieval.SearchDiverse(ctx, deps.Store, deps.Encoder, req.Question)
+		}
+		if err != nil {
+			slog.Error("原文检索失败", "req_id", reqID, "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "错误", err)
+			c.Status(http.StatusInternalServerError)
+			return
+		}
+		if req.Mode == "extract" && len(rows) > 0 {
+			a, err := deps.Inference.Extract(ctx, req.Question, rows, card)
+			if err == nil {
+				a.Message = notice + " · " + a.Message
+				if card != nil && len(a.Points) > 0 {
+					a.Topic = card.ID
+					a.Sources = rows
+					a.Message += " 下方附相关知识要点，便于核对其他条件。"
+					a.Points = append(a.Points, card.DisplayPoints()...)
+				}
+				persistTurn(ctx, deps.Store, req.ChatID, req.Question, a)
+				slog.Info("原文检索完成", "req_id", reqID, "模式", "摘录", "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "依据", fmt.Sprintf("%d条", len(a.Sources)), "要点", fmt.Sprintf("%d条", len(a.Points)))
+				c.JSON(http.StatusOK, a)
+				return
+			}
+			slog.Warn("原文摘录降级", "req_id", reqID, "错误", err)
+			notice += " · 推理模型暂不可用，改为显示候选原文。"
+		}
+		if len(rows) == 0 {
+			notice += " · 未找到相关知识依据。"
+		} else {
+			notice += " · 相关片段仅供核对。"
+		}
+		ans := knowledge.Answer{Title: "检索知识原文", Message: notice, Sources: rows}
+		persistTurn(ctx, deps.Store, req.ChatID, req.Question, ans)
+		slog.Info("原文检索完成", "req_id", reqID, "模式", "查原文", "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "依据", fmt.Sprintf("%d条", len(rows)))
+		c.JSON(http.StatusOK, ans)
+		return
+	}
+	a, err := knowledge.Ask(ctx, deps.Store, cards, req.Question, req.Previous)
+	if err != nil {
+		slog.Error("原文检索失败", "req_id", reqID, "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "错误", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "知识库查询或校验失败"})
+		return
+	}
+	persistTurn(ctx, deps.Store, req.ChatID, req.Question, a)
+	slog.Info("原文检索完成", "req_id", reqID, "模式", "专题卡片", "耗时", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "依据", fmt.Sprintf("%d条", len(a.Sources)), "专题", a.Topic)
+	c.JSON(http.StatusOK, a)
+}
+
+func mountFrontend(r *gin.Engine) {
+	static, err := fs.Sub(assets, "web/dist")
+	if err != nil {
+		panic(err)
+	}
+	index, err := fs.ReadFile(static, "index.html")
+	if err != nil {
+		panic(fmt.Errorf("读取首页: %w", err))
+	}
+	sub, err := fs.Sub(static, "assets")
+	if err != nil {
+		panic(err)
+	}
+	r.StaticFS("/assets", http.FS(sub))
+	r.GET("/", func(c *gin.Context) { c.Data(http.StatusOK, "text/html; charset=utf-8", index) })
+	r.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"error": "未找到资源"}) })
+}
+
+// groupTopics 保持专题定义顺序按分类聚合，供前端知识地图展示。
+func groupTopics(topics []knowledge.Topic) []catalogCategory {
+	var groups []catalogCategory
+	indexByCat := map[string]int{}
+	for _, topic := range topics {
+		idx, ok := indexByCat[topic.Category]
+		if !ok {
+			idx = len(groups)
+			indexByCat[topic.Category] = idx
+			groups = append(groups, catalogCategory{Category: topic.Category})
+		}
+		groups[idx].Items = append(groups[idx].Items, catalogItem{
+			ID:      topic.ID,
+			Name:    topic.Name,
+			Summary: topic.Summary,
+		})
+	}
+	return groups
+}

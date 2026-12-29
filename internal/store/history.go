@@ -2,45 +2,303 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
-	"gpjjv2/internal/lesson"
+	"errors"
+	"fmt"
+	"strings"
 	"time"
+
+	"gpjjv2/internal/knowledge"
 )
 
-// Save 保存用户明确选择的学习对话，不接收独立快照表单。
-func (s *Store) Save(ctx context.Context, chat lesson.Chat) error {
-	data, err := json.Marshal(chat.Turns)
+// defaultChatTitle 由首轮问题生成简洁可读的会话标题。
+func defaultChatTitle(question string) string {
+	cleaned := strings.Join(strings.Fields(strings.TrimSpace(question)), " ")
+	runes := []rune(cleaned)
+	if len(runes) == 0 {
+		return "新对话"
+	}
+	if len(runes) > 32 {
+		return string(runes[:32]) + "…"
+	}
+	return string(runes)
+}
+
+// migrateLegacyHistory 将旧版 study_history 表中尚未迁移的会话平滑导入新表，确保历史记录零丢失。
+func (s *Store) migrateLegacyHistory(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT h.id, h.turns, h.updated_ns
+		FROM study_history h
+		LEFT JOIN chat_sessions c ON c.id = h.id
+		WHERE c.id IS NULL`)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO study_history VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET turns=excluded.turns,updated_ns=excluded.updated_ns`, chat.ID, string(data), time.Now().UnixNano())
-	return err
+	type legacyRow struct {
+		id        string
+		raw       string
+		updatedNS int64
+	}
+	var legacy []legacyRow
+	for rows.Next() {
+		var item legacyRow
+		if err := rows.Scan(&item.id, &item.raw, &item.updatedNS); err != nil {
+			rows.Close()
+			return err
+		}
+		legacy = append(legacy, item)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, item := range legacy {
+		var turns []knowledge.Turn
+		if err := json.Unmarshal([]byte(item.raw), &turns); err != nil || len(turns) == 0 {
+			continue
+		}
+		if err := s.saveWithTimestamps(ctx, knowledge.Chat{
+			ID:        item.id,
+			Title:     defaultChatTitle(turns[0].Question),
+			CreatedAt: item.updatedNS,
+			UpdatedAt: item.updatedNS,
+			Turns:     turns,
+		}); err != nil {
+			return fmt.Errorf("迁移旧版会话 %s: %w", item.id, err)
+		}
+	}
+	return nil
 }
 
-// History 按最后保存时间倒序读取会话。
-func (s *Store) History(ctx context.Context) ([]lesson.Chat, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id,turns FROM study_history ORDER BY updated_ns DESC,id")
+// Save 在单个事务中完整保存或覆盖指定会话及其全部轮次。
+func (s *Store) Save(ctx context.Context, chat knowledge.Chat) error {
+	now := time.Now().UnixNano()
+	if chat.UpdatedAt <= 0 {
+		chat.UpdatedAt = now
+	}
+	if chat.CreatedAt <= 0 {
+		chat.CreatedAt = chat.UpdatedAt
+	}
+	return s.saveWithTimestamps(ctx, chat)
+}
+
+func (s *Store) saveWithTimestamps(ctx context.Context, chat knowledge.Chat) error {
+	if strings.TrimSpace(chat.ID) == "" || len(chat.Turns) == 0 {
+		return errors.New("会话标识或内容不能为空")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var existingTitle string
+	var existingCreated int64
+	err = tx.QueryRowContext(ctx, "SELECT title, created_ns FROM chat_sessions WHERE id=?", chat.ID).Scan(&existingTitle, &existingCreated)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	title := strings.TrimSpace(chat.Title)
+	if title == "" {
+		if existingTitle != "" {
+			title = existingTitle
+		} else {
+			title = defaultChatTitle(chat.Turns[0].Question)
+		}
+	}
+	createdNS := chat.CreatedAt
+	if existingCreated > 0 {
+		createdNS = existingCreated
+	}
+
+	if _, err = tx.ExecContext(ctx, `
+		INSERT INTO chat_sessions(id, title, created_ns, updated_ns) VALUES(?,?,?,?)
+		ON CONFLICT(id) DO UPDATE SET title=excluded.title, updated_ns=excluded.updated_ns`,
+		chat.ID, title, createdNS, chat.UpdatedAt); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM chat_turns WHERE session_id=?", chat.ID); err != nil {
+		return err
+	}
+	for i, turn := range chat.Turns {
+		answerRaw, err := json.Marshal(turn.Answer)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx,
+			"INSERT INTO chat_turns(session_id, seq, question, answer_json, created_ns) VALUES(?,?,?,?,?)",
+			chat.ID, i+1, turn.Question, string(answerRaw), chat.UpdatedAt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// AppendTurn 原子地向指定会话追加一轮问答；会话不存在时自动创建并生成默认标题。
+func (s *Store) AppendTurn(ctx context.Context, chatID string, turn knowledge.Turn) (knowledge.Chat, error) {
+	if strings.TrimSpace(chatID) == "" || strings.TrimSpace(turn.Question) == "" {
+		return knowledge.Chat{}, errors.New("会话标识或提问内容不能为空")
+	}
+	now := time.Now().UnixNano()
+	answerRaw, err := json.Marshal(turn.Answer)
+	if err != nil {
+		return knowledge.Chat{}, err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return knowledge.Chat{}, err
+	}
+	defer tx.Rollback()
+
+	var title string
+	var createdNS int64
+	err = tx.QueryRowContext(ctx, "SELECT title, created_ns FROM chat_sessions WHERE id=?", chatID).Scan(&title, &createdNS)
+	if errors.Is(err, sql.ErrNoRows) {
+		title = defaultChatTitle(turn.Question)
+		createdNS = now
+		if _, err = tx.ExecContext(ctx,
+			"INSERT INTO chat_sessions(id, title, created_ns, updated_ns) VALUES(?,?,?,?)",
+			chatID, title, createdNS, now); err != nil {
+			return knowledge.Chat{}, err
+		}
+	} else if err != nil {
+		return knowledge.Chat{}, err
+	} else {
+		if _, err = tx.ExecContext(ctx, "UPDATE chat_sessions SET updated_ns=? WHERE id=?", now, chatID); err != nil {
+			return knowledge.Chat{}, err
+		}
+	}
+
+	var maxSeq int
+	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq), 0) FROM chat_turns WHERE session_id=?", chatID).Scan(&maxSeq); err != nil {
+		return knowledge.Chat{}, err
+	}
+	if _, err = tx.ExecContext(ctx,
+		"INSERT INTO chat_turns(session_id, seq, question, answer_json, created_ns) VALUES(?,?,?,?,?)",
+		chatID, maxSeq+1, turn.Question, string(answerRaw), now); err != nil {
+		return knowledge.Chat{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return knowledge.Chat{}, err
+	}
+	return s.GetChat(ctx, chatID)
+}
+
+// GetChat 读取单个会话及其按轮次排列的全部问答；不存在时返回 knowledge.ErrMissing。
+func (s *Store) GetChat(ctx context.Context, chatID string) (knowledge.Chat, error) {
+	var c knowledge.Chat
+	err := s.db.QueryRowContext(ctx,
+		"SELECT id, title, created_ns, updated_ns FROM chat_sessions WHERE id=?", chatID).
+		Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return knowledge.Chat{}, knowledge.ErrMissing
+	}
+	if err != nil {
+		return knowledge.Chat{}, err
+	}
+	turns, err := s.loadTurns(ctx, chatID)
+	if err != nil {
+		return knowledge.Chat{}, err
+	}
+	c.Turns = turns
+	return c, nil
+}
+
+func (s *Store) loadTurns(ctx context.Context, chatID string) ([]knowledge.Turn, error) {
+	rows, err := s.db.QueryContext(ctx,
+		"SELECT question, answer_json FROM chat_turns WHERE session_id=? ORDER BY seq ASC", chatID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	result := []lesson.Chat{}
+	turns := []knowledge.Turn{}
 	for rows.Next() {
-		var c lesson.Chat
+		var t knowledge.Turn
 		var raw string
-		if err = rows.Scan(&c.ID, &raw); err != nil {
+		if err := rows.Scan(&t.Question, &raw); err != nil {
 			return nil, err
 		}
-		if err = json.Unmarshal([]byte(raw), &c.Turns); err != nil {
+		if err := json.Unmarshal([]byte(raw), &t.Answer); err != nil {
 			return nil, err
 		}
-		result = append(result, c)
+		turns = append(turns, t)
 	}
-	return result, rows.Err()
+	return turns, rows.Err()
 }
 
-// Remove 仅删除指定历史会话，重复操作保持幂等。
+// Rename 更新指定会话的自定义标题，方便日后快速检索与复用。
+func (s *Store) Rename(ctx context.Context, chatID, title string) error {
+	cleaned := strings.TrimSpace(title)
+	if cleaned == "" {
+		return errors.New("会话标题不能为空")
+	}
+	res, err := s.db.ExecContext(ctx,
+		"UPDATE chat_sessions SET title=?, updated_ns=? WHERE id=?",
+		cleaned, time.Now().UnixNano(), chatID)
+	if err != nil {
+		return err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return knowledge.ErrMissing
+	}
+	return nil
+}
+
+// History 按最后更新时间倒序读取全部已持久化的会话及其完整轮次。
+func (s *Store) History(ctx context.Context) ([]knowledge.Chat, error) {
+	rows, err := s.db.QueryContext(ctx,
+		"SELECT id, title, created_ns, updated_ns FROM chat_sessions ORDER BY updated_ns DESC, id")
+	if err != nil {
+		return nil, err
+	}
+	chats := []knowledge.Chat{}
+	for rows.Next() {
+		var c knowledge.Chat
+		if err := rows.Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		chats = append(chats, c)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range chats {
+		turns, err := s.loadTurns(ctx, chats[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		chats[i].Turns = turns
+	}
+	return chats, nil
+}
+
+// Remove 在单事务中彻底删除指定会话及全部轮次，重复删除保持幂等。
 func (s *Store) Remove(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM study_history WHERE id=?", id)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, "DELETE FROM chat_turns WHERE session_id=?", id); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM chat_sessions WHERE id=?", id); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "DELETE FROM study_history WHERE id=?", id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
