@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gpjjv2/internal/knowledge"
+	"stock-dojo/internal/knowledge"
 )
 
 // DefaultLocalModel 是本机 Ollama 推理的默认模型。

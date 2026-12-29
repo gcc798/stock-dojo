@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"gpjjv2/internal/knowledge"
+	"stock-dojo/internal/knowledge"
 )
 
 // defaultChatTitle 由首轮问题生成简洁可读的会话标题。

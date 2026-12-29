@@ -3,8 +3,8 @@ package agent
 import (
 	"strings"
 
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/market"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
 )
 
 // DefaultSkills 构建标准的三类领域技能，通过工具白名单与专属思维指引实现场景解耦。

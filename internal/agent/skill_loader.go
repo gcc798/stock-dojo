@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/market"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
 )
 
 // LoadSkillsDir 扫描磁盘 skills 目录，按行业标准仅加载各 SKILL.md 的元数据索引；正文在对话命中时按需加载并支持修改热更新。

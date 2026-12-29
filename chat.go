@@ -13,10 +13,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gpjjv2/internal/agent"
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/market"
-	"gpjjv2/internal/retrieval"
+	"stock-dojo/internal/agent"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
+	"stock-dojo/internal/retrieval"
 )
 
 // 对话执行预算与日志摘要截断常量。

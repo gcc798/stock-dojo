@@ -11,9 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gpjjv2/internal/agent"
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/retrieval"
+	"stock-dojo/internal/agent"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/retrieval"
 )
 
 // maxQuestionRunes 允许用户粘贴完整盘面、复盘记录或持仓信息展开讨论。

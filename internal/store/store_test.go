@@ -1,10 +1,10 @@
 package store
 
 import (
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/market"
 	"os"
 	"path/filepath"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
 	"testing"
 )
 

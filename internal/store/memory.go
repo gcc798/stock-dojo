@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gpjjv2/internal/knowledge"
+	"stock-dojo/internal/knowledge"
 )
 
 // 长期记忆内容长度与数量约束常量。

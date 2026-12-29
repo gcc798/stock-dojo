@@ -7,9 +7,9 @@ import (
 	"slices"
 	"sync"
 
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/market"
-	"gpjjv2/internal/retrieval"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
+	"stock-dojo/internal/retrieval"
 )
 
 // Tool 定义 Agent 可调用的单一原子能力；实现方应保持无状态与可独立复用。

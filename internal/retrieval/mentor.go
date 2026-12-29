@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/market"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
 )
 
 // MentorBundle 汇总单次对话所需的跨来源专题、核验要点、参考片段与可选盘面快照。

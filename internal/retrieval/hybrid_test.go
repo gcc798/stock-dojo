@@ -1,8 +1,8 @@
 package retrieval
 
 import (
-	"gpjjv2/internal/knowledge"
 	"slices"
+	"stock-dojo/internal/knowledge"
 	"strings"
 	"testing"
 )

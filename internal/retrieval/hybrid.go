@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"gpjjv2/internal/knowledge"
+	"stock-dojo/internal/knowledge"
 )
 
 // Encoder 串行复用一个离线编码器，超时或协议错误后重新启动。

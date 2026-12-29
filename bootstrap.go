@@ -12,8 +12,8 @@ import (
 	"strings"
 	"sync"
 
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/store"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/store"
 )
 
 // setupLogger 配置简洁的终端结构化日志（通过 LOG_LEVEL=debug|info|warn|error 控制级别，默认 info）。

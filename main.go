@@ -10,9 +10,9 @@ import (
 	"os/signal"
 	"time"
 
-	"gpjjv2/internal/agent"
-	"gpjjv2/internal/market"
-	"gpjjv2/internal/retrieval"
+	"stock-dojo/internal/agent"
+	"stock-dojo/internal/market"
+	"stock-dojo/internal/retrieval"
 )
 
 //go:embed web/dist

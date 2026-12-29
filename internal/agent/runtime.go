@@ -11,9 +11,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/market"
-	"gpjjv2/internal/retrieval"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
+	"stock-dojo/internal/retrieval"
 )
 
 // Agent 循环预算、历史窗口与日志截断常量。

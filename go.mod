@@ -1,4 +1,4 @@
-module gpjjv2
+module stock-dojo
 
 go 1.27.4
 

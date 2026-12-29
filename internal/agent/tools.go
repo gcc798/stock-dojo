@@ -10,9 +10,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/market"
-	"gpjjv2/internal/retrieval"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
+	"stock-dojo/internal/retrieval"
 )
 
 // 工具执行预算与本地别名长度约束常量。

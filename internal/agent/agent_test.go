@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/market"
-	"gpjjv2/internal/retrieval"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
+	"stock-dojo/internal/retrieval"
 )
 
 type stubTool struct {

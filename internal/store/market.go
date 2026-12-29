@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/market"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
 )
 
 // defaultRecentBarsLimit 为历史日 K 缓存查询的默认最大交易日数。

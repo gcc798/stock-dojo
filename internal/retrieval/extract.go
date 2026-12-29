@@ -3,7 +3,7 @@ package retrieval
 import (
 	"context"
 	"fmt"
-	"gpjjv2/internal/knowledge"
+	"stock-dojo/internal/knowledge"
 	"strings"
 	"time"
 )

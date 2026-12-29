@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"gpjjv2/internal/retrieval"
+	"stock-dojo/internal/retrieval"
 )
 
 // inferenceConfig 读取本机 .env；显式进程环境覆盖文件。

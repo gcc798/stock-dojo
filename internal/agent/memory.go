@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/retrieval"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/retrieval"
 )
 
 // 会话热窗口与滚动摘要压缩阈值常量。

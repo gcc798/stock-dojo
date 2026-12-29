@@ -10,7 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"gpjjv2/internal/knowledge"
+	"stock-dojo/internal/knowledge"
 )
 
 var chatIDPattern = regexp.MustCompile(`^[a-zA-Z0-9-]{1,64}$`)

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"gpjjv2/internal/knowledge"
+	"stock-dojo/internal/knowledge"
 )
 
 type fakeRepo struct {

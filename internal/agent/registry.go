@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"gpjjv2/internal/knowledge"
-	"gpjjv2/internal/retrieval"
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/retrieval"
 )
 
 // ToolRegistry 管理所有已注册原子工具，统一负责查找、协议导出与安全执行。

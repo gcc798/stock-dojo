@@ -3,7 +3,7 @@ package retrieval
 import (
 	"strings"
 
-	"gpjjv2/internal/knowledge"
+	"stock-dojo/internal/knowledge"
 )
 
 // Evidence 表示送入模型推理窗口的单条知识参考片段及其可见正文。

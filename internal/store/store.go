@@ -13,10 +13,10 @@ import (
 	"fmt"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/pressly/goose/v3"
-	"gpjjv2/internal/knowledge"
 	"io"
 	"os"
 	"path/filepath"
+	"stock-dojo/internal/knowledge"
 	"strings"
 	"unicode"
 )

@@ -2,7 +2,7 @@ GO ?= go
 NPM ?= npm
 PYTHON ?= .agents.work/tasks/model-eval/venv/bin/python
 BUILD_DIR ?= .agents.work/build
-BINARY := $(BUILD_DIR)/gpjjv2
+BINARY := $(BUILD_DIR)/stock-dojo
 GO_TAGS ?= sqlite_fts5
 
 .PHONY: help deps frontend build run start test vet check index
