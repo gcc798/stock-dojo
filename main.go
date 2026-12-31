@@ -27,7 +27,8 @@ func main() {
 
 // run 仅负责依赖装配、服务启动与信号优雅退出，不含具体业务逻辑。
 func run() error {
-	setupLogger()
+	closeLogger, logDir := setupLogger()
+	defer closeLogger()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
@@ -97,10 +98,10 @@ func run() error {
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      180 * time.Second,
 	}
-	return serveGracefully(ctx, &server, ka, inference, tools, skills)
+	return serveGracefully(ctx, &server, ka, inference, tools, skills, logDir)
 }
 
-func serveGracefully(ctx context.Context, server *http.Server, ka knowledgeAssets, inference retrieval.Inference, tools *agent.ToolRegistry, skills *agent.SkillRegistry) error {
+func serveGracefully(ctx context.Context, server *http.Server, ka knowledgeAssets, inference retrieval.Inference, tools *agent.ToolRegistry, skills *agent.SkillRegistry, logDir string) error {
 	done := make(chan error, 1)
 	go func() { done <- server.ListenAndServe() }()
 	slog.Info("服务已启动",
@@ -114,6 +115,7 @@ func serveGracefully(ctx context.Context, server *http.Server, ka knowledgeAsset
 		"skills", len(skills.All()),
 		"tools", len(tools.Specs(nil)),
 		"corpus", ka.DataDir,
+		"log_dir", logDir,
 	)
 	select {
 	case err := <-done:
