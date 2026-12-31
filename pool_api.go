@@ -24,11 +24,11 @@ func poolRoutes(r *gin.Engine, deps serverDeps) {
 		return
 	}
 	r.GET("/api/pools/overview", func(c *gin.Context) {
-		scope, ok := poolBoardScope(c)
+		options, ok := poolReadOptions(c)
 		if !ok {
 			return
 		}
-		poolOverview(c, svc, scope)
+		poolOverview(c, svc, options)
 	})
 	r.POST("/api/pools/sync", func(c *gin.Context) {
 		scope, ok := poolBoardScope(c)
@@ -38,14 +38,10 @@ func poolRoutes(r *gin.Engine, deps serverDeps) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 100*time.Second)
 		defer cancel()
 		if err := svc.SyncRecentPools(ctx); err != nil {
-			if errors.Is(err, pools.ErrSyncInProgress) {
-				c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-				return
-			}
 			poolFailure(c, http.StatusBadGateway, "三池同步失败，请检查行情数据源后重试", err)
 			return
 		}
-		poolOverview(c, svc, scope)
+		poolOverview(c, svc, pools.ReadOptions{Board: scope})
 	})
 	r.GET("/api/pools/daily", func(c *gin.Context) {
 		date, kind := c.DefaultQuery("date", "all"), c.Query("type")
@@ -53,11 +49,11 @@ func poolRoutes(r *gin.Engine, deps serverDeps) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "无效的票池类型或交易日期"})
 			return
 		}
-		scope, ok := poolBoardScope(c)
+		options, ok := poolReadOptions(c)
 		if !ok {
 			return
 		}
-		items, err := svc.Daily(c.Request.Context(), date, kind, scope)
+		items, err := svc.ReadDaily(c.Request.Context(), date, kind, options)
 		if err != nil {
 			poolFailure(c, http.StatusInternalServerError, "读取单日票池失败", err)
 			return
@@ -127,7 +123,7 @@ func poolRoutes(r *gin.Engine, deps serverDeps) {
 }
 
 func poolBoardScope(c *gin.Context) (pools.BoardScope, bool) {
-	scope := pools.BoardScope(c.DefaultQuery("board", string(pools.AllBoards)))
+	scope := pools.BoardScope(c.DefaultQuery("board", string(pools.MainBoards)))
 	if scope != pools.MainBoards && scope != pools.AllBoards {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的上市板块范围"})
 		return "", false
@@ -135,10 +131,20 @@ func poolBoardScope(c *gin.Context) (pools.BoardScope, bool) {
 	return scope, true
 }
 
-func poolOverview(c *gin.Context, svc *pools.Service, scope pools.BoardScope) {
+func poolReadOptions(c *gin.Context) (pools.ReadOptions, bool) {
+	board, ok := poolBoardScope(c)
+	includeST := c.Query("include_st")
+	if ok && includeST != "" && includeST != "0" && includeST != "1" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的 ST 查询范围"})
+		return pools.ReadOptions{}, false
+	}
+	return pools.ReadOptions{Board: board, IncludeST: includeST == "1"}, ok
+}
+
+func poolOverview(c *gin.Context, svc *pools.Service, options pools.ReadOptions) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 28*time.Second)
 	defer cancel()
-	overview, err := svc.Overview(ctx, c.Query("summary") == "1", scope)
+	overview, err := svc.ReadOverview(ctx, c.Query("summary") == "1", options)
 	if err != nil {
 		poolFailure(c, http.StatusInternalServerError, "读取三日票池概览失败", err)
 		return

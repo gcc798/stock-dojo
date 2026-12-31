@@ -92,6 +92,13 @@ func TestSyncRecentPoolsDiscontinuedAndRolling(t *testing.T) {
 	if err := svc.SyncRecentPools(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// 在不提供行情依赖时读取完整概览，验证浏览只读已保存的数据。
+	readOnly := &Service{Store: db}
+	full, err := readOnly.Overview(ctx, false, AllBoards)
+	if err != nil || len(full.Rolling) == 0 {
+		t.Fatalf("完整概览不能依赖上游行情: rows=%d err=%v", len(full.Rolling), err)
+	}
+
 	overview, err := svc.Overview(ctx, true, AllBoards)
 	if err != nil || !slices.Equal(overview.Dates, []string{latest, yesterday, twoAgo}) {
 		t.Fatalf("周末及无名单交易日应跳过: %+v %v", overview.Dates, err)
@@ -192,6 +199,14 @@ func TestRiskWarningsExcludedFromPoolViewsAndAdmission(t *testing.T) {
 		if err != nil || slices.ContainsFunc(rows, func(row DailyView) bool { return row.Code != normal.Code }) {
 			t.Fatalf("风险标的混入 %s 明细: %+v %v", kind, rows, err)
 		}
+	}
+	explicit, err := svc.ReadDaily(ctx, latest, "zt", ReadOptions{Board: MainBoards, IncludeST: true})
+	if err != nil || !slices.ContainsFunc(explicit, func(item DailyView) bool { return item.Code == flagged.Code }) {
+		t.Fatalf("显式只读查询没有返回原始风险警示记录: %+v %v", explicit, err)
+	}
+	explicitOverview, err := svc.ReadOverview(ctx, true, ReadOptions{Board: MainBoards, IncludeST: true})
+	if err != nil || explicitOverview.Counts.ZT <= overview.Counts.ZT {
+		t.Fatalf("显式风险查询的统计应与明细一致: %+v %v", explicitOverview, err)
 	}
 	for _, code := range []string{legacyST.Code, flagged.Code} {
 		if err := svc.UpdateStatus(ctx, code, store.PoolActive, "", nil, latest); !errors.Is(err, ErrRiskWarning) {

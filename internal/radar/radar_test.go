@@ -1,16 +1,20 @@
 package radar
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/retrieval"
 	"stock-dojo/internal/store"
 	"stock-dojo/internal/tsstore"
 )
@@ -126,6 +130,7 @@ func TestRadarRefreshTwoStageAndWatchlistWithDuckDB(t *testing.T) {
 	defer ts.Close()
 
 	mc := market.NewClient()
+	var scanCalls atomic.Int32
 	restore := mc.SetHTTPClientForTest(&http.Client{
 		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			u := req.URL.String()
@@ -133,6 +138,7 @@ func TestRadarRefreshTwoStageAndWatchlistWithDuckDB(t *testing.T) {
 			case strings.Contains(u, "qt.gtimg.cn"):
 				return okJSON(`v_sh000001="1~上证指数~000001~3400.00~3380.00~3385.00~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0.59~3410~3375~0~0~52000000~0~0~0~0~0~0~0~0~0~0~0~1.0";`), nil
 			case strings.Contains(u, "getTopicZTPool"):
+				scanCalls.Add(1)
 				return okJSON(`{"data":{"tc":48,"pool":[{"c":"002896","m":0,"n":"中大力德","p":42000,"zdp":10.0,"amount":950000000,"ltsz":6000000000,"turnoverratio":12.5,"fund":120000000,"fbt":"093512","lbc":3,"zbc":0,"hybk":"机器人"}]}}`), nil
 			case strings.Contains(u, "getTopicZBPool"):
 				return okJSON(`{"data":{"tc":8,"pool":[]}}`), nil
@@ -164,6 +170,7 @@ func TestRadarRefreshTwoStageAndWatchlistWithDuckDB(t *testing.T) {
 		Watchlist:    db,
 		RadarStore:   db,
 		TSStore:      ts,
+		Inference:    retrieval.Inference{Provider: "deepseek"},
 		Profiles:     NewProfileLoader(tmpDir),
 		now: func() time.Time {
 			return time.Date(2026, time.December, 29, 14, 0, 0, 0, market.ShanghaiNow().Location())
@@ -177,6 +184,21 @@ func TestRadarRefreshTwoStageAndWatchlistWithDuckDB(t *testing.T) {
 		Mode:      "fast",
 	}, func(ev StreamEvent) {
 		events = append(events, ev.Kind)
+		if ev.Kind == "objective" {
+			snapshots, err := ts.QueryRecentSnapshots(t.Context(), ev.Report.MasterID, 5)
+			if err != nil || len(snapshots) != 1 || snapshots[0].RunID != ev.Report.RunID {
+				t.Fatalf("客观事件应在 DuckDB 轨迹写入后发出: snapshots=%+v err=%v", snapshots, err)
+			}
+			if _, err := db.LatestRadarReport(t.Context(), ev.Report.MasterID); !errors.Is(err, knowledge.ErrMissing) {
+				t.Fatalf("客观事件发出时 SQLite 报告应尚未发布: %v", err)
+			}
+		}
+		if ev.Kind == "done" {
+			saved, err := svc.LatestReport(t.Context(), ev.Report.MasterID)
+			if err != nil || saved.RunID != ev.Report.RunID {
+				t.Fatalf("完成事件应在 SQLite 报告发布后发出: report=%+v err=%v", saved, err)
+			}
+		}
 	})
 	if err != nil {
 		t.Fatalf("看板刷新失败: %v", err)
@@ -193,7 +215,7 @@ func TestRadarRefreshTwoStageAndWatchlistWithDuckDB(t *testing.T) {
 	if report.Watchlist[0].Intraday == nil || report.Watchlist[0].Intraday.TradeDate != "2026-12-29" {
 		t.Fatalf("盘中快照缺少行情源交易日: %+v", report.Watchlist[0].Intraday)
 	}
-	if len(events) < 2 || events[len(events)-1] != "done" {
+	if !slices.Equal(events, []string{"status", "status", "objective", "done"}) {
 		t.Fatalf("SSE 阶段事件流异常: %v", events)
 	}
 
@@ -204,6 +226,26 @@ func TestRadarRefreshTwoStageAndWatchlistWithDuckDB(t *testing.T) {
 	snaps, err := ts.QueryRecentSnapshots(t.Context(), "laiquyouxin", 5)
 	if err != nil || len(snaps) != 1 {
 		t.Fatalf("DuckDB 刷新轨迹未写入: snaps=%+v err=%v", snaps, err)
+	}
+
+	callsBeforeReview := scanCalls.Load()
+	if callsBeforeReview == 0 {
+		t.Fatal("未执行模拟行情采集")
+	}
+	if err := svc.Review(t.Context(), report, func(StreamEvent) {}); err != nil {
+		t.Fatal(err)
+	}
+	if scanCalls.Load() != callsBeforeReview {
+		t.Fatal("重评重复采集了市场行情")
+	}
+	reviewed, err := svc.LatestReport(t.Context(), report.MasterID)
+	if err != nil || reviewed.Mode != "ai" || reviewed.RunID != savedRec.ID ||
+		reviewed.TradeDate != savedRec.TradeDate || reviewed.CapturedAt != savedRec.CapturedAt {
+		t.Fatalf("重评应在同一采集版本上发布: report=%+v err=%v", reviewed, err)
+	}
+	snaps, err = ts.QueryRecentSnapshots(t.Context(), report.MasterID, 5)
+	if err != nil || len(snaps) != 1 || snaps[0].RunID != savedRec.ID || snaps[0].Mode != "fast" {
+		t.Fatalf("重评应保留原客观采集轨迹: snaps=%+v err=%v", snaps, err)
 	}
 	// 模拟竞价期恢复含完整分时的旧快照，极速刷新必须清除曲线与开盘涨幅。
 	svc.now = func() time.Time {
