@@ -228,3 +228,38 @@ func TestFeishuCircuitAfterRateLimit(t *testing.T) {
 		t.Fatalf("限流后应熔断: %v", err)
 	}
 }
+
+func TestScheduledBusyDoesNotConsumeSlot(t *testing.T) {
+	m := New(t.Context(), nil, Config{})
+	defer m.cancel()
+	req := radar.RefreshRequest{MasterID: "scheduled", Mode: "ai"}
+	seen := make(map[string]bool)
+	m.active = &Job{masterID: "manual"}
+	recordScheduledSlots(seen, m.submitScheduled(req, true), "fixed", "review", "interval", true, true)
+	if len(seen) != 0 {
+		t.Fatalf("忙碌任务消耗了时段: %v", seen)
+	}
+	m.active = &Job{masterID: req.MasterID, reviewDecided: true}
+	if admission := m.submitScheduled(req, true); admission != scheduledBusy {
+		t.Fatalf("已进入重评的任务不能接受新的定时阶段: %s", admission)
+	}
+	m.active = &Job{masterID: req.MasterID}
+	recordScheduledSlots(seen, m.submitScheduled(req, true), "fixed", "review", "interval", true, true)
+	if !m.active.wantReview || !m.active.forceCollect || !seen["collect/fixed"] ||
+		!seen["collect/interval"] || !seen["review/review"] {
+		t.Fatalf("定时采集重评未成功合并: %+v %v", m.active, seen)
+	}
+}
+
+func TestPoolSyncDueAllowsBoundedRetryAndRestart(t *testing.T) {
+	start := time.Date(2026, 12, 28, 15, 15, 0, 0, market.ShanghaiNow().Location())
+	if poolSyncDue(start.Add(-time.Second), "15:15", time.Time{}, false) ||
+		!poolSyncDue(start, "15:15", time.Time{}, false) ||
+		poolSyncDue(start.Add(29*time.Second), "15:15", start.Add(poolSyncRetry), false) ||
+		!poolSyncDue(start.Add(poolSyncRetry), "15:15", start.Add(poolSyncRetry), false) ||
+		!poolSyncDue(start.Add(20*time.Minute), "15:15", time.Time{}, false) ||
+		poolSyncDue(start.Add(20*time.Minute), "15:15", time.Time{}, true) ||
+		poolSyncDue(start.Add(poolSyncWindow), "15:15", time.Time{}, false) {
+		t.Fatal("盘后同步的初次触发、退避或补跑边界异常")
+	}
+}

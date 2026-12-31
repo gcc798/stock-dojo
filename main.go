@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"stock-dojo/internal/agent"
+	"stock-dojo/internal/jin10"
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/radar"
 	"stock-dojo/internal/radarjobs"
@@ -37,19 +39,26 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// 1：加载推理配置、行情源配置与本地知识资产，并初始化数据库。
-	inference, err := inferenceConfig(".env")
+	// 1：校验配置、知识和技能，再打开持久化资源。
+	cfg, err := loadStartupConfig(".env")
 	if err != nil {
 		return err
 	}
-	mktCfg, err := marketConfig(".env")
-	if err != nil {
-		return err
-	}
+	inference, mktCfg, jobConfig := cfg.inference, cfg.market, cfg.jobs
 	ka, err := loadKnowledgeAssets()
 	if err != nil {
 		return err
 	}
+	master := ka.Masters.Resolve(jobConfig.MasterID)
+	if jobConfig.Enabled && jobConfig.MasterID != "" && master.ID != jobConfig.MasterID {
+		return errors.New("RADAR_JOBS_CONFIG 中的大师不存在")
+	}
+	jobConfig.MasterID = master.ID
+	skills, err := agent.LoadSkillsDir("skills", true)
+	if err != nil {
+		return err
+	}
+
 	db, err := openDatabase(ctx, "data/knowledge.sqlite3", ka.Rows)
 	if err != nil {
 		return err
@@ -63,13 +72,18 @@ func run() error {
 		defer tsDB.Close()
 	}
 
-	// 2：加载磁盘技能目录、装配本机向量编码器（内置种子模式下跳过 Python 编码器直接走 FTS5）、免费行情客户端、实战看板引擎与只读单例 Runtime。
+	// 2：装配业务依赖。此阶段构造任务，但保留其启动权在入口。
 	var encoder *retrieval.Encoder
 	if ka.DataDir != "" && ka.DataDir != "built-in-seed" {
 		encoder = &retrieval.Encoder{DataDir: ka.DataDir}
 		defer encoder.Close()
 	}
 	marketClient := market.NewClient()
+	marketClient.SetQuoteStore(db)
+	defer marketClient.WaitForQuotes()
+	if tsDB != nil {
+		marketClient.SetIntradayRecorder(tsDB.SaveOnDemandIntraday)
+	}
 	if mktCfg.Provider != "free" && mktCfg.FuyaoAPIKey != "" {
 		marketClient.SetFuyaoAPIKey(mktCfg.FuyaoAPIKey)
 		slog.Info("已启用同花顺扶摇官方行情主源", "fallback", "eastmoney+tencent")
@@ -88,40 +102,29 @@ func run() error {
 		Inference:     inference,
 		Profiles:      radar.NewProfileLoader("masters"),
 	}
-	getEnv, err := loadDotEnv(".env")
+	external, err := jin10.NewService(jobConfig.Jin10, cfg.jin10Token, db)
 	if err != nil {
-		return err
+		slog.Warn("金十配置不可用，继续启动 A 股服务", "error", err)
 	}
-	jobConfig, err := radarjobs.LoadConfig(getEnv("RADAR_JOBS_CONFIG", ""))
-	if err != nil {
-		return err
+	radarSvc.External = external
+	if external != nil && tsDB != nil {
+		external.SetQuoteHistory(tsDB.SaveExternalQuote)
 	}
-	master := ka.Masters.Resolve(jobConfig.MasterID)
-	if jobConfig.Enabled && jobConfig.MasterID != "" && master.ID != jobConfig.MasterID {
-		return errors.New("RADAR_JOBS_CONFIG 中的大师不存在")
-	}
-	jobConfig.MasterID = master.ID
 	marketClient.SetBreakerConfig(jobConfig.MarketBreaker)
+	marketClient.SetPublicSourceLimits(jobConfig.PublicSourceWorkers, time.Duration(jobConfig.PublicSourceGapMS)*time.Millisecond)
 	radarSvc.ModelBreaker = &utils.Breaker{Config: jobConfig.ModelBreaker}
-	notifier, err := radarjobs.NewFeishu(jobConfig, db, getEnv("FEISHU_APP_ID", ""), getEnv("FEISHU_APP_SECRET", ""), getEnv("FEISHU_RADAR_OPEN_ID", ""))
+	notifier, err := radarjobs.NewFeishu(jobConfig, db, cfg.feishuID, cfg.feishuSecret, cfg.feishuRecipient)
 	if err != nil {
 		return err
 	}
 	if notifier != nil {
 		radarSvc.SaveReviewedReport = notifier.SaveReview
 	}
-	jobs := radarjobs.New(ctx, radarSvc, jobConfig)
-	defer jobs.Close()
-	if notifier != nil {
-		stopNotifier := notifier.Start(ctx)
-		defer stopNotifier()
-	}
-	stopRadarSchedule := jobs.Start(jobConfig, marketClient)
-	defer stopRadarSchedule()
-	skills, err := agent.LoadSkillsDir("skills", true)
-	if err != nil {
-		return err
-	}
+	// 关闭信号先排空 HTTP；请求仍可订阅在途任务，随后由入口关闭任务。
+	workerCtx, cancelWorkers := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelWorkers()
+	jobs := radarjobs.New(workerCtx, radarSvc, jobConfig)
+	poolService := buildPoolService(db, marketClient, ka.Masters, encoder, inference)
 	tools := agent.NewToolRegistry()
 	agent.RegisterDefaultTools(tools, agent.ToolDeps{
 		Repo:         db,
@@ -134,6 +137,8 @@ func run() error {
 		Masters:      ka.Masters,
 		Encoder:      encoder,
 		MarketClient: marketClient,
+		External:     external,
+		Pools:        poolService,
 		Catalog:      ka.Catalog,
 		Mind:         ka.Mind,
 		Topics:       ka.Topics,
@@ -147,20 +152,22 @@ func run() error {
 		contextMgr.OnTrace = tsDB.SaveLLMTraceAsync
 	}
 
-	// 3：装配 HTTP 路由并启动服务，收到退出信号后等待在途请求完成。
+	// 3：完整装配并占用端口后再启动后台任务。
 	server := http.Server{
 		Addr: listenAddr(),
 		Handler: newRouter(serverDeps{
+			HTTPAccess:    cfg.httpAccess,
 			Store:         db,
 			Watchlist:     db,
 			Portfolio:     db,
 			RadarStore:    db,
 			MarketClient:  marketClient,
+			External:      external,
 			TSStore:       tsDB,
 			Radar:         radarSvc,
 			RadarJobs:     jobs,
 			RadarNotifier: notifier,
-			Pools:         buildPoolService(db, marketClient, ka.Masters, encoder, inference),
+			Pools:         poolService,
 			Catalog:       ka.Catalog,
 			Masters:       ka.Masters,
 			Mind:          ka.Mind,
@@ -177,13 +184,35 @@ func run() error {
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      180 * time.Second,
 	}
-	return serveGracefully(ctx, &server, ka, inference, tools, skills, logDir)
-}
+	if ctx.Err() != nil {
+		return nil
+	}
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	if ctx.Err() != nil {
+		return nil
+	}
 
-func serveGracefully(ctx context.Context, server *http.Server, ka knowledgeAssets, inference retrieval.Inference, tools *agent.ToolRegistry, skills *agent.SkillRegistry, logDir string) error {
-	done := make(chan error, 1)
-	go func() { done <- server.ListenAndServe() }()
-	slog.Info("服务已启动",
+	stopExternal := func() {}
+	if external != nil {
+		stopExternal = external.Start(workerCtx)
+	}
+	stopNotifier := func() {}
+	if notifier != nil {
+		stopNotifier = notifier.Start(workerCtx)
+	}
+	stopRadarSchedule := jobs.Start(jobConfig, marketClient, poolService.SyncRecentPools)
+	defer func() {
+		stopRadarSchedule()
+		jobs.Close()
+		stopNotifier()
+		stopExternal()
+	}()
+
+	return serveGracefully(ctx, &server, listener,
 		"address", "http://"+server.Addr,
 		"model", inference.Provider+"/"+inference.Model,
 		"thinking", inference.Thinking,
@@ -196,19 +225,4 @@ func serveGracefully(ctx context.Context, server *http.Server, ka knowledgeAsset
 		"corpus", ka.DataDir,
 		"log_dir", logDir,
 	)
-	select {
-	case err := <-done:
-		return err
-	case <-ctx.Done():
-		slog.Info("服务正在关闭", "reason", "收到中断信号")
-		timeout, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := server.Shutdown(timeout); err != nil {
-			return err
-		}
-		if err := <-done; !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
-		return nil
-	}
 }

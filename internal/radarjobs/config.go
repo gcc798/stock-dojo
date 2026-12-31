@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"stock-dojo/internal/utils"
 	"time"
+
+	"stock-dojo/internal/jin10"
+	"stock-dojo/internal/utils"
 )
 
 // Window 是上海时间的连续采集区间，起止均为 HH:MM，结束时刻不包含在内。
@@ -18,6 +20,10 @@ type Window struct {
 
 // Config 保存后台任务和网页读取的时序设置。
 type Config struct {
+	PoolSyncAt            string              `json:"pool_sync_at"`
+	PublicSourceWorkers   int                 `json:"public_source_workers"`
+	PublicSourceGapMS     int                 `json:"public_source_gap_ms"`
+	Jin10                 jin10.Config        `json:"jin10"`
 	ReviewOnNewCandidates bool                `json:"review_on_new_candidates"`
 	ReviewCooldownSeconds int                 `json:"review_cooldown_seconds"`
 	Feishu                FeishuConfig        `json:"feishu"`
@@ -39,6 +45,8 @@ type Config struct {
 // LoadConfig 加载 JSON 并验证时序。未指定路径时仅启用手动任务。
 func LoadConfig(path string) (Config, error) {
 	cfg := Config{
+		PublicSourceWorkers: 1, PublicSourceGapMS: 1000,
+		Jin10:                 jin10.DefaultConfig(),
 		ReviewOnNewCandidates: true,
 		ReviewCooldownSeconds: 300,
 		Feishu:                FeishuConfig{RetryWindowSeconds: 300},
@@ -79,6 +87,15 @@ func LoadConfig(path string) (Config, error) {
 }
 
 func (c Config) validate() error {
+	if c.PublicSourceWorkers < 1 || c.PublicSourceWorkers > 8 || c.PublicSourceGapMS < 100 || c.PublicSourceGapMS > 10000 {
+		return errors.New("公开行情源并发或请求间隔配置无效")
+	}
+	if c.PoolSyncAt != "" && (!clockValid(c.PoolSyncAt) || c.PoolSyncAt < "15:05") {
+		return errors.New("三日票池自动同步须在 15:05 之后")
+	}
+	if err := c.Jin10.Validate(); err != nil {
+		return err
+	}
 	if err := c.Feishu.validate(); err != nil {
 		return err
 	}

@@ -3,6 +3,7 @@ package radarjobs
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -14,10 +15,12 @@ const (
 	scheduleResolution = time.Second
 	calendarRetry      = 30 * time.Second
 	calendarTimeout    = 8 * time.Second
+	poolSyncRetry      = 30 * time.Second
+	poolSyncWindow     = 30 * time.Minute
 )
 
 // Start 根据交易日及配置提交后台任务；返回停止并等待调度循环的函数。
-func (m *Manager) Start(cfg Config, marketClient *market.Client) func() {
+func (m *Manager) Start(cfg Config, marketClient *market.Client, poolSync func(context.Context) error) func() {
 	if !cfg.Enabled {
 		return func() {}
 	}
@@ -25,7 +28,7 @@ func (m *Manager) Start(cfg Config, marketClient *market.Client) func() {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		m.schedule(ctx, cfg, marketClient)
+		m.schedule(ctx, cfg, marketClient, poolSync)
 	}()
 	return func() {
 		cancel()
@@ -34,12 +37,12 @@ func (m *Manager) Start(cfg Config, marketClient *market.Client) func() {
 }
 
 // schedule 在每个有效时间片最多提交一次，休市和未确认交易日均跳过。
-func (m *Manager) schedule(ctx context.Context, cfg Config, client *market.Client) {
+func (m *Manager) schedule(ctx context.Context, cfg Config, client *market.Client, poolSync func(context.Context) error) {
 	ticker := time.NewTicker(scheduleResolution)
 	defer ticker.Stop()
 	var confirmedDate, activeDate string
 	seen := make(map[string]bool)
-	var nextCalendarCheck time.Time
+	var nextCalendarCheck, nextPoolAttempt time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -53,6 +56,7 @@ func (m *Manager) schedule(ctx context.Context, cfg Config, client *market.Clien
 		date := now.Format(time.DateOnly)
 		if activeDate != date {
 			clear(seen)
+			nextPoolAttempt = time.Time{}
 			activeDate = date
 		}
 		collectInterval := time.Duration(cfg.CollectIntervalSeconds) * time.Second
@@ -60,7 +64,8 @@ func (m *Manager) schedule(ctx context.Context, cfg Config, client *market.Clien
 		review := dueSlot(now, cfg.ReviewAt, []Window{{Start: "09:30", End: "11:30"}, {Start: "13:00", End: "15:00"}}, time.Duration(cfg.ReviewIntervalMinutes)*time.Minute)
 		shouldCollect := collect != "" && !seen["collect/"+collect]
 		shouldReview := review != "" && !seen["review/"+review]
-		if !shouldCollect && !shouldReview {
+		shouldSyncPool := poolSync != nil && poolSyncDue(now, cfg.PoolSyncAt, nextPoolAttempt, seen["sync_pool"])
+		if !shouldCollect && !shouldReview && !shouldSyncPool {
 			continue
 		}
 		if confirmedDate != date {
@@ -88,17 +93,47 @@ func (m *Manager) schedule(ctx context.Context, cfg Config, client *market.Clien
 		mode := "fast"
 		if shouldReview {
 			mode = "ai"
-			seen["review/"+review] = true
 		}
-		if shouldCollect {
-			seen["collect/"+collect] = true
-			intervalSlot := dueSlot(now, nil, cfg.CollectWindows, collectInterval)
-			if intervalSlot != "" {
-				seen["collect/"+intervalSlot] = true
+		if shouldCollect || shouldReview {
+			admission := m.submitScheduled(radar.RefreshRequest{MasterID: cfg.MasterID, Mode: mode}, shouldCollect)
+			if admission == scheduledStopped {
+				return
+			}
+			recordScheduledSlots(seen, admission, collect, review, dueSlot(now, nil, cfg.CollectWindows, collectInterval), shouldCollect, shouldReview)
+		}
+		if shouldSyncPool {
+			syncCtx, cancel := context.WithTimeout(ctx, 100*time.Second)
+			err := poolSync(syncCtx)
+			cancel()
+			seen["sync_pool"] = err == nil
+			nextPoolAttempt = market.ShanghaiNow().Add(poolSyncRetry)
+			if err != nil && ctx.Err() == nil {
+				slog.Warn("盘后三日票池同步失败，保留上次成功数据", "error", err)
 			}
 		}
-		m.submitScheduled(radar.RefreshRequest{MasterID: cfg.MasterID, Mode: mode}, shouldCollect)
 	}
+}
+
+func recordScheduledSlots(seen map[string]bool, admission scheduledAdmission, collect, review, interval string, shouldCollect, shouldReview bool) {
+	if admission != scheduledStarted && admission != scheduledMerged {
+		return
+	}
+	if shouldReview {
+		seen["review/"+review] = true
+	}
+	if shouldCollect {
+		seen["collect/"+collect] = true
+		if interval != "" {
+			seen["collect/"+interval] = true
+		}
+	}
+}
+
+// poolSyncDue 允许进程在当日盘后窗口内补跑，跨日后由新交易日重新确认。
+func poolSyncDue(now time.Time, at string, nextAttempt time.Time, completed bool) bool {
+	start, err := time.ParseInLocation("2006-01-02 15:04", now.Format(time.DateOnly)+" "+at, now.Location())
+	return err == nil && !completed && !now.Before(nextAttempt) &&
+		!now.Before(start) && now.Before(start.Add(poolSyncWindow))
 }
 
 func dueSlot(now time.Time, fixed []string, windows []Window, interval time.Duration) string {

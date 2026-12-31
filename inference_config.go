@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"stock-dojo/internal/radarjobs"
 	"stock-dojo/internal/retrieval"
 )
 
@@ -57,12 +58,7 @@ func loadDotEnv(path string) (func(name, fallback string) string, error) {
 	}, nil
 }
 
-// marketConfig 读取本机 .env 中的行情源与同花顺扶摇密钥配置。
-func marketConfig(path string) (marketEnvConfig, error) {
-	get, err := loadDotEnv(path)
-	if err != nil {
-		return marketEnvConfig{}, err
-	}
+func marketConfigFrom(get func(string, string) string) marketEnvConfig {
 	provider := strings.ToLower(get("MARKET_PROVIDER", "auto"))
 	key := get("FUYAO_API_KEY", "")
 	if key == "" {
@@ -71,7 +67,7 @@ func marketConfig(path string) (marketEnvConfig, error) {
 	return marketEnvConfig{
 		Provider:    provider,
 		FuyaoAPIKey: key,
-	}, nil
+	}
 }
 
 // inferenceConfig 读取本机 .env；显式进程环境覆盖文件。
@@ -80,6 +76,10 @@ func inferenceConfig(path string) (retrieval.Inference, error) {
 	if err != nil {
 		return retrieval.Inference{}, err
 	}
+	return inferenceConfigFrom(get)
+}
+
+func inferenceConfigFrom(get func(string, string) string) (retrieval.Inference, error) {
 	switch provider := get("INFERENCE_PROVIDER", "ollama"); provider {
 	case "ollama":
 		return retrieval.Inference{Provider: provider, Model: get("OLLAMA_MODEL", retrieval.DefaultLocalModel)}, nil
@@ -100,4 +100,36 @@ func inferenceConfig(path string) (retrieval.Inference, error) {
 	default:
 		return retrieval.Inference{}, fmt.Errorf("INFERENCE_PROVIDER 需为 ollama 或 deepseek")
 	}
+}
+
+// startupConfig 聚合启动前已读取的配置和可选外部服务凭据。
+type startupConfig struct {
+	httpAccess                              httpAccess
+	inference                               retrieval.Inference
+	market                                  marketEnvConfig
+	jobs                                    radarjobs.Config
+	jin10Token                              string
+	feishuID, feishuSecret, feishuRecipient string
+}
+
+// loadStartupConfig 在装配服务前读取并校验配置，.env 文件只解析一次。
+func loadStartupConfig(path string) (startupConfig, error) {
+	get, err := loadDotEnv(path)
+	if err != nil {
+		return startupConfig{}, err
+	}
+	inference, err := inferenceConfigFrom(get)
+	if err != nil {
+		return startupConfig{}, err
+	}
+	jobs, err := radarjobs.LoadConfig(get("RADAR_JOBS_CONFIG", ""))
+	if err != nil {
+		return startupConfig{}, err
+	}
+	access, err := httpAccessFrom(listenAddr(), get)
+	if err != nil {
+		return startupConfig{}, err
+	}
+	return startupConfig{httpAccess: access, inference: inference, market: marketConfigFrom(get), jobs: jobs, jin10Token: get("JIN10_MCP_TOKEN", ""),
+		feishuID: get("FEISHU_APP_ID", ""), feishuSecret: get("FEISHU_APP_SECRET", ""), feishuRecipient: get("FEISHU_RADAR_OPEN_ID", "")}, nil
 }
