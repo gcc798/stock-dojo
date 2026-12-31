@@ -26,7 +26,7 @@ flowchart LR
     RT --> SR["SkillRegistry (元数据匹配 + 磁盘按需加载)"]
     SR -->|激活技能正文 + 工具白名单| LOOP["Multi-Step Tool Loop (最多 4 步)"]
     LOOP <-->|StreamToolStep| LLM["大模型 (DeepSeek / Ollama)"]
-    LOOP <-->|并发执行| TR["ToolRegistry (6 个原子工具)"]
+    LOOP <-->|并发执行| TR["ToolRegistry (按本步白名单开放工具)"]
     TR --> ST["RunState (单轮并发安全状态)"]
     ST -->|EventStatus / EventMeta / EventDelta / EventDone| HTTP
     HTTP --> DB["SQLite (AppendTurn 自动持久化)"]
@@ -36,14 +36,16 @@ flowchart LR
 
 | 模块 | 文件 | 核心职责 |
 | :--- | :--- | :--- |
-| **启动装配** | [`main.go`](../main.go) | 仅做依赖装配、全局单例初始化与优雅退出，不含任何业务逻辑 |
-| **资产与日志** | [`bootstrap.go`](../bootstrap.go) | 中文 `log/slog` 处理器、知识资产核验、SQLite 权限与 Goose 迁移 |
+| **启动装配** | [`main.go`](../main.go)、[`server_lifecycle.go`](../server_lifecycle.go) | 校验配置、构造依赖、绑定端口并管理服务启停 |
+| **资产与日志** | [`bootstrap_knowledge.go`](../bootstrap_knowledge.go)、[`bootstrap_logging.go`](../bootstrap_logging.go) | 知识资产核验和中文 `log/slog` 配置 |
 | **HTTP 路由** | [`server.go`](../server.go)、[`history_api.go`](../history_api.go)、[`memory_api.go`](../memory_api.go)、[`catalog_api.go`](../catalog_api.go) | 挂载安全中间件及会话、长期记忆、知识目录接口 |
 | **对话入口** | [`chat_api.go`](../chat_api.go)、[`chat.go`](../chat.go) | HTTP 入口校验参数并输出 JSON 或 SSE。两种传输共用会话上下文、Agent 执行和回复持久化 |
 | **Agent 协议与状态** | [`internal/agent/types.go`](../internal/agent/types.go) | `Tool` 接口、`Skill` / `Request` / `Event`、单轮并发安全 `RunState` |
 | **注册表** | [`internal/agent/registry.go`](../internal/agent/registry.go) | `ToolRegistry`（工具查找与按白名单导出协议）与 `SkillRegistry`（路由与按需缓存） |
 | **原子工具集** | [`tool_registration.go`](../internal/agent/tool_registration.go) | 统一装配同包的 `tool_<工具名>.go` 实现 |
 | **运行时引擎** | [`internal/agent/runtime.go`](../internal/agent/runtime.go) | 核心循环：路由 Skill → 多步流式 Tool Calling → 并发执行工具 → 步数护栏 → 离线兜底 |
+
+端口绑定成功后才启动后台任务。服务退出时先停止接收 HTTP 请求并排空在途处理，再停止调度和后台任务，最后关闭客户端及存储。
 
 ---
 

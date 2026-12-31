@@ -4,7 +4,7 @@
 
 > **声明**：本项目为个人学习整理与开源工程实践项目，非任何机构或个人官方出品；行情数据与推演分析仅供学习交流参考，不构成任何投资建议或收益保证。
 
-- **实用价值**：融合多来源交易知识库（逐字稿 + 外部文章/复盘/笔记扩展）与免费 A 股盘中实时/盘后多维行情，以第一人称自然中文陪你系统学战法、拆解个股涨跌原因、推演大盘与持仓，并自动沉淀本地股票码表、会话历史与个人长期记忆。
+- **实用价值**：融合多来源交易知识库（逐字稿 + 外部文章/复盘/笔记扩展）与多源 A 股盘中和盘后行情，以第一人称自然中文陪你系统学战法、拆解个股涨跌原因、推演大盘与持仓，并自动沉淀本地股票码表、会话历史与个人长期记忆。
 - **工程与学习价值**：代码结构清晰精简，完整实现了 **全局只读单例 `Runtime`、`ToolRegistry`、磁盘 `skills/*/SKILL.md` 三层渐进式按需加载与热更新、热窗口 + 惰性滚动摘要压缩、跨会话长期记忆、混合检索与结构化运行日志**，既可直接日常使用，也适合系统学习垂直领域 Agent 工程实现。
 
 ---
@@ -14,12 +14,13 @@
 | 能力模块 | 说明 |
 | :--- | :--- |
 | **第一人称自然对话（SSE 流式）** | 融合 [`masters/laiquyouxin/mind.json`](masters/laiquyouxin/mind.json) 六层思想总纲、[`topics.json`](masters/laiquyouxin/topics.json) 12 个跨来源专题与全文/语义混合检索，自然对话而非机械拼接原文；标题旁折叠展示「盘面快照」与「参考依据」 |
-| **盘中实时 / 盘后个股涨跌归因** | 问“300059 / 东财 / 宁王今天为什么跌”时，Agent 自主核验代码 → 拉取 5 维免费公开盘面（实时价、分时节奏、近 20 日 K、宽基指数、涨停炸板情绪池、所属板块、龙虎榜、公告新闻）→ 联动知识库按四层大局观拆解 |
+| **盘中实时 / 盘后个股涨跌归因** | 问“300059 / 东财 / 宁王今天为什么跌”时，Agent 自主核验代码 → 按需读取盘面数据（实时价、分时节奏、近 20 日 K、宽基指数、涨停炸板情绪池、所属板块、龙虎榜、公告新闻）→ 联动知识库按四层大局观拆解 |
 | **静态数据自沉淀（越用越快）** | 首次识别的新股票代码、俗称别名（如“宁王→300750”）、行业概念、主营画像与已收盘日 K 线永久落库 SQLite，下次 0ms 命中不再问模型 |
 | **磁盘 `SKILL.md` 按需加载与热更新** | [`skills/`](skills/) 目录存放标准 `SKILL.md`；启动仅扫元数据索引，命中时按需加载正文，直接编辑 Markdown 下一轮即生效，无需重编译 |
 | **会话持久化 + 滚动摘要压缩** | 每轮问答自动存入 SQLite；超过热窗口（4 轮）且攒满批次（4 轮）后自动滚动压缩历史纪要，既防长对话遗忘关键持仓成本，又保护 DeepSeek 前缀缓存命中率 |
 | **跨会话长期记忆（透明可控）** | 支持对话自动沉淀及左侧栏「长期记忆」面板手动增删你的交易风格、盯盘条件、关注方向与风控纪律 |
 | **多大师独立知识库 + 换位大师看这轮** | 按 [`masters/<id>/`](masters/README.md) 目录隔离每位大师的思想总纲、专题与知识库（防不同流派串味）；会话按大师独立绑定，股票码表与长期记忆全局共享，支持一键将纯客观盘面转给另一位大师独立点评 |
+| **实战看板与三日票池** | 查看后台采集发布的行情、涨停、炸板、断板与动态留存池。启用调度和飞书后，大师重评的新入选机会可通过飞书私聊送达 |
 | **运行日志** | 中文事件、英文级别和字段名。按 `文件路径:行号` 定位调用点，按 `[r-0001]` 串联一次请求的决策、工具耗时和 Token 用量 |
 
 ---
@@ -102,48 +103,23 @@ make run
 
 接入第二位大师（如趋势派、价值派）的完整 3 步说明见 [`masters/README.md`](masters/README.md)。
 
-### 3. 备份与全量校验
+### 3. 备份本地数据
 
 ```sh
 # 在线备份 SQLite（含全部历史会话、滚动摘要、长期记忆与股票码表，不覆盖同名文件）
 python3 -B scripts/backup.py my-backup-01
-
-# 执行前端构建 + Go 测试 + go vet + diff 规范检查
-make check
-
-# 并发竞态检查（验证单例 Runtime 与缓存并发安全）
-go test -tags sqlite_fts5 -race ./...
 ```
 
 ---
 
-## 四、深入学习：工程架构文档与代码精读路线
+## 四、项目文档
 
-如果你想系统学习本项目的 Agent、记忆压缩与检索工程实现，建议按以下顺序阅读三篇核心工程指南与源码：
+- [Agent 架构](docs/01-Agent架构与并发设计.md) 与 [Skill 加载和会话记忆](docs/02-Skill加载与上下文记忆策略.md)
+- [知识库与行情数据](docs/03-知识库与行情数据设计.md) 与 [行情来源和金十](docs/06-共享行情与金十.md)
+- [实战看板与飞书推送](docs/05-实战看板后台采集与飞书推送设计.md) 和 [LLM 调用追踪](docs/04-LLM可观测性与调用追踪设计.md)
+- [服务器部署与验收](docs/09-服务器部署与验收.md)
 
-### 正式工程与设计取舍指南（与当前代码 100% 同步）
-
-1. **[01 · Agent 架构与并发设计](docs/01-Agent架构与并发设计.md)**
-   - 端到端请求流图、为什么 `Runtime` 可以全局只读单例多用户并发不串台、多步 Function Calling 与防死循环护栏、如何新增一个原子 Tool。
-2. **[02 · Skill 按需加载与上下文记忆压缩策略](docs/02-Skill加载与上下文记忆策略.md)**
-   - 磁盘 `skills/*/SKILL.md` 三层渐进式按需加载与 `mtime` 热更新、`load_skill` 动态解锁工具、三层记忆体系、**热窗口 + 惰性批次滚动摘要 vs Prompt Cache 命中率 + 乐观锁**的真实工程取舍。
-3. **[03 · 知识库、行情数据与可观测性设计](docs/03-知识库与行情数据设计.md)**
-   - 三层知识结构、为什么 6,000+ 片段选 SQLite FTS5 + NumPy 精确余弦 RRF 融合而非重型向量库、免费 A 股双源行情与静态数据自沉淀、SQLite 无物理外键表结构、以及如何读懂终端中文 `[r-0001]` 日志流水。
-
-配置后台采集、大师重评与飞书私聊时，可参考 [实战看板部署步骤](docs/05-实战看板后台采集与飞书推送设计.md#服务器启用步骤)。
-
-共享行情、实时报价工具和金十接入见 [技术实现与联调](docs/07-共享行情与金十技术实现.md)。
-
-后台代码的职责划分、包依赖与 Agent 工具组织见 [后台开发约束](docs/后台开发约束.md)。
-
-### 推荐 6 步源码精读顺序
-
-1. [`main.go`](main.go) + [`bootstrap.go`](bootstrap.go) — 看懂依赖如何“只装配一次”以及中文 `slog` 处理器。
-2. [`skills/stock-analysis/SKILL.md`](skills/stock-analysis/SKILL.md) — 直观感受磁盘 Skill 的 Frontmatter 元数据与操作 SOP。
-3. [`internal/agent/types.go`](internal/agent/types.go) + [`registry.go`](internal/agent/registry.go) + [`skill_loader.go`](internal/agent/skill_loader.go) — 理解核心抽象、工具注册表与按需热加载实现。
-4. [`internal/agent/runtime.go`](internal/agent/runtime.go) + [`memory.go`](internal/agent/memory.go) — 吃透 Agent 多步循环、只读单例并发隔离与惰性滚动摘要压缩。
-5. [`internal/agent/tool_registration.go`](internal/agent/tool_registration.go) + [`internal/market/client.go`](internal/market/client.go) — 看原子工具如何把本地 SQLite 缓存、免费行情接口与知识库串联起来。
-6. [`internal/retrieval/hybrid.go`](internal/retrieval/hybrid.go) + [`internal/store/`](internal/store/) — 看混合检索 RRF 融合、降级策略与 Goose 迁移管理。
+工程开发约束和验证命令见 [AGENTS.md](AGENTS.md)。
 
 ---
 
@@ -155,7 +131,9 @@ go test -tags sqlite_fts5 -race ./...
 ├── internal/
 │   ├── agent/          # Agent 运行时引擎（Runtime、Tools、SkillRegistry、SKILL.md 加载器、ContextManager）
 │   ├── knowledge/      # 知识库模型、思想总纲、专题匹配、条件对照
-│   ├── market/         # 免费 A 股双源行情客户端、分时情绪特征提取与代码识别
+│   ├── market/         # A 股行情选源、共享报价和分时
+│   ├── jin10/          # 金十 MCP、快讯、财经日历和跨市场报价
+│   ├── radarjobs/      # 看板任务调度与飞书通知
 │   ├── retrieval/      # FTS5 + Jina 混合检索、DeepSeek/Ollama 流式推理与 Tool Calling
 │   └── store/          # SQLite 存储与 Goose 迁移（索引、会话、摘要、长期记忆、股票码表/日K）
 ├── masters/            # 多大师配置目录（按 masters/<id>/ 隔离 mind.json 与 topics.json，扩展指南见 masters/README.md）

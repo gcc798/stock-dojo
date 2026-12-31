@@ -1,6 +1,6 @@
 # 04 · LLM 可观测性与调用追踪设计
 
-> 本文档为 `stock-dojo` LLM 调用全链路可观测系统的正式设计与执行清单，便于跨会话/多 Agent 接力维护。
+本文说明模型追踪的记录范围、数据结构、查询接口和观测页面。
 
 ## 1. 背景与目标
 
@@ -10,7 +10,7 @@
 3. **长会话摘要压缩**（`scene = "compact"`）：后台将滑出热窗口的历史轮次压缩为股票会话纪要。
 4. **原文摘录**（`scene = "extract"`）：单次 LLM 提炼命中的大师原文要点。
 
-此前这些调用对用户呈「黑盒」状态，无法系统化排查慢查询、高 Token 消耗、缓存失效或 Tool 漏调问题。本方案参考 **Langfuse** 与 **OpenTelemetry GenAI Semantic Conventions** 的两层模型（`Trace → Observation`），直接复用本地 **DuckDB** 实现零外部依赖的观测台。
+模型观测使用 `Trace → Observation` 两层结构，记录于本地 DuckDB，可用于排查耗时、Token 用量、前缀缓存命中和工具执行。
 
 ---
 
@@ -113,7 +113,7 @@
 
 ## 5. 前端 UI 交互设计（`web/Observability.tsx`）
 
-1. **侧边栏入口**：在「长期记忆」正下方新增 **「AI 观测」** 导航按钮，显示今日调用数与异常提示标。
+1. **侧边栏入口**：「长期记忆」下方的 **「AI 观测」** 导航按钮，显示今日调用数与异常提示标。
 2. **顶部控制与 KPI 条**：
    - 时间范围切换：`今日` / `近 7 天` / `近 30 天` / `全部`；
    - 状态筛选（全部 / 仅看异常降级 / 仅看 👎 差评）+ 搜索框；
@@ -128,18 +128,3 @@
    - **复盘标注条**：👍 / 👎 切换按钮 + 一句话调优备忘输入框 + 自动/点击保存。
    - **Waterfall 时间轴**：按 `started_offset_ms` 与 `duration_ms` 比例渲染每步进度条（区分 `context` / `knowledge` / `llm` / `tool` 颜色）。
    - **步骤黑盒内容检视器**：点击任意节点切换查看完整 `Input / Prompt`、`Reasoning 思考链`、`Output / Response`（含一键复制与换行格式化）。
-
----
-
-## 6. 实施清单与进度（供接力追踪）
-
-- [x] **Step 1**：输出本设计文档至 `docs/04-LLM可观测性与调用追踪设计.md`
-- [x] **Step 2**：实现 DuckDB `llm_traces` / `llm_observations` 表与读写/聚合/清理接口（`schema.go`、`llm_trace.go`、`llm_trace_read.go`、`llm_trace_maintenance.go`）
-- [x] **Step 3**：全链路埋点接入：
-  - `internal/retrieval/stream_tools.go` 和 `internal/retrieval/inference_json.go` 解析单步用量与原始响应内容
-  - `internal/agent/trace.go` & `internal/agent/runtime.go` & `chat.go`：记录完整 Agent Trace & Observations 并异步落库
-  - `internal/radar/service.go`：记录大师重评 `radar_ai` Trace & Observations 并异步落库
-  - `internal/agent/memory.go` 与 `search_api.go` 记录 `compact` 与 `extract` Trace 并异步落库
-- [x] **Step 4**：新增 `trace_api.go` 并在 `server.go` / `main.go` 注册路由与注入 `TSStore`
-- [x] **Step 5**：实现前端 `web/Observability.tsx`、侧边栏入口 `web/main.tsx` 及样式 `web/style.css`
-- [x] **Step 6**：运行 `gofmt`、`go test -tags sqlite_fts5 -race ./...`、`go vet`、`make build`、`git diff --check`，并更新本文档完成状态
