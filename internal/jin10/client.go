@@ -1,0 +1,132 @@
+// Package jin10 封装金十数据 MCP 会话与财经数据契约。
+package jin10
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"stock-dojo/internal/utils"
+)
+
+const (
+	endpoint       = "https://mcp.jin10.com/mcp"
+	catalogURI     = "quote://codes"
+	requestTimeout = 10 * time.Second
+)
+
+var codePattern = regexp.MustCompile(`\b[A-Z][A-Z0-9._-]{2,19}\b`)
+
+// Client 管理 MCP 会话、工具发现和按工具划分的日预算。
+type Client struct {
+	transport *mcp.StreamableClientTransport
+	breaker   utils.Breaker
+	mu        sync.Mutex
+	session   *mcp.ClientSession
+	tools     map[string]bool
+	codes     map[string]bool
+	budgetDay string
+	counts    map[string]int
+}
+
+// NewClient 创建金十客户端，凭据仅用于发送授权头。
+func NewClient(token string) *Client {
+	return newClient(endpoint, token)
+}
+
+func newClient(url, token string) *Client {
+	httpClient := &http.Client{Timeout: requestTimeout, Transport: bearerTransport{token: token}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &Client{
+		transport: &mcp.StreamableClientTransport{Endpoint: url, HTTPClient: httpClient, DisableStandaloneSSE: true, MaxRetries: -1},
+		breaker:   utils.Breaker{Config: utils.BreakerConfig{Failures: 3, CooldownSeconds: 60}},
+	}
+}
+
+type bearerTransport struct{ token string }
+
+func (t bearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set("Authorization", "Bearer "+t.token)
+	res, err := http.DefaultTransport.RoundTrip(req)
+	if err == nil && (res.StatusCode == http.StatusTooManyRequests || res.StatusCode == http.StatusUnauthorized ||
+		res.StatusCode == http.StatusForbidden || res.StatusCode >= 500) {
+		res.Body.Close()
+		return nil, utils.StatusError(res)
+	}
+	return res, err
+}
+
+// Close 关闭当前 MCP 会话。
+func (c *Client) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.session == nil {
+		return nil
+	}
+	err := c.session.Close()
+	c.session = nil
+	return err
+}
+
+// connect 由 SDK 执行握手与通知，同一会话只发现一次工具和资源。
+func (c *Client) connect(ctx context.Context, tool, code string) (*mcp.ClientSession, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if c.session == nil {
+		client := mcp.NewClient(&mcp.Implementation{Name: "stock-dojo", Version: "1"}, nil)
+		session, err := client.Connect(ctx, c.transport, nil)
+		if err != nil {
+			return nil, fmt.Errorf("建立金十 MCP 会话: %w", err)
+		}
+		if err := c.discover(ctx, session); err != nil {
+			session.Close()
+			return nil, err
+		}
+		c.session = session
+	}
+	if !c.tools[tool] {
+		return nil, fmt.Errorf("金十未开放工具 %s", tool)
+	}
+	if code != "" && !c.codes[code] {
+		return nil, fmt.Errorf("品种 %s 未出现在金十报价目录", code)
+	}
+	return c.session, nil
+}
+
+func (c *Client) discover(ctx context.Context, session *mcp.ClientSession) error {
+	tools := make(map[string]bool)
+	for tool, err := range session.Tools(ctx, nil) {
+		if err != nil {
+			return err
+		}
+		tools[tool.Name] = true
+	}
+	var catalog bool
+	for resource, err := range session.Resources(ctx, nil) {
+		if err != nil {
+			return err
+		}
+		catalog = catalog || resource.URI == catalogURI
+	}
+	codes := make(map[string]bool)
+	if catalog {
+		res, err := session.ReadResource(ctx, &mcp.ReadResourceParams{URI: catalogURI})
+		if err != nil {
+			return err
+		}
+		for _, item := range res.Contents {
+			for _, code := range codePattern.FindAllString(item.Text+" "+string(item.Blob), -1) {
+				codes[code] = true
+			}
+		}
+	}
+	c.tools, c.codes = tools, codes
+	return nil
+}
