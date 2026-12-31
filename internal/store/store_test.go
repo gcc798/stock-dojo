@@ -301,3 +301,42 @@ func TestMultiMasterPassageAndSessionIsolation(t *testing.T) {
 		t.Fatalf("大师 B 会话绑定失败：%+v err=%v", c2, err)
 	}
 }
+
+func TestStockBoundRadarChatSessionAndRuleTitle(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	// 1：验证看板触发的会话自动按“股票简称/代码-实战”规则命名并持久化标的关联。
+	c1, err := db.AppendTurnWithMeta(ctx, "chat-stock-1", "laiquyouxin", knowledge.ChatMeta{
+		StockCode:   "000521",
+		StockName:   "长虹美菱",
+		SourceScene: "radar",
+	}, knowledge.Turn{
+		Question: "按你的体系帮我深拆一下长虹美菱当前这份盘面",
+		Answer:   knowledge.Answer{Title: "来去由心", Message: "首轮分析"},
+	})
+	if err != nil {
+		t.Fatalf("创建关联股票会话失败: %v", err)
+	}
+	if c1.Title != "长虹美菱/000521-实战" || c1.StockCode != "000521" || c1.StockName != "长虹美菱" || c1.SourceScene != "radar" {
+		t.Fatalf("规则标题或标的关联未生效: %+v", c1)
+	}
+
+	// 2：同一会话继续追问时保留原有标题与关联字段，不新建重复会话。
+	c2, err := db.AppendTurnWithMeta(ctx, "chat-stock-1", "laiquyouxin", knowledge.ChatMeta{}, knowledge.Turn{
+		Question: "午后放量拉升怎么看？",
+		Answer:   knowledge.Answer{Title: "来去由心", Message: "第二轮跟进"},
+	})
+	if err != nil || len(c2.Turns) != 2 || c2.Title != "长虹美菱/000521-实战" || c2.StockCode != "000521" {
+		t.Fatalf("复用同股会话追问后元数据丢失: %+v err=%v", c2, err)
+	}
+
+	list, err := db.History(ctx)
+	if err != nil || len(list) != 1 || list[0].StockCode != "000521" {
+		t.Fatalf("History 读取关联股票元数据异常: %+v err=%v", list, err)
+	}
+}

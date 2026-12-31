@@ -342,6 +342,9 @@ func (s *stubHistoryStore) AppendTurn(context.Context, string, knowledge.Turn) (
 func (s *stubHistoryStore) AppendTurnForMaster(context.Context, string, string, knowledge.Turn) (knowledge.Chat, error) {
 	return knowledge.Chat{}, nil
 }
+func (s *stubHistoryStore) AppendTurnWithMeta(context.Context, string, string, knowledge.ChatMeta, knowledge.Turn) (knowledge.Chat, error) {
+	return knowledge.Chat{}, nil
+}
 func (s *stubHistoryStore) Rename(context.Context, string, string) error      { return nil }
 func (s *stubHistoryStore) History(context.Context) ([]knowledge.Chat, error) { return nil, nil }
 func (s *stubHistoryStore) Remove(context.Context, string) error              { return nil }

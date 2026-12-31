@@ -2,11 +2,22 @@ package knowledge
 
 import "context"
 
+// ChatMeta 描述创建或续聊会话时可选附加的业务元数据（如从实战看板关联股票与规则标题）。
+type ChatMeta struct {
+	Title       string `json:"title,omitempty"`        // 可选：指定新会话的规则标题（例如 股票简称/代码-实战）
+	StockCode   string `json:"stock_code,omitempty"`   // 可选：关联的 6 位 A 股代码
+	StockName   string `json:"stock_name,omitempty"`   // 可选：关联的股票简称
+	SourceScene string `json:"source_scene,omitempty"` // 可选：触发来源场景（如 radar）
+}
+
 // Chat 表示一条持久化的完整会话记录，绑定到单一位大师，支持随时重新打开并继续多轮对话。
 type Chat struct {
 	ID               string `json:"id"`                           // 会话唯一标识
 	MasterID         string `json:"master_id,omitempty"`          // 会话绑定的大师唯一标识（默认 laiquyouxin）
-	Title            string `json:"title,omitempty"`              // 会话标题（默认取首轮提问，可手动重命名）
+	Title            string `json:"title,omitempty"`              // 会话标题（默认取首轮提问，看板触发按规则命名，可手动重命名）
+	StockCode        string `json:"stock_code,omitempty"`         // 可选：关联的 6 位 A 股代码（用于看板与会话双向联动复用）
+	StockName        string `json:"stock_name,omitempty"`         // 可选：关联的股票简称
+	SourceScene      string `json:"source_scene,omitempty"`       // 可选：会话触发来源（如 radar）
 	CreatedAt        int64  `json:"created_at,omitempty"`         // 会话创建时间戳（纳秒）
 	UpdatedAt        int64  `json:"updated_at,omitempty"`         // 会话最后更新时间戳（纳秒）
 	Summary          string `json:"summary,omitempty"`            // 滚动压缩后的历史会话纪要
@@ -34,6 +45,7 @@ type HistoryStore interface {
 	GetChat(context.Context, string) (Chat, error)
 	AppendTurn(context.Context, string, Turn) (Chat, error)
 	AppendTurnForMaster(ctx context.Context, chatID, masterID string, turn Turn) (Chat, error)
+	AppendTurnWithMeta(ctx context.Context, chatID, masterID string, meta ChatMeta, turn Turn) (Chat, error)
 	UpdateSessionSummary(ctx context.Context, chatID string, expectedUntilTurn, newUntilTurn int, summary string) (bool, error)
 	Rename(context.Context, string, string) error
 	History(context.Context) ([]Chat, error)
