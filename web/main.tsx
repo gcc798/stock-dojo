@@ -10,12 +10,14 @@ import {
   Compass,
   Database,
   Leaf,
+  Layers,
   LibraryBig,
   Menu,
   MessageCircle,
   PanelLeft,
   Pencil,
   Plus,
+  Radar,
   Search,
   Square,
   Trash2,
@@ -23,6 +25,13 @@ import {
   X,
 } from "lucide-react";
 import "./style.css";
+
+import {
+  RadarPanel,
+  type LinkedStockSession,
+  type RadarDiscussPayload,
+} from "./Radar";
+import { ThreeDayPoolPanel, loadPoolCount, type PoolBoardScope } from "./ThreeDayPool";
 
 import {
   Response,
@@ -48,11 +57,22 @@ type Chat = {
   id: string;
   master_id?: string;
   title?: string;
+  stock_code?: string;
+  stock_name?: string;
+  source_scene?: string;
   created_at?: number;
   updated_at?: number;
   summary?: string;
   summary_until_turn?: number;
   turns: Turn[];
+};
+type PendingRadarContext = {
+  chatId: string;
+  code: string;
+  name: string;
+  handoverNote: string;
+  capturedAt: string;
+  sceneLabel?: string;
 };
 type MemoryItem = {
   id: string;
@@ -67,6 +87,7 @@ type FrameworkLayer = { layer: string; summary: string };
 const MAX_QUESTION_CHARS = 4000;
 const ACTIVE_CHAT_KEY = "gpjj:activeChat";
 const ACTIVE_MASTER_KEY = "gpjj:activeMaster";
+const POOL_BOARD_SCOPE_KEY = "gpjj:poolBoardScope";
 const DEFAULT_MASTER_ID = "laiquyouxin";
 
 const questions = [
@@ -224,6 +245,42 @@ function App() {
   const [collapsed, collapse] = useState(false);
   const [library, setLibrary] = useState(false);
   const [showMemory, setShowMemory] = useState(false);
+  const [showRadar, setShowRadar] = useState(false);
+  const [showPools, setShowPools] = useState(false);
+  const [poolCount, setPoolCount] = useState<number>();
+  const [poolBoardScope, setPoolBoardScope] = useState<PoolBoardScope>(() => {
+    try {
+      return localStorage.getItem(POOL_BOARD_SCOPE_KEY) === "all" ? "all" : "main";
+    } catch {
+      return "main";
+    }
+  });
+
+  function changePoolBoardScope(scope: PoolBoardScope) {
+    setPoolCount(undefined);
+    setPoolBoardScope(scope);
+    try {
+      localStorage.setItem(POOL_BOARD_SCOPE_KEY, scope);
+    } catch {
+      // 存储不可用时仍在当前页面保留切换状态。
+    }
+  }
+  useEffect(() => {
+    const controller = new AbortController();
+    loadPoolCount(poolBoardScope, controller.signal).then((count) => {
+      if (!controller.signal.aborted) setPoolCount(count);
+    }).catch(() => {
+      // 独立票池页负责呈现其接口错误，侧栏计数加载失败时保留占位。
+    });
+    return () => controller.abort();
+  }, [poolBoardScope]);
+  const [radarFocus, setRadarFocus] = useState<{
+    code: string;
+    name?: string;
+    seq: number;
+  } | null>(null);
+  const [pendingRadarCtx, setPendingRadarCtx] =
+    useState<PendingRadarContext | null>(null);
   const [masterMenuOpen, setMasterMenuOpen] = useState(false);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [memCategory, setMemCategory] = useState("style");
@@ -233,6 +290,10 @@ function App() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
+  // 侧边栏会话列表行内重命名与二次确认删除状态（支持在不离开实战看板时直接管理任意会话）。
+  const [sidebarEditId, setSidebarEditId] = useState("");
+  const [sidebarTitleDraft, setSidebarTitleDraft] = useState("");
+  const [sidebarDeleteId, setSidebarDeleteId] = useState("");
   const request = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef(true);
@@ -254,6 +315,43 @@ function App() {
     .map((m) => ({ id: m.id, name: m.name }));
   const visibleChats = chats.filter((c) => chatMasterID(c) === currentMaster.id);
   const chat = chats.find((c) => c.id === active);
+
+  // 为当前大师建立“股票代码 -> 最新关联实战会话”映射，供看板复用同股会话而不再每次新建。
+  const linkedSessionsByStock: Record<string, LinkedStockSession> = {};
+  for (const c of visibleChats) {
+    const code =
+      c.stock_code?.trim() ||
+      [...c.turns].reverse().find((t) => t.answer.Market?.stock.code)?.answer
+        .Market?.stock.code ||
+      "";
+    if (!code || linkedSessionsByStock[code]) continue;
+    linkedSessionsByStock[code] = {
+      chatId: c.id,
+      turns: c.turns.length,
+      title: chatLabel(c),
+    };
+  }
+
+  // 解析当前打开会话关联的股票标的，供会话顶部一键跳回实战看板对应卡片。
+  const activeChatStock = (() => {
+    if (!chat) return null;
+    if (chat.stock_code?.trim()) {
+      return {
+        code: chat.stock_code.trim(),
+        name: chat.stock_name?.trim() || chat.stock_code.trim(),
+      };
+    }
+    const latestMarket = [...chat.turns]
+      .reverse()
+      .find((t) => t.answer.Market?.stock.code)?.answer.Market;
+    if (latestMarket?.stock.code) {
+      return {
+        code: latestMarket.stock.code,
+        name: latestMarket.stock.name || latestMarket.stock.code,
+      };
+    }
+    return null;
+  })();
 
   async function fetchCatalogForMaster(masterId: string, signal?: AbortSignal) {
     const query = masterId ? `?master=${encodeURIComponent(masterId)}` : "";
@@ -483,22 +581,30 @@ function App() {
     }
   }
 
-  async function removeActiveChat() {
-    if (!chat || operating) return;
-    if (!confirmDelete) {
-      setConfirmDelete(true);
-      return;
-    }
+  async function deleteChatById(targetId: string) {
+    if (!targetId || operating) return;
     setOperating(true);
     setError("");
     try {
-      const res = await fetch(`/api/history/${chat.id}`, {
+      const res = await fetch(`/api/history/${encodeURIComponent(targetId)}`, {
         method: "DELETE",
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) throw Error();
-      setChats((old) => old.filter((c) => c.id !== chat.id));
-      switchChat("");
+      setChats((old) => old.filter((c) => c.id !== targetId));
+      setSidebarDeleteId("");
+      if (pendingRadarCtx?.chatId === targetId) {
+        setPendingRadarCtx(null);
+      }
+      if (active === targetId) {
+        setConfirmDelete(false);
+        setRenaming(false);
+        if (showRadar || showPools || library || showMemory) {
+          setActive("");
+        } else {
+          switchChat("");
+        }
+      }
     } catch {
       setError("删除会话失败，请检查本地服务。");
     } finally {
@@ -506,17 +612,18 @@ function App() {
     }
   }
 
-  async function submitRename() {
-    if (!chat || operating) return;
-    const nextTitle = titleDraft.trim();
+  async function renameChatById(targetId: string, rawTitle: string): Promise<boolean> {
+    if (!targetId || operating) return false;
+    const nextTitle = rawTitle.trim();
     if (!nextTitle) {
       setRenaming(false);
-      return;
+      setSidebarEditId("");
+      return false;
     }
     setOperating(true);
     setError("");
     try {
-      const res = await fetch(`/api/history/${chat.id}`, {
+      const res = await fetch(`/api/history/${encodeURIComponent(targetId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: nextTitle }),
@@ -524,17 +631,40 @@ function App() {
       });
       if (!res.ok) throw Error();
       setChats((old) =>
-        old.map((c) => (c.id === chat.id ? { ...c, title: nextTitle } : c)),
+        old.map((c) => (c.id === targetId ? { ...c, title: nextTitle } : c)),
       );
       setRenaming(false);
+      setSidebarEditId("");
+      return true;
     } catch {
       setError("重命名失败，标题长度需在 1 到 60 字之间。");
+      return false;
     } finally {
       setOperating(false);
     }
   }
 
-  function switchChat(id: string, browse = false, memoryView = false) {
+  async function removeActiveChat() {
+    if (!chat || operating) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    await deleteChatById(chat.id);
+  }
+
+  async function submitRename() {
+    if (!chat || operating) return;
+    await renameChatById(chat.id, titleDraft);
+  }
+
+  function switchChat(
+    id: string,
+    browse = false,
+    memoryView = false,
+    radarView = false,
+    poolView = false,
+  ) {
     setConfirmDelete(false);
     setRenaming(false);
     autoScrollRef.current = true;
@@ -548,6 +678,50 @@ function App() {
     setActive(id);
     setLibrary(browse);
     setShowMemory(memoryView);
+    setShowRadar(radarView);
+    setShowPools(poolView);
+    if (pendingRadarCtx && pendingRadarCtx.chatId !== id) {
+      setPendingRadarCtx(null);
+    }
+  }
+
+  /** 从实战看板发起深聊：若当前大师名下已有该股会话则直接复用并挂入最新盘面；否则按“股票简称/代码-实战”规则新建。 */
+  function openStockFromRadar(payload: RadarDiscussPayload) {
+    const existing = linkedSessionsByStock[payload.code];
+    if (existing) {
+      switchChat(existing.chatId, false, false, false);
+      if (payload.handoverNote) {
+        setPendingRadarCtx({
+          chatId: existing.chatId,
+          code: payload.code,
+          name: payload.name,
+          handoverNote: payload.handoverNote,
+          capturedAt: payload.capturedAt,
+          sceneLabel: payload.sceneLabel,
+        });
+      }
+      return;
+    }
+    setShowRadar(false);
+    setShowPools(false);
+    setLibrary(false);
+    setShowMemory(false);
+    setMode("chat");
+    void ask(payload.defaultQuestion, "chat", {
+      masterId: currentMaster.id,
+      forceNewChat: true,
+      handoverNote: payload.handoverNote,
+      title: `${payload.name}/${payload.code}-实战`,
+      stockCode: payload.code,
+      stockName: payload.name,
+      sourceScene: "radar",
+    });
+  }
+
+  /** 从关联个股的会话一键跳回实战看板并定位高亮对应股票卡片。 */
+  function jumpToRadarStock(code: string, name?: string) {
+    switchChat(active, false, false, true);
+    setRadarFocus({ code, name, seq: Date.now() });
   }
 
   /** 拉取最新跨会话长期记忆列表（例如对话中自动沉淀了新偏好后同步展示）。 */
@@ -646,6 +820,10 @@ function App() {
       masterId?: string;
       forceNewChat?: boolean;
       handoverNote?: string;
+      title?: string;
+      stockCode?: string;
+      stockName?: string;
+      sourceScene?: string;
     },
   ) {
     const question = text.trim();
@@ -657,6 +835,8 @@ function App() {
     setMenu(false);
     setLibrary(false);
     setShowMemory(false);
+    setShowRadar(false);
+    setShowPools(false);
     setConfirmDelete(false);
     setRenaming(false);
     autoScrollRef.current = true;
@@ -666,7 +846,18 @@ function App() {
       masters.find((m) => m.id === targetMasterId)?.name || currentMaster.name;
     const baseChat = opts?.forceNewChat ? undefined : chat;
     const chatId = baseChat?.id ?? crypto.randomUUID();
-    const currentTitle = baseChat?.title;
+    const currentTitle = baseChat?.title || opts?.title;
+    const boundStockCode = opts?.stockCode || baseChat?.stock_code || "";
+    const boundStockName = opts?.stockName || baseChat?.stock_name || "";
+    const boundSourceScene = opts?.sourceScene || baseChat?.source_scene || "";
+    const attachedHandover =
+      opts?.handoverNote ||
+      (pendingRadarCtx && pendingRadarCtx.chatId === chatId
+        ? pendingRadarCtx.handoverNote
+        : "");
+    if (pendingRadarCtx && pendingRadarCtx.chatId === chatId) {
+      setPendingRadarCtx(null);
+    }
     const history = buildHistory(baseChat);
     const previous = baseChat?.turns.at(-1)?.answer.Topic ?? "";
 
@@ -726,7 +917,12 @@ function App() {
     };
     const updateStreamingTurn = (
       updater: (ans: Answer) => Answer,
-      nextTitle?: string,
+      meta?: {
+        title?: string;
+        stockCode?: string;
+        stockName?: string;
+        sourceScene?: string;
+      },
     ) => {
       latestAnswer = updater(latestAnswer);
       const snapshot = latestAnswer;
@@ -736,7 +932,11 @@ function App() {
         const updatedChat: Chat = {
           id: chatId,
           master_id: targetMasterId,
-          title: nextTitle || existing?.title || currentTitle,
+          title: meta?.title || existing?.title || currentTitle,
+          stock_code: meta?.stockCode || existing?.stock_code || boundStockCode,
+          stock_name: meta?.stockName || existing?.stock_name || boundStockName,
+          source_scene:
+            meta?.sourceScene || existing?.source_scene || boundSourceScene,
           turns: [...baseTurns, { question, answer: snapshot }],
         };
         return [updatedChat, ...old.filter((c) => c.id !== chatId)];
@@ -748,6 +948,9 @@ function App() {
         id: chatId,
         master_id: targetMasterId,
         title: currentTitle,
+        stock_code: boundStockCode,
+        stock_name: boundStockName,
+        source_scene: boundSourceScene,
         turns: [...initialTurns, { question, answer: latestAnswer }],
       };
       return [updatedChat, ...old.filter((c) => c.id !== chatId)];
@@ -766,8 +969,12 @@ function App() {
         body: JSON.stringify({
           chat_id: chatId,
           master_id: targetMasterId,
+          title: opts?.title || "",
+          stock_code: boundStockCode,
+          stock_name: boundStockName,
+          source_scene: boundSourceScene,
           question,
-          handover_note: opts?.handoverNote || "",
+          handover_note: attachedHandover,
           mode: "chat",
           previous,
           history,
@@ -840,11 +1047,25 @@ function App() {
           } else if (parsed.event === "done" && validAnswer(payload.answer)) {
             completed = true;
             const finalAnswer = payload.answer;
-            const persistedTitle =
-              typeof payload.title === "string" && payload.title.trim()
-                ? payload.title
-                : undefined;
-            updateStreamingTurn(() => finalAnswer, persistedTitle);
+            updateStreamingTurn(() => finalAnswer, {
+              title:
+                typeof payload.title === "string" && payload.title.trim()
+                  ? payload.title
+                  : undefined,
+              stockCode:
+                typeof payload.stock_code === "string" && payload.stock_code.trim()
+                  ? payload.stock_code
+                  : undefined,
+              stockName:
+                typeof payload.stock_name === "string" && payload.stock_name.trim()
+                  ? payload.stock_name
+                  : undefined,
+              sourceScene:
+                typeof payload.source_scene === "string" &&
+                payload.source_scene.trim()
+                  ? payload.source_scene
+                  : undefined,
+            });
           } else if (
             parsed.event === "error" &&
             typeof payload.error === "string"
@@ -937,15 +1158,29 @@ function App() {
         </button>
         <div className="nav-group">
           <button
+            className={`nav ${showRadar ? "active" : ""}`}
+            onClick={() => switchChat(active, false, false, !showRadar)}
+          >
+            <Radar size={15} />
+            实战看板 <small>实时</small>
+          </button>
+          <button
+            className={`nav ${showPools ? "active" : ""}`}
+            onClick={() => switchChat(active, false, false, false, !showPools)}
+          >
+            <Layers size={15} />
+            三日票池 <small>{poolCount ?? "—"}</small>
+          </button>
+          <button
             className={`nav ${library ? "active" : ""}`}
-            onClick={() => switchChat(active, !library, false)}
+            onClick={() => switchChat(active, !library, false, false)}
           >
             <LibraryBig size={15} />
             思想体系 <small>{catalog.length}</small>
           </button>
           <button
             className={`nav ${showMemory ? "active" : ""}`}
-            onClick={() => switchChat(active, false, !showMemory)}
+            onClick={() => switchChat(active, false, !showMemory, false, false)}
           >
             <Brain size={15} />
             长期记忆 <small>{memories.length}</small>
@@ -997,19 +1232,128 @@ function App() {
             if (visibleChats.length > 0 && matchedChats.length === 0) {
               return <small>没有包含「{filter.trim()}」的会话</small>;
             }
-            return matchedChats.map((c) => (
-              <button
-                key={c.id}
-                className={
-                  active === c.id && !library && !showMemory ? "active" : ""
-                }
-                onClick={() => switchChat(c.id)}
-              >
-                <MessageCircle size={15} />
-                <span>{chatLabel(c)}</span>
-                <small>{c.turns.length}</small>
-              </button>
-            ));
+            return matchedChats.map((c) => {
+              const isActiveRow =
+                active === c.id && !library && !showMemory && !showRadar && !showPools;
+              const isEditingRow = sidebarEditId === c.id;
+              const isDeletingRow = sidebarDeleteId === c.id;
+
+              if (isEditingRow) {
+                return (
+                  <div key={c.id} className="history-row editing">
+                    <input
+                      maxLength={60}
+                      value={sidebarTitleDraft}
+                      aria-label="编辑会话名称"
+                      onChange={(e) => setSidebarTitleDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void renameChatById(c.id, sidebarTitleDraft);
+                        } else if (e.key === "Escape") {
+                          setSidebarEditId("");
+                        }
+                      }}
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      className="history-act confirm"
+                      aria-label="保存会话名称"
+                      disabled={operating}
+                      onClick={() => void renameChatById(c.id, sidebarTitleDraft)}
+                    >
+                      <Check size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="history-act"
+                      aria-label="取消重命名"
+                      onClick={() => setSidebarEditId("")}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={c.id}
+                  className={`history-row ${isActiveRow ? "active" : ""} ${isDeletingRow ? "confirming" : ""}`}
+                >
+                  <button
+                    type="button"
+                    className="history-open"
+                    onClick={() => {
+                      setSidebarDeleteId("");
+                      switchChat(c.id);
+                    }}
+                  >
+                    <MessageCircle size={15} />
+                    <span>{chatLabel(c)}</span>
+                  </button>
+                  {isDeletingRow ? (
+                    <div className="history-ops visible">
+                      <button
+                        type="button"
+                        className="history-act danger"
+                        title="确认删除该会话"
+                        aria-label="确认删除该会话"
+                        disabled={operating}
+                        onClick={() => void deleteChatById(c.id)}
+                      >
+                        <Check size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="history-act"
+                        title="取消删除"
+                        aria-label="取消删除"
+                        onClick={() => setSidebarDeleteId("")}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <small className="history-count">{c.turns.length}</small>
+                      <div className="history-ops">
+                        <button
+                          type="button"
+                          className="history-act"
+                          title="编辑会话名称"
+                          aria-label="编辑会话名称"
+                          disabled={operating}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSidebarDeleteId("");
+                            setSidebarEditId(c.id);
+                            setSidebarTitleDraft(chatLabel(c));
+                          }}
+                        >
+                          <Pencil size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="history-act danger-hover"
+                          title="删除会话"
+                          aria-label="删除会话"
+                          disabled={operating}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSidebarEditId("");
+                            setSidebarDeleteId(c.id);
+                          }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            });
           })()}
         </div>
         <div className="local">
@@ -1018,7 +1362,7 @@ function App() {
         </div>
       </aside>
       <main>
-        <header>
+        <header className={showPools ? "pool-app-header" : undefined}>
           <button
             className="desktop"
             aria-label="切换侧栏"
@@ -1034,23 +1378,39 @@ function App() {
             <Menu />
           </button>
           <span className="crumb-root">股道研习室</span>
-          <span>/</span>
+          <span className="crumb-divider">/</span>
           <span className="crumb-master">{currentMaster.name}</span>
-          <span>/</span>
+          <span className="crumb-divider">/</span>
           <span className="crumb-title">
-            {showMemory
-              ? "长期记忆"
-              : library
-                ? "思想体系"
-                : chat
-                  ? chatLabel(chat)
-                  : "新对话"}
+            {showRadar
+              ? "实战看板"
+              : showPools
+                ? "三日票池"
+                : showMemory
+                  ? "长期记忆"
+                  : library
+                    ? "思想体系"
+                    : chat
+                      ? chatLabel(chat)
+                      : "新对话"}
           </span>
           <div className="header-actions">
-            {(library || showMemory) && (
+            {!showRadar && !showPools && !library && !showMemory && activeChatStock && (
+              <button
+                className="stock-jump-pill"
+                title="跳转到实战看板并定位高亮该股票卡片"
+                onClick={() =>
+                  jumpToRadarStock(activeChatStock.code, activeChatStock.name)
+                }
+              >
+                <Radar size={13} />
+                看板定位 · {activeChatStock.name}({activeChatStock.code})
+              </button>
+            )}
+            {(library || showMemory || showRadar || showPools) && (
               <button
                 className="directory"
-                onClick={() => switchChat(active, false, false)}
+                onClick={() => switchChat(active, false, false, false, false)}
               >
                 <ArrowLeft size={14} />
                 返回对话
@@ -1111,8 +1471,24 @@ function App() {
           </div>
         </header>
         <div className="scroll" ref={scrollRef} onScroll={handleScroll}>
-          <div className="page">
-            {showMemory ? (
+          <div className={`page ${showRadar || showPools ? "radar-wide" : ""}`}>
+            {showRadar ? (
+              <RadarPanel
+                masterId={currentMaster.id}
+                masterName={currentMaster.name}
+                linkedSessions={linkedSessionsByStock}
+                focusStock={radarFocus}
+                onDiscussStock={openStockFromRadar}
+              />
+            ) : showPools ? (
+              <ThreeDayPoolPanel
+                masterId={currentMaster.id}
+                boardScope={poolBoardScope}
+                onBoardScopeChange={changePoolBoardScope}
+                onDiscussStock={openStockFromRadar}
+                onActiveCount={setPoolCount}
+              />
+            ) : showMemory ? (
               <section className="library memory-panel">
                 <h1>跨会话长期记忆</h1>
                 <p>
@@ -1291,7 +1667,42 @@ function App() {
             )}
           </div>
         </div>
-        <footer>
+        {!showRadar && !showPools && (
+          <footer>
+            {pendingRadarCtx && chat?.id === pendingRadarCtx.chatId && (
+              <div className="radar-pending-ctx">
+                <Radar size={13} />
+                <span>
+                  已带入{pendingRadarCtx.sceneLabel ?? "看板最新盘面"}：{pendingRadarCtx.name}（
+                  {pendingRadarCtx.code}）
+                  {pendingRadarCtx.capturedAt
+                    ? ` · ${pendingRadarCtx.capturedAt}`
+                    : ""}
+                  ，直接提问会自动附带
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void ask(
+                      `结合刚同步的这份最新盘面，帮我更新一下 ${pendingRadarCtx.name}（${pendingRadarCtx.code}）接下来的强弱观察点和应对策略。`,
+                      "chat",
+                      { handoverNote: pendingRadarCtx.handoverNote },
+                    )
+                  }
+                >
+                  一键追问最新走势
+                </button>
+                <button
+                  type="button"
+                  className="close-ctx"
+                  aria-label="清除附带盘面"
+                  onClick={() => setPendingRadarCtx(null)}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            )}
           {chat && (
             <div className="manage">
               <span className="saved-badge">
@@ -1423,6 +1834,7 @@ function App() {
             </div>
           </form>
         </footer>
+        )}
       </main>
     </div>
   );
