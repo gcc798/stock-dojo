@@ -13,8 +13,11 @@ import (
 
 	"stock-dojo/internal/agent"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/radar"
+	"stock-dojo/internal/radarjobs"
 	"stock-dojo/internal/retrieval"
 	"stock-dojo/internal/tsstore"
+	"stock-dojo/internal/utils"
 )
 
 //go:embed web/dist
@@ -60,7 +63,7 @@ func run() error {
 		defer tsDB.Close()
 	}
 
-	// 2：加载磁盘技能目录、装配本机向量编码器（内置种子模式下跳过 Python 编码器直接走 FTS5）、免费行情客户端与只读单例 Runtime。
+	// 2：加载磁盘技能目录、装配本机向量编码器（内置种子模式下跳过 Python 编码器直接走 FTS5）、免费行情客户端、实战看板引擎与只读单例 Runtime。
 	var encoder *retrieval.Encoder
 	if ka.DataDir != "" && ka.DataDir != "built-in-seed" {
 		encoder = &retrieval.Encoder{DataDir: ka.DataDir}
@@ -71,6 +74,50 @@ func run() error {
 		marketClient.SetFuyaoAPIKey(mktCfg.FuyaoAPIKey)
 		slog.Info("已启用同花顺扶摇官方行情主源", "fallback", "eastmoney+tencent")
 	}
+	radarSvc := &radar.Service{
+		Masters:       ka.Masters,
+		MarketClient:  marketClient,
+		Registry:      db,
+		Watchlist:     db,
+		ThreeDayPools: db,
+		Portfolio:     db,
+		RadarStore:    db,
+		Repo:          db,
+		Encoder:       encoder,
+		TSStore:       tsDB,
+		Inference:     inference,
+		Profiles:      radar.NewProfileLoader("masters"),
+	}
+	getEnv, err := loadDotEnv(".env")
+	if err != nil {
+		return err
+	}
+	jobConfig, err := radarjobs.LoadConfig(getEnv("RADAR_JOBS_CONFIG", ""))
+	if err != nil {
+		return err
+	}
+	master := ka.Masters.Resolve(jobConfig.MasterID)
+	if jobConfig.Enabled && jobConfig.MasterID != "" && master.ID != jobConfig.MasterID {
+		return errors.New("RADAR_JOBS_CONFIG 中的大师不存在")
+	}
+	jobConfig.MasterID = master.ID
+	marketClient.SetBreakerConfig(jobConfig.MarketBreaker)
+	radarSvc.ModelBreaker = &utils.Breaker{Config: jobConfig.ModelBreaker}
+	notifier, err := radarjobs.NewFeishu(jobConfig, db, getEnv("FEISHU_APP_ID", ""), getEnv("FEISHU_APP_SECRET", ""), getEnv("FEISHU_RADAR_OPEN_ID", ""))
+	if err != nil {
+		return err
+	}
+	if notifier != nil {
+		radarSvc.SaveReviewedReport = notifier.SaveReview
+	}
+	jobs := radarjobs.New(ctx, radarSvc, jobConfig)
+	defer jobs.Close()
+	if notifier != nil {
+		stopNotifier := notifier.Start(ctx)
+		defer stopNotifier()
+	}
+	stopRadarSchedule := jobs.Start(jobConfig, marketClient)
+	defer stopRadarSchedule()
 	skills, err := agent.LoadSkillsDir("skills", true)
 	if err != nil {
 		return err
@@ -104,24 +151,27 @@ func run() error {
 	server := http.Server{
 		Addr: listenAddr(),
 		Handler: newRouter(serverDeps{
-			Store:        db,
-			Watchlist:    db,
-			Portfolio:    db,
-			RadarStore:   db,
-			MarketClient: marketClient,
-			TSStore:      tsDB,
-			Pools:        buildPoolService(db, marketClient, ka.Masters, encoder, inference),
-			Catalog:      ka.Catalog,
-			Masters:      ka.Masters,
-			Mind:         ka.Mind,
-			Topics:       ka.Topics,
-			Count:        len(ka.Rows),
-			Encoder:      encoder,
-			Inference:    inference,
-			Tools:        tools,
-			Skills:       skills,
-			Runtime:      runtime,
-			ContextMgr:   contextMgr,
+			Store:         db,
+			Watchlist:     db,
+			Portfolio:     db,
+			RadarStore:    db,
+			MarketClient:  marketClient,
+			TSStore:       tsDB,
+			Radar:         radarSvc,
+			RadarJobs:     jobs,
+			RadarNotifier: notifier,
+			Pools:         buildPoolService(db, marketClient, ka.Masters, encoder, inference),
+			Catalog:       ka.Catalog,
+			Masters:       ka.Masters,
+			Mind:          ka.Mind,
+			Topics:        ka.Topics,
+			Count:         len(ka.Rows),
+			Encoder:       encoder,
+			Inference:     inference,
+			Tools:         tools,
+			Skills:        skills,
+			Runtime:       runtime,
+			ContextMgr:    contextMgr,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

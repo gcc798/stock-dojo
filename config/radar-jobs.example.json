@@ -1,0 +1,20 @@
+{
+  "enabled": false,
+  "master_id": "laiquyouxin",
+  "collect_interval_seconds": 180,
+  "collect_windows": [
+    { "start": "09:30", "end": "11:30" },
+    { "start": "13:00", "end": "15:00" }
+  ],
+  "collect_at": ["09:26", "15:05"],
+  "review_at": ["09:35", "10:15", "14:30"],
+  "review_interval_minutes": 0,
+  "snapshot_max_age_seconds": 360,
+  "poll_interval_seconds": 10,
+  "review_on_new_candidates": true,
+  "review_cooldown_seconds": 300,
+  "market_breaker": { "failures": 3, "cooldown_seconds": 60 },
+  "model_breaker": { "failures": 2, "cooldown_seconds": 300 },
+  "feishu_breaker": { "failures": 3, "cooldown_seconds": 60 },
+  "feishu": { "enabled": false, "dashboard_url": "", "retry_window_seconds": 300 }
+}
