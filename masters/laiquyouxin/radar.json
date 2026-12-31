@@ -1,0 +1,81 @@
+{
+  "version": "1.0",
+  "style_summary": "自上而下看大盘与情绪周期，聚焦当日主线题材前排核心、盘中承接转强及主线趋势低吸机会，严控高位缩量加速与跟风杂毛风险。",
+  "sources": [
+    "zt_pool",
+    "zb_pool",
+    "strong_pool",
+    "hot_sectors",
+    "amount_top",
+    "main_flow_top",
+    "momentum_top"
+  ],
+  "hard_filters": {
+    "exclude_st": true,
+    "min_est_daily_amount_yi": 2.5,
+    "min_turnover_pct": 2.0,
+    "max_turnover_pct": 45.0,
+    "min_pct_chg": -6.5,
+    "max_pct_chg": 21.0,
+    "exclude_one_word_limit_up": false
+  },
+  "tracks": [
+    {
+      "id": "mainline_leader",
+      "name": "主线前排 / 节点核心",
+      "description": "主线题材聚集度高、板块相对地位领先、连板或高辨识度核心标的，适合观察龙头定调与卡位晋级。",
+      "quota": 6,
+      "ideal_turnover_min": 5.0,
+      "ideal_turnover_max": 25.0,
+      "ideal_pct_min": 4.0,
+      "ideal_pct_max": 20.5,
+      "weights": {
+        "sector_limit_up_density": 0.24,
+        "sector_rank_score": 0.16,
+        "relative_strength_vs_sector": 0.22,
+        "board_height_and_seal": 0.22,
+        "recent_activity_15d": 0.16
+      }
+    },
+    {
+      "id": "intraday_momentum",
+      "name": "盘中承接 / 资金异动",
+      "description": "站稳分时均价上方、盘中折算量能显著放大且获主力净流入的强势承接标的，关注分歧转一致确认。",
+      "quota": 5,
+      "ideal_turnover_min": 5.0,
+      "ideal_turnover_max": 22.0,
+      "ideal_pct_min": 2.0,
+      "ideal_pct_max": 12.0,
+      "weights": {
+        "intraday_vwap_strength": 0.28,
+        "est_volume_ratio_5d": 0.22,
+        "main_fund_flow": 0.22,
+        "sector_rank_score": 0.16,
+        "turnover_health": 0.12
+      }
+    },
+    {
+      "id": "trend_low_buy",
+      "name": "主线趋势 / 平台低吸",
+      "description": "近半月持续活跃、仍处主流题材或趋势多头结构内、日内回踩或温和放量承接的低吸观察池。",
+      "quota": 5,
+      "ideal_turnover_min": 3.0,
+      "ideal_turnover_max": 16.0,
+      "ideal_pct_min": -3.5,
+      "ideal_pct_max": 5.5,
+      "weights": {
+        "ma_trend_structure": 0.26,
+        "pullback_shrink_volume": 0.26,
+        "recent_activity_15d": 0.20,
+        "sector_rank_score": 0.16,
+        "intraday_vwap_strength": 0.12
+      }
+    }
+  ],
+  "knowledge_queries": [
+    "情绪周期 主线题材 前排 龙头 市场地位",
+    "炸板六原则 分歧转一致 承接 量价背离",
+    "六种低吸 平台修复 趋势起涨点 三日选股"
+  ],
+  "ai_guidance": "严格按来去由心四层大局观（大盘→情绪周期→主线题材阶段→个股地位与量价承接）做实战推演；对未持仓标的绝不谈止损，只给走强确认点与放弃条件；对已持仓自选结合成本与盘面强弱给出持有/减仓/破位防守观察点；绝不承诺盈利或虚构目标价。"
+}
