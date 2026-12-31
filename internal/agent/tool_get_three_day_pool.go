@@ -1,0 +1,76 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"stock-dojo/internal/pools"
+	"stock-dojo/internal/store"
+)
+
+// poolReadTool 读取既有三日票池，查询不会触发同步或外部行情。
+type poolReadTool struct{ service *pools.Service }
+
+func (*poolReadTool) Name() string { return "get_three_day_pool" }
+
+func (*poolReadTool) Description() string {
+	return "读取三日票池本地归档或动态留存池，默认沪深主板。查询结果仅代表最近已同步数据。"
+}
+
+func (*poolReadTool) Parameters() map[string]any {
+	return map[string]any{"type": "object", "properties": map[string]any{
+		"kind":       map[string]any{"type": "string", "enum": []string{"zt", "zb", "db", "rolling", "overview"}, "description": "涨停、炸板、断板、动态留存或摘要"},
+		"date":       map[string]string{"type": "string", "description": "YYYY-MM-DD 或 all，逐日名单默认近三日合并"},
+		"board":      map[string]any{"type": "string", "enum": []string{string(pools.MainBoards), string(pools.AllBoards)}},
+		"include_st": map[string]string{"type": "boolean", "description": "只在用户明确要求看 ST 时开启；全部板块不自动包含 ST"},
+	}}
+}
+
+func (t *poolReadTool) Execute(ctx context.Context, raw json.RawMessage, _ *RunState) (ToolResult, error) {
+	var args struct {
+		Kind      string           `json:"kind"`
+		Date      string           `json:"date"`
+		Board     pools.BoardScope `json:"board"`
+		IncludeST bool             `json:"include_st"`
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return ToolResult{}, err
+	}
+	if args.Board == "" {
+		args.Board = pools.MainBoards
+	}
+	if args.Board != pools.MainBoards && args.Board != pools.AllBoards {
+		return ToolResult{}, errors.New("板块范围无效")
+	}
+	options := pools.ReadOptions{Board: args.Board, IncludeST: args.IncludeST}
+	if args.Kind == "" || args.Kind == "overview" || args.Kind == "rolling" {
+		view, err := t.service.ReadOverview(ctx, args.Kind != "rolling", options)
+		if err != nil {
+			return ToolResult{}, err
+		}
+		view.Rolling = slices.DeleteFunc(view.Rolling, func(row pools.RollingView) bool { return row.Status != store.PoolActive })
+		total := len(view.Rolling)
+		view.Rolling = view.Rolling[:min(total, 20)]
+		return poolResult(view, total)
+	}
+	if args.Date == "" {
+		args.Date = "all"
+	}
+	if !store.ValidPoolType(args.Kind) || args.Date != "all" && !store.ValidPoolDate(args.Date) {
+		return ToolResult{}, errors.New("票池类型或日期无效")
+	}
+	list, err := t.service.ReadDaily(ctx, args.Date, args.Kind, options)
+	if err != nil {
+		return ToolResult{}, err
+	}
+	return poolResult(list[:min(len(list), 20)], len(list))
+}
+
+func poolResult(value any, total int) (ToolResult, error) {
+	raw, err := json.Marshal(map[string]any{"items": value, "total_rows": total, "limit": 20})
+	if err != nil {
+		return ToolResult{}, err
+	}
+	return ToolResult{Content: string(raw)}, nil
+}

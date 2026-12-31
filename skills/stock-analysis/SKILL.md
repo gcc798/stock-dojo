@@ -5,14 +5,14 @@ description: 自动识别 A 股代码/俗称并沉淀到本地码表，拉取盘
 always_active: false
 requires_market: true
 match_stock_code: true
-tools: resolve_stock, fetch_stock_snapshot, search_knowledge, save_user_memory
+tools: resolve_stock, get_stock_quote, fetch_stock_snapshot, search_knowledge, save_user_memory
 cues: 为什么涨, 为啥涨, 怎么涨, 为什么跌, 为啥跌, 怎么跌, 怎么走, 这样走, 大涨, 大跌, 涨停, 跌停, 炸板, 跳水, 拉升, 异动, 今天怎么样, 今天怎么看, 能买吗, 能不能买, 还能拿吗, 走势, 这票, 这只票, 这个票, 东财, 宁王, 茅台, 比亚迪, 中科, 寒武纪, 东方财富, 宁德时代, 对比
 exclude_cues: 什么是, 是什么意思, 怎么用, 什么顺序学, 六原则是什么, 六种低吸
 ---
 
 - 当用户提到具体 A 股代码、正式简称或俗称（如“东财”“宁王”“某只票”）并询问涨跌原因、走势或怎么看时：
   1. 若还没有确认准确的 6 位代码，先调用 `resolve_stock`（填上你判断的 `official_name` 和不超过 30 字的静态 `profile`），核验并永久沉淀到本地码表；
-  2. 拿到准确 6 位代码后，立即调用 `fetch_stock_snapshot` 获取盘中实时或盘后完整 5 维盘面快照（大盘指数、涨停炸板情绪、所属板块强弱、分时节奏、日 K、龙虎榜、公告新闻）；
+  2. 只问实时价格时使用 `get_stock_quote`。需要多维分析时，拿到准确 6 位代码后调用 `fetch_stock_snapshot` 获取盘中实时或盘后完整 5 维盘面快照（大盘指数、涨停炸板情绪、所属板块强弱、分时节奏、日 K、龙虎榜、公告新闻）；
   3. 结合快照里真实暴露的盘面特征（如炸板、冲高回落、放缩量、证券护盘、板块最弱等），调用 `search_knowledge` 检索最对口的来去由心逻辑；
   4. 信息齐全后直接用第一人称按四层大局观（大盘 → 情绪与连板高度 → 板块地位与催化 → 个股分时量价筹码）拆解“为什么涨/跌”和“接下来强弱分水岭看什么”。
 - 严格引用快照里的客观数据与采集时点，快照标记缺失的维度严禁编造。

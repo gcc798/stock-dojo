@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -24,7 +23,6 @@ const (
 	maxReplyTokens         = 2048 // 单步模型生成的最大输出 Token 数
 	maxHistoryMessages     = 12   // 送入模型的最近历史消息条数上限（约 6 轮）
 	maxHistoryMessageRunes = 1500 // 单条历史消息进入上下文的最大字符数
-	maxLogArgRunes         = 90   // 终端日志中打印工具参数的最大字符数
 )
 
 // Runtime 封装零框架 Agent 运行时：路由 Skill → 执行流式 Tool Calling 循环 → 输出最终答复。
@@ -94,7 +92,7 @@ func (rt *Runtime) Run(ctx context.Context, req Request, sink EventSink) (knowle
 	state.MasterName = master.Name
 	matchedSkills, allowedTools := rt.Skills.Match(req.Question, req.History)
 	// 始终向模型开放本机只读持仓流水工具与看板大局观快照工具（若已注册），支持任意会话自由跨股复盘与对比。
-	for _, alwaysTool := range []string{"get_my_portfolio", "get_radar_snapshot"} {
+	for _, alwaysTool := range []string{"get_my_portfolio", "get_radar_snapshot", "get_three_day_pool"} {
 		if _, ok := rt.Tools.Get(alwaysTool); ok && !slices.Contains(allowedTools, alwaysTool) {
 			allowedTools = append(allowedTools, alwaysTool)
 		}
@@ -180,9 +178,15 @@ func (rt *Runtime) runToolLoop(
 		isLastStep := step == maxSteps-1
 		var stepTools []retrieval.ToolSpec
 		if !isLastStep {
-			// 合并初始技能授权的工具与本轮 load_skill 动态解锁的工具。
+			// 冻结本步已公开的工具；本步新加载的技能在下一步才生效。
 			allowed := mergeToolNames(baseAllowedTools, state.UnlockedToolsSnapshot())
-			stepTools = rt.Tools.Specs(allowed)
+			if len(allowed) > 0 {
+				stepTools = rt.Tools.Specs(allowed)
+			}
+		}
+		stepAllowed := make([]string, 0, len(stepTools))
+		for _, spec := range stepTools {
+			stepAllowed = append(stepAllowed, spec.Name)
 		}
 
 		stepStart := time.Now()
@@ -215,7 +219,7 @@ func (rt *Runtime) runToolLoop(
 				return knowledge.Answer{}, false, err
 			}
 			slog.Warn("模型调用失败，改走离线兜底", "req_id", state.RequestID, "provider", inference.Provider, "step", step+1, "error", err)
-			return rt.fallbackAnswer(ctx, req, state, emit), true, nil
+			return rt.fallbackAnswer(ctx, req, state, recorder, emit), true, nil
 		}
 
 		// 若本步无工具调用，说明模型已输出最终回答，直接收尾。
@@ -255,8 +259,8 @@ func (rt *Runtime) runToolLoop(
 			ToolCalls:        res.ToolCalls,
 		})
 
-		// 2：并发执行本步请求的全部原子工具，提升多源行情与知识库联动速度。
-		results := rt.executeToolCallsParallel(ctx, res.ToolCalls, state, recorder)
+		// 2：按本步白名单执行，回执顺序保持与模型调用一致。
+		results := rt.executeModelTools(ctx, res.ToolCalls, stepAllowed, state, recorder)
 		for i, tc := range res.ToolCalls {
 			messages = append(messages, retrieval.AgentMessage{
 				Role:       "tool",
@@ -270,34 +274,7 @@ func (rt *Runtime) runToolLoop(
 		emit(Event{Kind: EventStatus, Label: "正在思考…"})
 	}
 
-	return rt.fallbackAnswer(ctx, req, state, emit), true, nil
-}
-
-// executeToolCallsParallel 并发调用单步内的多个 Tool，任何单个工具失败都转换为清晰观察文本交还模型处理。
-func (rt *Runtime) executeToolCallsParallel(ctx context.Context, calls []retrieval.ToolCall, state *RunState, recorder *TraceRecorder) []string {
-	out := make([]string, len(calls))
-	var wg sync.WaitGroup
-	for i, tc := range calls {
-		wg.Add(1)
-		go func(idx int, call retrieval.ToolCall) {
-			defer wg.Done()
-			started := time.Now()
-			res, err := rt.Tools.Execute(ctx, call.Name, json.RawMessage(call.Arguments), state)
-			elapsed := time.Since(started).Milliseconds()
-			if err != nil {
-				slog.Warn("工具执行失败", "req_id", state.RequestID, "tool", call.Name, "duration", fmt.Sprintf("%dms", elapsed), "args", compactArgs(call.Arguments), "error", err)
-				errText := fmt.Sprintf("工具 %s 执行失败：%v", call.Name, err)
-				out[idx] = errText
-				recorder.RecordToolCall(call.Name, started, call.Arguments, errText, err)
-				return
-			}
-			slog.Info("工具执行完成", "req_id", state.RequestID, "tool", call.Name, "duration", fmt.Sprintf("%dms", elapsed), "args", compactArgs(call.Arguments), "result_chars", utf8.RuneCountInString(res.Content))
-			out[idx] = res.Content
-			recorder.RecordToolCall(call.Name, started, call.Arguments, res.Content, nil)
-		}(i, tc)
-	}
-	wg.Wait()
-	return out
+	return rt.fallbackAnswer(ctx, req, state, recorder, emit), true, nil
 }
 
 // runWithDeterministicPlan 在本地 Ollama 等非强 Function Calling 供应商下，复用同一套 ToolRegistry 完成取证与流式生成。
@@ -314,11 +291,13 @@ func (rt *Runtime) runWithDeterministicPlan(
 
 	// 1：若存在明确 6 位股票代码且注册了行情工具，先走 fetch_stock_snapshot。
 	if code := market.ExtractCode(req.Question); code != "" {
-		if _, hasFetch := rt.Tools.Get("fetch_stock_snapshot"); hasFetch {
+		toolName := "fetch_stock_snapshot"
+		if asksOnlyQuote(req.Question) {
+			toolName = "get_stock_quote"
+		}
+		if _, hasFetch := rt.Tools.Get(toolName); hasFetch {
 			args, _ := json.Marshal(map[string]string{"code": code})
-			tStart := time.Now()
-			res, err := rt.Tools.Execute(ctx, "fetch_stock_snapshot", args, state)
-			recorder.RecordToolCall("fetch_stock_snapshot", tStart, string(args), res.Content, err)
+			res, err := rt.executeTool(ctx, retrieval.ToolCall{Name: toolName, Arguments: string(args)}, state, recorder)
 			if err == nil && res.Content != "" {
 				observations = append(observations, res.Content)
 			}
@@ -334,9 +313,7 @@ func (rt *Runtime) runWithDeterministicPlan(
 		searchQuery = market.BuildKnowledgeQuery(searchQuery, snap)
 	}
 	searchArgs, _ := json.Marshal(map[string]string{"query": searchQuery})
-	kStart := time.Now()
-	res, err := rt.Tools.Execute(ctx, "search_knowledge", searchArgs, state)
-	recorder.RecordToolCall("search_knowledge", kStart, string(searchArgs), res.Content, err)
+	res, err := rt.executeTool(ctx, retrieval.ToolCall{Name: "search_knowledge", Arguments: string(searchArgs)}, state, recorder)
 	if err == nil && res.Content != "" {
 		observations = append(observations, res.Content)
 	}
@@ -410,7 +387,7 @@ func (rt *Runtime) runWithDeterministicPlan(
 			return knowledge.Answer{}, false, err
 		}
 		slog.Warn("本地模型失败，改走离线兜底", "req_id", state.RequestID, "provider", inference.Provider, "error", err)
-		return rt.fallbackAnswer(ctx, req, state, emit), true, nil
+		return rt.fallbackAnswer(ctx, req, state, recorder, emit), true, nil
 	}
 	answer := rt.assembleAnswer(text, state)
 	emit(Event{Kind: EventDone, Answer: &answer, Fallback: false})
@@ -427,24 +404,13 @@ func skillIDs(skills []Skill) []string {
 	return out
 }
 
-func compactArgs(raw string) string {
-	s := strings.Join(strings.Fields(strings.TrimSpace(raw)), " ")
-	runes := []rune(s)
-	if len(runes) <= maxLogArgRunes {
-		return s
-	}
-	return string(runes[:maxLogArgRunes]) + "…"
-}
-
 // fallbackAnswer 在推理模型异常时使用本地已召回（或补召回）的专题与原文生成可读的离线兜底答复。
-func (rt *Runtime) fallbackAnswer(ctx context.Context, req Request, state *RunState, emit EventSink) knowledge.Answer {
+func (rt *Runtime) fallbackAnswer(ctx context.Context, req Request, state *RunState, recorder *TraceRecorder, emit EventSink) knowledge.Answer {
 	// 若降级前尚未执行过知识检索，补一次本地离线检索确保降级答复仍有依据。
 	_, topics, sources, snap := state.SnapshotMeta()
 	if len(sources) == 0 && len(topics) == 0 {
 		args, _ := json.Marshal(map[string]string{"query": req.Question})
-		if _, err := rt.Tools.Execute(ctx, "search_knowledge", args, state); err != nil {
-			slog.Warn("离线兜底知识检索失败", "req_id", state.RequestID, "error", err)
-		}
+		_, _ = rt.executeTool(ctx, retrieval.ToolCall{Name: "search_knowledge", Arguments: string(args)}, state, recorder)
 		_, topics, sources, snap = state.SnapshotMeta()
 	}
 	rt.emitMeta(state, emit)
@@ -610,7 +576,7 @@ func buildAgentSystemPrompt(mind knowledge.Mind, memories []knowledge.MemoryItem
 	b.WriteString("\n## 实盘账户与跨股对话准则\n")
 	b.WriteString("- 若上下文已提供「用户真实实盘账户与持仓/自选实时快照」，代表你已准确掌握老铁当前的账户总资金、持仓股、T+1 可用/锁仓手数、持仓均价/含费摊薄成本及自选列表，请直接基于这些真实数据作答，严禁反问老铁是否持仓、成本多少或能不能卖。\n")
 	b.WriteString("- 即使本会话由实战看板某只股票发起，也绝不局限于单只股票：老铁随时可以在同一会话中追问其他持仓、自选观察、今日已清仓标的或跨股对比仓位，请结合完整账户组合视角给出建议。\n")
-	b.WriteString("- 当老铁要求复盘具体某笔买卖时机、核对逐笔成交细节时，调用 `get_my_portfolio` 获取精确到秒的交易流水；当需要全市场情绪周期、连板天梯与领涨主线板块时，调用 `get_radar_snapshot`；当需要某只股票当下最新盘面与分时时，调用 `fetch_stock_snapshot`。若最新工具结果与更早轮次盘面存在时间差，一律以最新数据为准。\n")
+	b.WriteString("- 当老铁要求复盘具体某笔买卖时机、核对逐笔成交细节时，调用 `get_my_portfolio` 获取精确到秒的交易流水；当需要全市场情绪周期、连板天梯与领涨主线板块时，调用 `get_radar_snapshot`；只问最新价格时调用 `get_stock_quote`；需要某只股票的多维盘面与分时时，调用 `fetch_stock_snapshot`。若最新工具结果与更早轮次盘面存在时间差，一律以最新数据为准。\n")
 
 	b.WriteString("\n## 输出格式\n")
 	b.WriteString("- 直接用自然流畅的第一人称中文回答，可适当使用小标题、加粗和简洁列表；不要输出 JSON，不要在正文中写片段编号或机械提及工具名称。\n")

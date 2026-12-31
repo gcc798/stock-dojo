@@ -242,13 +242,18 @@ func TestDiskSkillsAndMemoryRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("加载磁盘 skills 目录失败：%v", err)
 	}
-	if len(skills.All()) != 3 {
-		t.Fatalf("期望加载 3 个磁盘技能，实际 %d", len(skills.All()))
+	if len(skills.All()) != 4 {
+		t.Fatalf("期望加载 4 个磁盘技能，实际 %d", len(skills.All()))
 	}
 	matched, tools := skills.Match("帮我看看 300059 今天为什么跌？", nil)
 	if len(matched) != 3 || !slices.Contains(tools, "fetch_stock_snapshot") {
 		t.Fatalf("磁盘技能按需路由异常：matched=%d tools=%v", len(matched), tools)
 	}
+	_, externalTools := skills.Match("美联储的最新快讯", nil)
+	if !slices.Contains(externalTools, "get_external_market") {
+		t.Fatalf("财经事件未匹配金十查询工具: %v", externalTools)
+	}
+
 	for _, s := range matched {
 		resolved, err := skills.Resolve(s)
 		if err != nil || strings.TrimSpace(resolved.Instructions) == "" {
