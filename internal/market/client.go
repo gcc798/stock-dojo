@@ -14,26 +14,100 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"stock-dojo/internal/utils"
 )
 
 // 行情客户端超时、缓存周期与拉取条数常量。
 const (
-	marketHTTPTimeout      = 6 * time.Second  // 单次外部行情 HTTP 请求超时上限
-	maxMarketResponseBytes = 2 << 20          // 单次行情响应体最大读取字节数（2 MiB）
-	intradaySnapshotTTL    = 45 * time.Second // 盘中或午休阶段的个股快照内存缓存时长
-	closedSnapshotTTL      = 8 * time.Minute  // 盘后收盘阶段的个股快照内存缓存时长
-	defaultRecentBarDays   = 20               // 默认拉取并展示的近期日 K 线交易日数
-	minCachedBarThreshold  = 15               // 本地已缓存日 K 达到该天数后改为增量拉取
-	incrementalBarDays     = 5                // 增量拉取最近交易日的 K 线天数
-	maxStoredConcepts      = 6                // 回写本地码表时最多保留的核心概念数量
+	marketHTTPTimeout        = 6 * time.Second  // 单次外部行情 HTTP 请求超时上限
+	maxMarketResponseBytes   = 2 << 20          // 单次行情响应体最大读取字节数（2 MiB）
+	intradaySnapshotTTL      = 45 * time.Second // 盘中或午休阶段的个股快照内存缓存时长
+	closedSnapshotTTL        = 8 * time.Minute  // 盘后收盘阶段的个股快照内存缓存时长
+	defaultRecentBarDays     = 20               // 默认拉取并展示的近期日 K 线交易日数
+	minCachedBarThreshold    = 15               // 本地已缓存日 K 达到该天数后改为增量拉取
+	incrementalBarDays       = 5                // 增量拉取最近交易日的 K 线天数
+	maxStoredConcepts        = 6                // 回写本地码表时最多保留的核心概念数量
+	defaultMarketHTTPWorkers = 8                // 面向第三方公开行情源的全局最大并发度
+	defaultMarketHTTPGap     = 15 * time.Millisecond
 )
 
-// Client 聚合免费公开 A 股接口（东方财富为主源、腾讯为备源），并提供短周期内存缓存。
+// Client 聚合免费公开 A 股接口（东方财富为主源、腾讯为备源）及可选同花顺扶摇官方主源，并提供短周期内存缓存、有界并发池与调用耗时观测。
 type Client struct {
-	httpClient *http.Client              // 带超时控制的行情 HTTP 客户端
-	mu         sync.Mutex                // 保护内存缓存读写的互斥锁
-	snapCache  map[string]cachedSnapshot // 个股多维快照短周期缓存（键为 代码:时段）
-	breadCache map[string]cachedBreadth  // 全市场涨停情绪池短周期缓存（键为 YYYYMMDD）
+	breakers              map[string]*utils.Breaker   // 初始化后只读，按行情源隔离故障
+	httpClient            *http.Client                // 带超时控制的行情 HTTP 客户端
+	httpPool              *utils.Pool                 // 跨请求共享的第三方 HTTP 有界并发与平滑限速池
+	fuyaoPool             *utils.Pool                 // 同花顺扶摇专属平滑并发池（遵循官方 QPS 限流约束）
+	metrics               *utils.MetricsRegistry      // 第三方行情接口耗时、缓存命中与失败率指标注册表
+	mu                    sync.Mutex                  // 保护内存缓存与扶摇密钥/熔断状态读写的互斥锁
+	fuyaoAPIKey           string                      // 同花顺扶摇官方 API Key（仅内存持有，严禁写日志）
+	fuyaoDailyLimitedDate string                      // 触发扶摇日限额时的上海日期（YYYY-MM-DD），当日自动熔断降级
+	snapCache             map[string]cachedSnapshot   // 个股多维快照短周期缓存（键为 代码:时段）
+	breadCache            map[string]cachedBreadth    // 全市场涨停情绪池短周期缓存（键为 YYYYMMDD）
+	lhbBoardCache         *cachedLHBBoard             // 扶摇全市场龙虎榜短周期缓存（1 次拉全市场，多股共享 0ms 命中）
+	thsIndustryCache      *cachedTHSIndustries        // 扶摇同花顺行业指数目录长周期缓存（12 小时）
+	monitorCache          *cachedAbnormalMonitors     // 扶摇交易所严重异动与重点监控长周期缓存（6 小时）
+	ladderCache           *cachedLimitUpLadder        // 扶摇连板天梯短周期缓存
+	topicPoolCache        *cachedTopicPools           // 涨跌停情绪池短周期缓存（25 秒，保护高频自刷配额）
+	datedTopicCache       map[string]cachedPoolStocks // 短期缓存完整单日涨停与炸板名单
+	hotStockCache         *cachedPoolStocks           // 扶摇热股与飙升榜短周期缓存（30 秒）
+	hotIndCache           *cachedHotSectors           // 扶摇领涨行业快照短周期缓存（30 秒）
+	stockIndMap           map[string]string           // 股票代码 -> 同花顺行业名静态映射缓存
+	anomalyCache          map[string]cachedAnomaly    // 股票代码 -> 当日异动解读短周期缓存（45 秒）
+	intradayCache         map[string]cachedIntraday   // 股票代码 -> 当日分时短周期缓存（55 秒，防止高频自刷触发反爬）
+}
+
+type cachedIntraday struct {
+	summary   *IntradaySummary
+	points    []IntradayPoint
+	expiresAt time.Time
+}
+
+type cachedTopicPools struct {
+	tradeDate string
+	bundle    *TopicPoolBundle
+	expiresAt time.Time
+}
+
+type cachedPoolStocks struct {
+	items     []PoolStock
+	expiresAt time.Time
+}
+
+type cachedHotSectors struct {
+	items     []HotSector
+	expiresAt time.Time
+}
+
+type cachedAnomaly struct {
+	item      StockAnomaly
+	expiresAt time.Time
+}
+
+type cachedAbnormalMonitors struct {
+	byCode    map[string]AbnormalMonitorItem
+	expiresAt time.Time
+}
+
+type cachedLimitUpLadder struct {
+	ladder    *LimitUpLadder
+	expiresAt time.Time
+}
+
+type cachedLHBBoard struct {
+	byCode    map[string][]DragonTigerItem
+	seeds     []PoolStock
+	expiresAt time.Time
+}
+
+type cachedTHSIndustries struct {
+	items     []thsIndexItem
+	expiresAt time.Time
+}
+
+type thsIndexItem struct {
+	THSCode string `json:"thscode"`
+	Name    string `json:"name"`
 }
 
 type cachedSnapshot struct {
@@ -46,13 +120,32 @@ type cachedBreadth struct {
 	expiresAt time.Time      // 缓存过期时间
 }
 
-// NewClient 创建带超时控制与内存缓存的免费行情客户端。
+// NewClient 创建带超时控制、内存缓存、并发池与耗时可观测能力的行情客户端。
 func NewClient() *Client {
 	return &Client{
 		httpClient: &http.Client{Timeout: marketHTTPTimeout},
+		httpPool:   utils.NewRateLimitedPool(defaultMarketHTTPWorkers, defaultMarketHTTPGap),
+		fuyaoPool:  utils.NewRateLimitedPool(fuyaoDefaultWorkers, fuyaoMinRequestGap),
+		metrics:    utils.NewMetricsRegistry(),
 		snapCache:  map[string]cachedSnapshot{},
 		breadCache: map[string]cachedBreadth{},
 	}
+}
+
+// Metrics 返回行情客户端内置的第三方接口耗时指标注册表，供看板监控与 DuckDB 落盘复用。
+func (c *Client) Metrics() *utils.MetricsRegistry {
+	if c == nil {
+		return nil
+	}
+	return c.metrics
+}
+
+// HTTPPool 返回共享的第三方 HTTP 并发控制器，便于上层批处理复用同一限流边界。
+func (c *Client) HTTPPool() *utils.Pool {
+	if c == nil {
+		return nil
+	}
+	return c.httpPool
 }
 
 // SetHTTPClientForTest 允许跨包单元测试注入自定义 HTTP 客户端，并返回恢复函数。
@@ -109,33 +202,137 @@ func SessionState(now time.Time) string {
 }
 
 func (c *Client) getBytes(ctx context.Context, rawURL string) ([]byte, error) {
+	return c.observedGet(ctx, inferProvider(rawURL), "raw", "", rawURL)
+}
+
+func inferProvider(rawURL string) string {
+	switch {
+	case strings.Contains(rawURL, "gtimg.cn"):
+		return "tencent"
+	case strings.Contains(rawURL, "sina.cn") || strings.Contains(rawURL, "sinajs.cn"):
+		return "sina"
+	case strings.Contains(rawURL, "eastmoney.com"):
+		return "eastmoney"
+	default:
+		return "external"
+	}
+}
+
+// observedGet 通过共享有界并发池执行第三方 HTTP GET，统一采集耗时、状态码、字节数与慢响应/失败日志。
+func (c *Client) observedGet(ctx context.Context, provider, endpoint, target, rawURL string) (_ []byte, resultErr error) {
+	if c.httpPool != nil {
+		if err := c.httpPool.Acquire(ctx); err != nil {
+			c.metrics.Observe(ctx, utils.CallObservation{
+				Provider: provider,
+				Endpoint: endpoint,
+				Target:   target,
+				Err:      err,
+			})
+			return nil, err
+		}
+		defer c.httpPool.Release()
+	}
+
+	started := time.Now()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
+		c.metrics.Observe(ctx, utils.CallObservation{
+			Provider: provider,
+			Endpoint: endpoint,
+			Target:   target,
+			Duration: time.Since(started),
+			Err:      err,
+		})
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
-	req.Header.Set("Referer", "https://quote.eastmoney.com/")
-	res, err := c.httpClient.Do(req)
+	if strings.Contains(rawURL, "eastmoney.com") {
+		req.Header.Set("Referer", "https://quote.eastmoney.com/")
+	}
+	// 东财历史/分时节点（push2his）对长连接复用风控严格，关闭 Keep-Alive 降低 EOF 概率。
+	if strings.Contains(rawURL, "push2his.eastmoney.com") {
+		req.Close = true
+	}
+
+	finish, err := c.breakers[provider].Begin(time.Now())
 	if err != nil {
 		return nil, err
 	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", res.StatusCode)
+	defer func() { finish(utils.ClassifyDependencyFailure(resultErr)) }()
+
+	res, err := c.httpClient.Do(req)
+	if err != nil {
+		c.metrics.Observe(ctx, utils.CallObservation{
+			Provider: provider,
+			Endpoint: endpoint,
+			Target:   target,
+			Duration: time.Since(started),
+			Err:      err,
+		})
+		return nil, err
 	}
-	return io.ReadAll(io.LimitReader(res.Body, maxMarketResponseBytes))
+	defer res.Body.Close()
+
+	if res.StatusCode != http.StatusOK {
+		statusErr := utils.StatusError(res)
+		c.metrics.Observe(ctx, utils.CallObservation{
+			Provider:   provider,
+			Endpoint:   endpoint,
+			Target:     target,
+			StatusCode: res.StatusCode,
+			Duration:   time.Since(started),
+			Err:        statusErr,
+		})
+		return nil, statusErr
+	}
+
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxMarketResponseBytes))
+	c.metrics.Observe(ctx, utils.CallObservation{
+		Provider:   provider,
+		Endpoint:   endpoint,
+		Target:     target,
+		StatusCode: res.StatusCode,
+		Bytes:      len(body),
+		Duration:   time.Since(started),
+		Err:        err,
+	})
+	return body, err
 }
 
-// SearchStock 通过东方财富公开建议接口按代码或名称反查真实 A 股信息。
+// SetBreakerConfig 在服务启动阶段按行情源配置独立熔断器。
+func (c *Client) SetBreakerConfig(config utils.BreakerConfig) {
+	c.breakers = make(map[string]*utils.Breaker)
+	for _, provider := range []string{"fuyao", "eastmoney", "tencent", "sina"} {
+		c.breakers[provider] = &utils.Breaker{Config: config}
+	}
+}
+
+// BreakerStatus 返回各行情源的冷却截止时刻。
+func (c *Client) BreakerStatus() map[string]time.Time {
+	status := map[string]time.Time{}
+	for provider, breaker := range c.breakers {
+		if until := breaker.OpenUntil(); !until.IsZero() {
+			status[provider] = until
+		}
+	}
+	return status
+}
+
+// SearchStock 优先通过同花顺扶摇（若已配置），否则通过东方财富公开建议接口按代码或名称反查真实 A 股信息。
 func (c *Client) SearchStock(ctx context.Context, keyword string) ([]StockInfo, error) {
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
 		return nil, nil
 	}
+	if c.HasFuyao() {
+		if hits, err := c.fuyaoSearchStock(ctx, keyword); err == nil && len(hits) > 0 {
+			return hits, nil
+		}
+	}
 	endpoint := "https://searchapi.eastmoney.com/api/suggest/get?input=" +
 		url.QueryEscape(keyword) +
 		"&type=14&token=D43BF722C8E33BDC906FB84D85E326E8&count=8"
-	raw, err := c.getBytes(ctx, endpoint)
+	raw, err := c.observedGet(ctx, "eastmoney", "search_stock", keyword, endpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -294,23 +491,11 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 		news = list
 	}()
 
-	wg.Wait()
-
-	if quoteErr != nil {
-		return nil, quoteErr
-	}
-
-	// 6：依赖昨收与最新交易日，并发补拉分时走势与全市场情绪池（涨停/炸板/跌停/连板高度）。
-	latestDate := todayStr
-	if len(bars) > 0 && bars[len(bars)-1].TradeDate != "" {
-		latestDate = bars[len(bars)-1].TradeDate
-		quote.TradeDate = latestDate
-	}
-	var breadth *MarketBreadth
-	wg.Add(2)
+	// 6：提前与第 1 波并发拉取当日分时走势，避免等待新闻/龙虎榜造成的额外 RTT 阻塞。
+	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		intra, err := c.fetchIntraday(ctx, stock, quote.PrevClose, quote.OpenPct)
+		intra, _, err := c.FetchIntradaySeries(ctx, stock, 0, 0)
 		if err != nil {
 			slog.Debug("行情子项拉取失败", "code", stock.Code, "item", "当日分时", "error", err)
 			recordMissing("当日分时")
@@ -318,17 +503,26 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 		}
 		intraday = intra
 	}()
-	go func() {
-		defer wg.Done()
-		b, err := c.fetchMarketBreadth(ctx, latestDate, indices)
-		if err != nil {
-			slog.Debug("行情子项拉取失败", "code", stock.Code, "item", "涨停情绪池", "error", err)
-			recordMissing("全市场涨停情绪池")
-			return
-		}
-		breadth = b
-	}()
+
 	wg.Wait()
+
+	if quoteErr != nil {
+		return nil, quoteErr
+	}
+
+	// 7：依赖最新交易日与指数成交额拉取全市场情绪池（命中 60s 内存缓存时 0ms 返回）。
+	latestDate := todayStr
+	if len(bars) > 0 && bars[len(bars)-1].TradeDate != "" {
+		latestDate = bars[len(bars)-1].TradeDate
+		quote.TradeDate = latestDate
+	}
+	var breadth *MarketBreadth
+	if b, err := c.fetchMarketBreadth(ctx, latestDate, indices); err != nil {
+		slog.Debug("行情子项拉取失败", "code", stock.Code, "item", "涨停情绪池", "error", err)
+		recordMissing("全市场涨停情绪池")
+	} else {
+		breadth = b
+	}
 
 	// 7：将新获取到的静态行业与概念回写到本地码表，避免日后重复拉取或询问 AI。
 	if industry != "" {
@@ -374,7 +568,7 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 func (c *Client) fetchEMQuote(ctx context.Context, stock StockInfo) (LiveQuote, string, error) {
 	secid := EastMoneySecID(stock.Code, stock.Market)
 	endpoint := fmt.Sprintf("https://push2.eastmoney.com/api/qt/stock/get?secid=%s&fields=f43,f44,f45,f46,f47,f48,f50,f57,f58,f60,f168,f170,f127", secid)
-	raw, err := c.getBytes(ctx, endpoint)
+	raw, err := c.observedGet(ctx, "eastmoney", "stock_quote", stock.Code, endpoint)
 	if err != nil {
 		return LiveQuote{}, "", err
 	}
@@ -424,7 +618,7 @@ func (c *Client) fetchEMQuote(ctx context.Context, stock StockInfo) (LiveQuote, 
 func (c *Client) fetchTencentBundle(ctx context.Context, stock StockInfo) ([]IndexQuote, LiveQuote, error) {
 	sym := stock.Market + stock.Code
 	endpoint := fmt.Sprintf("https://qt.gtimg.cn/q=%s,sh000001,sz399001,sz399006,sh000688", sym)
-	raw, err := c.getBytes(ctx, endpoint)
+	raw, err := c.observedGet(ctx, "tencent", "indices_and_quote", stock.Code, endpoint)
 	if err != nil {
 		return nil, LiveQuote{}, err
 	}
@@ -564,7 +758,7 @@ func (c *Client) fetchDailyBars(ctx context.Context, stock StockInfo, store Regi
 func (c *Client) fetchEMKlines(ctx context.Context, stock StockInfo, limit int) ([]DailyBar, error) {
 	secid := EastMoneySecID(stock.Code, stock.Market)
 	endpoint := fmt.Sprintf("https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=%s&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&klt=101&fqt=1&end=20500101&lmt=%d", secid, limit)
-	raw, err := c.getBytes(ctx, endpoint)
+	raw, err := c.observedGet(ctx, "eastmoney", "daily_kline", stock.Code, endpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -597,13 +791,270 @@ func (c *Client) fetchEMKlines(ctx context.Context, stock StockInfo, limit int) 
 	return bars, nil
 }
 
-// fetchIntraday 拉取当日分钟级分时序列，并计算涨停触及、炸板回落及早午盘强弱变化摘要。
-func (c *Client) fetchIntraday(ctx context.Context, stock StockInfo, prevClose, openPct float64) (*IntradaySummary, error) {
+// FetchIntradaySeries 按 55 秒按股缓存拉取当日分时并精确计算 VWAP；优先新浪 5 分钟分时（稳定无 501/EOF），失败依次降级腾讯与东财。
+func (c *Client) FetchIntradaySeries(ctx context.Context, stock StockInfo, prevClose, openPct float64) (*IntradaySummary, []IntradayPoint, error) {
+	return c.fetchIntradaySeries(ctx, stock, prevClose, openPct, "")
+}
+
+// FetchIntradaySeriesForDate 仅返回与指定交易日相符的分钟走势；错日或无日期时继续尝试备源。
+func (c *Client) FetchIntradaySeriesForDate(ctx context.Context, stock StockInfo, prevClose, openPct float64, tradeDate string) (*IntradaySummary, []IntradayPoint, error) {
+	if _, err := time.Parse(time.DateOnly, tradeDate); err != nil {
+		return nil, nil, fmt.Errorf("分时查询交易日无效: %w", err)
+	}
+	return c.fetchIntradaySeries(ctx, stock, prevClose, openPct, tradeDate)
+}
+
+// fetchIntradaySeries 按源顺序取首个匹配交易日的分时数据，兼容未指定日期的调用方。
+func (c *Client) fetchIntradaySeries(ctx context.Context, stock StockInfo, prevClose, openPct float64, expectedDate string) (*IntradaySummary, []IntradayPoint, error) {
+	now := ShanghaiNow()
+	code := ExtractCode(stock.Code)
+	c.mu.Lock()
+	if c.intradayCache != nil {
+		if cached, ok := c.intradayCache[code]; ok && now.Before(cached.expiresAt) &&
+			(expectedDate == "" || cached.summary.TradeDate == expectedDate) {
+			sumCopy := *cached.summary
+			ptsCopy := append([]IntradayPoint(nil), cached.points...)
+			c.mu.Unlock()
+			c.metrics.Observe(ctx, utils.CallObservation{
+				Provider: "memory",
+				Endpoint: "intraday",
+				Target:   code,
+				Cached:   true,
+			})
+			return &sumCopy, ptsCopy, nil
+		}
+	}
+	c.mu.Unlock()
+
+	saveCache := func(sum *IntradaySummary, pts []IntradayPoint) {
+		if sum == nil || len(pts) == 0 || code == "" {
+			return
+		}
+		ttl := 55 * time.Second
+		if SessionState(now) == "盘后收盘" {
+			ttl = 10 * time.Minute
+		}
+		sumCopy := *sum
+		ptsCopy := append([]IntradayPoint(nil), pts...)
+		c.mu.Lock()
+		if c.intradayCache == nil {
+			c.intradayCache = map[string]cachedIntraday{}
+		}
+		c.intradayCache[code] = cachedIntraday{
+			summary:   &sumCopy,
+			points:    ptsCopy,
+			expiresAt: now.Add(ttl),
+		}
+		c.mu.Unlock()
+	}
+
+	type source func(context.Context, StockInfo, float64, float64) (*IntradaySummary, []IntradayPoint, error)
+	var lastErr error
+	for _, fetch := range []source{c.fetchSinaIntraday, c.fetchTencentIntraday, c.fetchEMIntraday} {
+		summary, points, err := fetch(ctx, stock, prevClose, openPct)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if summary == nil || len(points) == 0 || (expectedDate != "" && summary.TradeDate != expectedDate) {
+			lastErr = errors.New("没有指定交易日的分时数据")
+			continue
+		}
+		saveCache(summary, points)
+		return summary, points, nil
+	}
+	return nil, nil, lastErr
+}
+
+// fetchSinaIntraday 从新浪公开 5 分钟 K 线接口拉取当日分时（含每 5 分钟成交量与成交额，可精确累计 VWAP 均价，稳定不触发 501/EOF）。
+func (c *Client) fetchSinaIntraday(ctx context.Context, stock StockInfo, prevClose, openPct float64) (*IntradaySummary, []IntradayPoint, error) {
+	mkt := stock.Market
+	if mkt == "" {
+		mkt = MarketPrefix(stock.Code)
+	}
+	if mkt == "bj" {
+		return nil, nil, errors.New("新浪分时暂不覆盖北交所")
+	}
+	sym := mkt + stock.Code
+	endpoint := "https://quotes.sina.cn/cn/api/jsonp_v2.php/var/CN_MarketDataService.getKLineData?symbol=" + sym + "&scale=5&ma=no&datalen=52"
+	raw, err := c.observedGet(ctx, "sina", "intraday", stock.Code, endpoint)
+	if err != nil {
+		return nil, nil, err
+	}
+	text := string(raw)
+	start := strings.IndexByte(text, '[')
+	end := strings.LastIndexByte(text, ']')
+	if start < 0 || end <= start {
+		return nil, nil, errors.New("新浪分时响应格式无效")
+	}
+	var rows []struct {
+		Day    string `json:"day"`
+		Open   string `json:"open"`
+		High   string `json:"high"`
+		Low    string `json:"low"`
+		Close  string `json:"close"`
+		Volume string `json:"volume"`
+		Amount string `json:"amount"`
+	}
+	if err := json.Unmarshal([]byte(text[start:end+1]), &rows); err != nil || len(rows) == 0 {
+		return nil, nil, errors.New("新浪分时解析为空")
+	}
+
+	latestDay := ""
+	if len(rows[len(rows)-1].Day) >= 10 {
+		latestDay = rows[len(rows)-1].Day[:10]
+	}
+	if latestDay == "" {
+		return nil, nil, errors.New("新浪分时缺少交易日期")
+	}
+	// 若调用方未提供昨收价，优先取上一交易日最后一根 5 分钟 K 线的收盘价作为精准昨收。
+	if prevClose <= 0 {
+		for i := len(rows) - 1; i >= 0; i-- {
+			if len(rows[i].Day) >= 10 && rows[i].Day[:10] < latestDay {
+				if p := parseFloat(rows[i].Close); p > 0 {
+					prevClose = p
+					break
+				}
+			}
+		}
+	}
+
+	points := make([]IntradayPoint, 0, 48)
+	var cumVolShares, cumAmt float64
+	for _, r := range rows {
+		if len(r.Day) < 16 || r.Day[:10] != latestDay {
+			continue
+		}
+		price := parseFloat(r.Close)
+		if price <= 0 {
+			continue
+		}
+		if prevClose <= 0 {
+			prevClose = parseFloat(r.Open)
+			if prevClose <= 0 {
+				prevClose = price
+			}
+		}
+		volShares := parseFloat(r.Volume) // 新浪 volume 单位为股
+		amt := parseFloat(r.Amount)       // 成交额单位为元
+		cumVolShares += volShares
+		cumAmt += amt
+		avgP := price
+		if cumVolShares > 0 && cumAmt > 0 {
+			avgP = cumAmt / cumVolShares
+		}
+		points = append(points, IntradayPoint{
+			Minute:   r.Day[11:16],
+			Price:    round2(price),
+			AvgPrice: round2(avgP),
+			Volume:   round2(volShares / 100),
+			Amount:   round2(amt),
+			PctChg:   round2((price - prevClose) / prevClose * 100),
+		})
+	}
+	if len(points) == 0 {
+		return nil, nil, errors.New("新浪分时当日数据为空")
+	}
+	summary := SummarizeIntradayPoints(stock, points, prevClose, openPct)
+	if summary != nil {
+		summary.TradeDate = latestDay
+	}
+	return summary, points, nil
+}
+
+// fetchTencentIntraday 从腾讯公开分钟接口拉取当日分时（含累计量额，可精确算 VWAP 均价，极少发生 EOF）。
+func (c *Client) fetchTencentIntraday(ctx context.Context, stock StockInfo, prevClose, openPct float64) (*IntradaySummary, []IntradayPoint, error) {
+	mkt := stock.Market
+	if mkt == "" {
+		mkt = MarketPrefix(stock.Code)
+	}
+	sym := mkt + stock.Code
+	endpoint := "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=" + sym
+	raw, err := c.observedGet(ctx, "tencent", "intraday", stock.Code, endpoint)
+	if err != nil {
+		return nil, nil, err
+	}
+	var resp struct {
+		Code int                        `json:"code"`
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil || resp.Code != 0 {
+		return nil, nil, errors.New("腾讯分时响应无效")
+	}
+	stockRaw, ok := resp.Data[sym]
+	if !ok {
+		return nil, nil, errors.New("腾讯分时缺少对应标的")
+	}
+	var entry struct {
+		Data struct {
+			Data []string `json:"data"`
+			Date string   `json:"date"`
+		} `json:"data"`
+		QT map[string][]any `json:"qt"`
+	}
+	if err := json.Unmarshal(stockRaw, &entry); err != nil || len(entry.Data.Data) == 0 {
+		return nil, nil, errors.New("腾讯分时序列为空")
+	}
+	if prevClose <= 0 {
+		if qtRow, ok := entry.QT[sym]; ok && len(qtRow) > 4 {
+			prevClose = anyToFloat(qtRow[4])
+		}
+	}
+	if prevClose <= 0 {
+		return nil, nil, errors.New("腾讯分时缺少昨收价")
+	}
+
+	points := make([]IntradayPoint, 0, len(entry.Data.Data))
+	var prevCumVol, prevCumAmt float64
+	for _, row := range entry.Data.Data {
+		fields := strings.Fields(row)
+		if len(fields) < 4 {
+			continue
+		}
+		hhmm := fields[0]
+		if len(hhmm) == 4 {
+			hhmm = hhmm[:2] + ":" + hhmm[2:]
+		}
+		price := parseFloat(fields[1])
+		cumVol := parseFloat(fields[2]) // 累计成交量（手）
+		cumAmt := parseFloat(fields[3]) // 累计成交额（元）
+		if price <= 0 {
+			continue
+		}
+		avgP := price
+		if cumVol > 0 && cumAmt > 0 {
+			avgP = cumAmt / (cumVol * 100)
+		}
+		minVol := max(0, cumVol-prevCumVol)
+		minAmt := max(0, cumAmt-prevCumAmt)
+		prevCumVol = cumVol
+		prevCumAmt = cumAmt
+		points = append(points, IntradayPoint{
+			Minute:   hhmm,
+			Price:    price,
+			AvgPrice: round2(avgP),
+			Volume:   minVol,
+			Amount:   minAmt,
+			PctChg:   round2((price - prevClose) / prevClose * 100),
+		})
+	}
+	if len(points) == 0 {
+		return nil, nil, errors.New("腾讯分时无有效价格点")
+	}
+	summary := SummarizeIntradayPoints(stock, points, prevClose, openPct)
+	if summary != nil {
+		summary.TradeDate = parseCompactDate(entry.Data.Date)
+	}
+	return summary, points, nil
+}
+
+// fetchEMIntraday 作为分时备源从东方财富拉取当日分钟级分时序列。
+func (c *Client) fetchEMIntraday(ctx context.Context, stock StockInfo, prevClose, openPct float64) (*IntradaySummary, []IntradayPoint, error) {
 	secid := EastMoneySecID(stock.Code, stock.Market)
 	endpoint := fmt.Sprintf("https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid=%s&fields1=f1,f2,f3,f4,f5,f6,f7,f8&fields2=f51,f52,f53,f54,f55,f56,f57,f58&ndays=1", secid)
-	raw, err := c.getBytes(ctx, endpoint)
+	raw, err := c.observedGet(ctx, "eastmoney", "intraday", stock.Code, endpoint)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var resp struct {
 		Data *struct {
@@ -612,13 +1063,68 @@ func (c *Client) fetchIntraday(ctx context.Context, stock StockInfo, prevClose, 
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil || resp.Data == nil || len(resp.Data.Trends) == 0 {
-		return nil, errors.New("当日分时数据为空")
+		return nil, nil, errors.New("当日分时数据为空")
 	}
 	if prevClose <= 0 {
 		prevClose = resp.Data.PreClose
 	}
 	if prevClose <= 0 {
-		return nil, errors.New("缺少昨收参考价")
+		return nil, nil, errors.New("缺少昨收参考价")
+	}
+	points := make([]IntradayPoint, 0, len(resp.Data.Trends))
+	var tradeDate string
+	for _, row := range resp.Data.Trends {
+		parts := strings.Split(row, ",")
+		if len(parts) < 3 {
+			continue
+		}
+		price := parseFloat(parts[2])
+		if price <= 0 {
+			continue
+		}
+		stamp := parts[0]
+		if len(stamp) >= 16 {
+			day := stamp[:10]
+			if tradeDate != "" && tradeDate != day {
+				return nil, nil, errors.New("东财分时响应包含多个交易日")
+			}
+			tradeDate = day
+		}
+		var vol, amt, avgP float64
+		if len(parts) >= 8 {
+			vol = parseFloat(parts[5])
+			amt = parseFloat(parts[6])
+			avgP = parseFloat(parts[7])
+		}
+		if avgP <= 0 {
+			avgP = price
+		}
+		points = append(points, IntradayPoint{
+			Minute:   shortClock(parts[0]),
+			Price:    price,
+			AvgPrice: round2(avgP),
+			Volume:   vol,
+			Amount:   amt,
+			PctChg:   round2((price - prevClose) / prevClose * 100),
+		})
+	}
+	if len(points) == 0 {
+		return nil, nil, errors.New("无有效分时价格")
+	}
+	summary := SummarizeIntradayPoints(stock, points, prevClose, openPct)
+	if summary != nil {
+		summary.TradeDate = tradeDate
+	}
+	return summary, points, nil
+}
+
+// SummarizeIntradayPoints 根据标准分钟分时序列计算涨停触及、炸板回撤、VWAP 偏离与早午盘强弱摘要（同时供 DuckDB 缓存复用）。
+func SummarizeIntradayPoints(stock StockInfo, points []IntradayPoint, prevClose, openPct float64) *IntradaySummary {
+	if len(points) == 0 {
+		return nil
+	}
+	if prevClose <= 0 && points[0].Price > 0 {
+		prevClose = points[0].Price / (1 + points[0].PctChg/100)
 	}
 	limitPct := 10.0
 	if strings.Contains(strings.ToUpper(stock.Name), "ST") {
@@ -629,34 +1135,36 @@ func (c *Client) fetchIntraday(ctx context.Context, stock StockInfo, prevClose, 
 		limitPct = 30.0
 	}
 
-	var highPrice, lowPrice, lastPrice, morningClose float64
+	var highPrice, lowPrice, lastPrice, lastAvgPrice, morningClose float64
 	var highTime, lowTime string
 	lowPrice = math.MaxFloat64
-	for _, row := range resp.Data.Trends {
-		parts := strings.Split(row, ",")
-		if len(parts) < 3 {
+	for _, pt := range points {
+		if pt.Price <= 0 {
 			continue
 		}
-		ts := parts[0]
-		price := parseFloat(parts[2])
-		if price <= 0 {
-			continue
+		if pt.Price > highPrice {
+			highPrice = pt.Price
+			highTime = pt.Minute
 		}
-		if price > highPrice {
-			highPrice = price
-			highTime = shortClock(ts)
+		if pt.Price < lowPrice {
+			lowPrice = pt.Price
+			lowTime = pt.Minute
 		}
-		if price < lowPrice {
-			lowPrice = price
-			lowTime = shortClock(ts)
+		if pt.Minute == "11:30" {
+			morningClose = pt.Price
 		}
-		if strings.HasSuffix(ts, "11:30") {
-			morningClose = price
+		lastPrice = pt.Price
+		if pt.AvgPrice > 0 {
+			lastAvgPrice = pt.AvgPrice
+		} else {
+			lastAvgPrice = pt.Price
 		}
-		lastPrice = price
 	}
-	if lastPrice <= 0 {
-		return nil, errors.New("无有效分时价格")
+	if lastPrice <= 0 || prevClose <= 0 {
+		return nil
+	}
+	if openPct == 0 && points[0].Price > 0 {
+		openPct = round2((points[0].Price - prevClose) / prevClose * 100)
 	}
 	highPct := round2((highPrice - prevClose) / prevClose * 100)
 	lowPct := round2((lowPrice - prevClose) / prevClose * 100)
@@ -665,10 +1173,17 @@ func (c *Client) fetchIntraday(ctx context.Context, stock StockInfo, prevClose, 
 	brokenLimit := hitLimit && lastPct < limitPct-0.35
 	pullback := round2(highPct - lastPct)
 	rebound := round2(lastPct - lowPct)
+	aboveVWAP := 0.0
+	if lastAvgPrice > 0 {
+		aboveVWAP = round2((lastPrice - lastAvgPrice) / lastAvgPrice * 100)
+	}
 
 	var desc []string
-	desc = append(desc, fmt.Sprintf("今开 %+.2f%%", openPct))
+	desc = append(desc, fmt.Sprintf("开盘 %+.2f%%", openPct))
 	desc = append(desc, fmt.Sprintf("日内最高 %+.2f%%（%s）、最低 %+.2f%%（%s）", highPct, highTime, lowPct, lowTime))
+	if lastAvgPrice > 0 {
+		desc = append(desc, fmt.Sprintf("较分时均价 %+.2f%%", aboveVWAP))
+	}
 	if brokenLimit {
 		desc = append(desc, fmt.Sprintf("盘中触及涨停后炸板回落，现较最高点回撤 %.2f 个百分点", pullback))
 	} else if hitLimit {
@@ -688,21 +1203,23 @@ func (c *Client) fetchIntraday(ctx context.Context, stock StockInfo, prevClose, 
 	}
 
 	return &IntradaySummary{
-		PointsCount:         len(resp.Data.Trends),
+		PointsCount:         len(points),
 		LimitUpPct:          limitPct,
 		HitLimitUp:          hitLimit,
 		BrokenLimitUp:       brokenLimit,
 		PullbackFromHighPct: pullback,
 		ReboundFromLowPct:   rebound,
+		VWAP:                round2(lastAvgPrice),
+		AboveVWAPPct:        aboveVWAP,
 		Summary:             strings.Join(desc, "；"),
-	}, nil
+	}
 }
 
 // fetchConcepts 拉取个股所属行业与概念板块涨跌，并过滤融资融券等非题材干扰标签。
 func (c *Client) fetchConcepts(ctx context.Context, stock StockInfo) ([]SectorQuote, error) {
 	secid := EastMoneySecID(stock.Code, stock.Market)
 	endpoint := fmt.Sprintf("https://push2.eastmoney.com/api/qt/slist/get?spt=3&pi=0&pz=10&po=1&np=1&fields=f12,f14,f3&secid=%s", secid)
-	raw, err := c.getBytes(ctx, endpoint)
+	raw, err := c.observedGet(ctx, "eastmoney", "stock_concepts", stock.Code, endpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -737,7 +1254,7 @@ func (c *Client) fetchConcepts(ctx context.Context, stock StockInfo) ([]SectorQu
 	return out, nil
 }
 
-// fetchMarketBreadth 并发拉取全市场涨停、炸板与跌停池统计，并在内存按交易日短周期缓存。
+// fetchMarketBreadth 优先从同花顺扶摇拉取官方涨停统计，未启用或失败时回退东方财富涨停/炸板/跌停池并短周期缓存。
 func (c *Client) fetchMarketBreadth(ctx context.Context, tradeDate string, indices []IndexQuote) (*MarketBreadth, error) {
 	dateCompact := strings.ReplaceAll(tradeDate, "-", "")
 	now := ShanghaiNow()
@@ -748,6 +1265,15 @@ func (c *Client) fetchMarketBreadth(ctx context.Context, tradeDate string, indic
 		return &b, nil
 	}
 	c.mu.Unlock()
+
+	if c.HasFuyao() {
+		if bundle, err := c.fuyaoFetchTopicPools(ctx, tradeDate, indices); err == nil && bundle.Breadth != nil {
+			c.mu.Lock()
+			c.breadCache[dateCompact] = cachedBreadth{breadth: bundle.Breadth, expiresAt: now.Add(60 * time.Second)}
+			c.mu.Unlock()
+			return bundle.Breadth, nil
+		}
+	}
 
 	ztURL := fmt.Sprintf("https://push2ex.eastmoney.com/getTopicZTPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=10&sort=lbc:desc&date=%s", dateCompact)
 	zbURL := fmt.Sprintf("https://push2ex.eastmoney.com/getTopicZBPool?ut=7eea3edcaed734bea9cbfc24409ed989&dpt=wz.ztzt&Pageindex=0&pagesize=5&sort=zbc:desc&date=%s", dateCompact)
@@ -765,7 +1291,7 @@ func (c *Client) fetchMarketBreadth(ctx context.Context, tradeDate string, indic
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		raw, err := c.getBytes(ctx, ztURL)
+		raw, err := c.observedGet(ctx, "eastmoney", "zt_pool", dateCompact, ztURL)
 		if err != nil {
 			return
 		}
@@ -798,7 +1324,7 @@ func (c *Client) fetchMarketBreadth(ctx context.Context, tradeDate string, indic
 	}()
 	go func() {
 		defer wg.Done()
-		raw, err := c.getBytes(ctx, zbURL)
+		raw, err := c.observedGet(ctx, "eastmoney", "zb_pool", dateCompact, zbURL)
 		if err != nil {
 			return
 		}
@@ -813,7 +1339,7 @@ func (c *Client) fetchMarketBreadth(ctx context.Context, tradeDate string, indic
 	}()
 	go func() {
 		defer wg.Done()
-		raw, err := c.getBytes(ctx, dtURL)
+		raw, err := c.observedGet(ctx, "eastmoney", "dt_pool", dateCompact, dtURL)
 		if err != nil {
 			return
 		}
@@ -858,9 +1384,14 @@ func (c *Client) fetchMarketBreadth(ctx context.Context, tradeDate string, indic
 }
 
 func (c *Client) fetchDragonTiger(ctx context.Context, code string) ([]DragonTigerItem, error) {
+	if c.HasFuyao() {
+		if items, err := c.fuyaoFetchDragonTiger(ctx, code); err == nil {
+			return items, nil
+		}
+	}
 	filter := url.QueryEscape(fmt.Sprintf(`(SECURITY_CODE="%s")`, code))
 	endpoint := "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPT_DAILYBILLBOARD_DETAILSNEW&columns=SECURITY_CODE,TRADE_DATE,EXPLANATION,BILLBOARD_NET_AMT,BILLBOARD_BUY_AMT&pageNumber=1&pageSize=3&sortColumns=TRADE_DATE&sortTypes=-1&filter=" + filter
-	raw, err := c.getBytes(ctx, endpoint)
+	raw, err := c.observedGet(ctx, "eastmoney", "dragon_tiger", code, endpoint)
 	if err != nil {
 		return nil, err
 	}
@@ -898,6 +1429,11 @@ func (c *Client) fetchDragonTiger(ctx context.Context, code string) ([]DragonTig
 }
 
 func (c *Client) fetchNews(ctx context.Context, stock StockInfo) ([]NewsItem, error) {
+	if c.HasFuyao() {
+		if items, err := c.fuyaoFetchNews(ctx, stock); err == nil && len(items) > 0 {
+			return items, nil
+		}
+	}
 	var (
 		wg   sync.WaitGroup
 		anns []NewsItem
@@ -907,7 +1443,7 @@ func (c *Client) fetchNews(ctx context.Context, stock StockInfo) ([]NewsItem, er
 	go func() {
 		defer wg.Done()
 		endpoint := fmt.Sprintf("https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=4&page_index=1&ann_type=A&stock_list=%s", stock.Code)
-		raw, err := c.getBytes(ctx, endpoint)
+		raw, err := c.observedGet(ctx, "eastmoney", "stock_notices", stock.Code, endpoint)
 		if err != nil {
 			return
 		}
@@ -947,7 +1483,7 @@ func (c *Client) fetchNews(ctx context.Context, stock StockInfo) ([]NewsItem, er
 			},
 		})
 		endpoint := "https://search-api-web.eastmoney.com/search/jsonp?cb=j&param=" + url.QueryEscape(string(paramJSON))
-		raw, err := c.getBytes(ctx, endpoint)
+		raw, err := c.observedGet(ctx, "eastmoney", "stock_news", kw, endpoint)
 		if err != nil {
 			return
 		}

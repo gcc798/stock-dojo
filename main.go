@@ -32,8 +32,12 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	// 1：加载推理配置与本地知识资产，并初始化数据库。
+	// 1：加载推理配置、行情源配置与本地知识资产，并初始化数据库。
 	inference, err := inferenceConfig(".env")
+	if err != nil {
+		return err
+	}
+	mktCfg, err := marketConfig(".env")
 	if err != nil {
 		return err
 	}
@@ -54,6 +58,10 @@ func run() error {
 		defer encoder.Close()
 	}
 	marketClient := market.NewClient()
+	if mktCfg.Provider != "free" && mktCfg.FuyaoAPIKey != "" {
+		marketClient.SetFuyaoAPIKey(mktCfg.FuyaoAPIKey)
+		slog.Info("已启用同花顺扶摇官方行情主源", "fallback", "eastmoney+tencent")
+	}
 	skills, err := agent.LoadSkillsDir("skills", true)
 	if err != nil {
 		return err
