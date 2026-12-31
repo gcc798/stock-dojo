@@ -18,7 +18,7 @@
 
 ```mermaid
 flowchart LR
-    U["用户输入 + chat_id"] --> HTTP["chat.go (SSE/JSON 薄适配层)"]
+    U["用户输入 + chat_id"] --> HTTP["chat_api.go（SSE / JSON 适配）"]
     HTTP --> CM["ContextManager (加载会话 + 滚动摘要压缩)"]
     HTTP --> MEM["Store.ListMemories (加载跨会话长期记忆)"]
     CM --> RT["Runtime (全局只读单例)"]
@@ -38,11 +38,11 @@ flowchart LR
 | :--- | :--- | :--- |
 | **启动装配** | [`main.go`](../main.go) | 仅做依赖装配、全局单例初始化与优雅退出，不含任何业务逻辑 |
 | **资产与日志** | [`bootstrap.go`](../bootstrap.go) | 中文 `log/slog` 处理器、知识资产核验、SQLite 权限与 Goose 迁移 |
-| **HTTP 路由** | [`server.go`](../server.go)、[`api.go`](../api.go) | 安全中间件、会话管理 `/api/history`、长期记忆 `/api/memories`、知识目录 `/api/catalog` |
-| **传输适配** | [`chat.go`](../chat.go) | 极薄适配层：生成请求号 `r-0001`、加载上下文、把 Agent 事件转为 SSE/JSON、完成后落库 |
+| **HTTP 路由** | [`server.go`](../server.go)、[`history_api.go`](../history_api.go)、[`memory_api.go`](../memory_api.go)、[`catalog_api.go`](../catalog_api.go) | 挂载安全中间件及会话、长期记忆、知识目录接口 |
+| **对话入口** | [`chat_api.go`](../chat_api.go)、[`chat.go`](../chat.go) | HTTP 入口校验参数并输出 JSON 或 SSE。两种传输共用会话上下文、Agent 执行和回复持久化 |
 | **Agent 协议与状态** | [`internal/agent/types.go`](../internal/agent/types.go) | `Tool` 接口、`Skill` / `Request` / `Event`、单轮并发安全 `RunState` |
 | **注册表** | [`internal/agent/registry.go`](../internal/agent/registry.go) | `ToolRegistry`（工具查找与按白名单导出协议）与 `SkillRegistry`（路由与按需缓存） |
-| **原子工具集** | [`internal/agent/tools.go`](../internal/agent/tools.go) | 6 个独立原子工具（查码表、拉行情、搜知识、查体系、存长期记忆、按需加载技能） |
+| **原子工具集** | [`tool_registration.go`](../internal/agent/tool_registration.go) | 统一装配同包的 `tool_<工具名>.go` 实现 |
 | **运行时引擎** | [`internal/agent/runtime.go`](../internal/agent/runtime.go) | 核心循环：路由 Skill → 多步流式 Tool Calling → 并发执行工具 → 步数护栏 → 离线兜底 |
 
 ---
@@ -114,5 +114,5 @@ type Tool interface {
 ```
 
 只需两步即可扩展新能力（无需修改 `Runtime` 或 HTTP 路由）：
-1. 在 [`internal/agent/tools.go`](../internal/agent/tools.go) 实现上述 4 个方法；
+1. 在 `internal/agent/tool_<工具名>.go` 实现上述 4 个方法，并在 [工具注册入口](../internal/agent/tool_registration.go) 装配；
 2. 在 `RegisterDefaultTools` 中注册，并在对应 `skills/*/SKILL.md` 的 `tools:` 白名单里加上该工具名。

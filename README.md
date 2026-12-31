@@ -51,6 +51,8 @@ make run
 
 浏览器打开 **`http://127.0.0.1:8787`** 即可开始对话。
 
+服务器运行请参阅 [服务器部署与验收](docs/09-服务器部署与验收.md)。
+
 > **零素材开箱即跑**：刚 `git clone` 下来没有本机全量逐字稿语料时，程序会自动从 `masters/` 下的思想总纲与专题目录生成内置种子知识库并自动创建 `data/` 目录，填好 API Key 后可直接聊天、查 A 股实时/盘后行情、体验完整多步 Agent 与记忆系统；后续可随时用 `scripts/ingest_knowledge.py` 导入你自己的 Markdown/TXT 文档扩充知识库。
 
 ### 3. 环境变量配置一览（`.env` 或进程环境变量）
@@ -130,13 +132,17 @@ go test -tags sqlite_fts5 -race ./...
 
 配置后台采集、大师重评与飞书私聊时，可参考 [实战看板部署步骤](docs/05-实战看板后台采集与飞书推送设计.md#服务器启用步骤)。
 
+共享行情、实时报价工具和金十接入见 [技术实现与联调](docs/07-共享行情与金十技术实现.md)。
+
+后台代码的职责划分、包依赖与 Agent 工具组织见 [后台开发约束](docs/后台开发约束.md)。
+
 ### 推荐 6 步源码精读顺序
 
 1. [`main.go`](main.go) + [`bootstrap.go`](bootstrap.go) — 看懂依赖如何“只装配一次”以及中文 `slog` 处理器。
 2. [`skills/stock-analysis/SKILL.md`](skills/stock-analysis/SKILL.md) — 直观感受磁盘 Skill 的 Frontmatter 元数据与操作 SOP。
 3. [`internal/agent/types.go`](internal/agent/types.go) + [`registry.go`](internal/agent/registry.go) + [`skill_loader.go`](internal/agent/skill_loader.go) — 理解核心抽象、工具注册表与按需热加载实现。
 4. [`internal/agent/runtime.go`](internal/agent/runtime.go) + [`memory.go`](internal/agent/memory.go) — 吃透 Agent 多步循环、只读单例并发隔离与惰性滚动摘要压缩。
-5. [`internal/agent/tools.go`](internal/agent/tools.go) + [`internal/market/client.go`](internal/market/client.go) — 看原子工具如何把本地 SQLite 缓存、免费行情接口与知识库串联起来。
+5. [`internal/agent/tool_registration.go`](internal/agent/tool_registration.go) + [`internal/market/client.go`](internal/market/client.go) — 看原子工具如何把本地 SQLite 缓存、免费行情接口与知识库串联起来。
 6. [`internal/retrieval/hybrid.go`](internal/retrieval/hybrid.go) + [`internal/store/`](internal/store/) — 看混合检索 RRF 融合、降级策略与 Goose 迁移管理。
 
 ---
@@ -145,7 +151,7 @@ go test -tags sqlite_fts5 -race ./...
 
 ```text
 .
-├── main.go / bootstrap.go / server.go / chat.go / api.go   # Go 启动装配、日志、HTTP/SSE 与接口薄层
+├── main.go / bootstrap.go / server.go / *_api.go / chat.go  # 启动装配、HTTP 资源入口与共用对话流程
 ├── internal/
 │   ├── agent/          # Agent 运行时引擎（Runtime、Tools、SkillRegistry、SKILL.md 加载器、ContextManager）
 │   ├── knowledge/      # 知识库模型、思想总纲、专题匹配、条件对照

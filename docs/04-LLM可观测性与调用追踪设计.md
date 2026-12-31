@@ -29,7 +29,7 @@
 
 ## 3. DuckDB 表结构（无物理外键 / 无 CHECK）
 
-存储位置：复用现有 `~/.stock-dojo/ts.duckdb`（`internal/tsstore/llm_trace.go`）。
+存储位置：复用现有 `data/market_ts.duckdb`（`internal/tsstore/llm_trace.go`）。
 
 ### 3.1 `llm_traces`（顶层追踪表）
 
@@ -134,12 +134,12 @@
 ## 6. 实施清单与进度（供接力追踪）
 
 - [x] **Step 1**：输出本设计文档至 `docs/04-LLM可观测性与调用追踪设计.md`
-- [x] **Step 2**：实现 DuckDB `llm_traces` / `llm_observations` 表与读写/聚合/清理接口（`internal/tsstore/llm_trace.go` + `llm_trace_test.go`）
+- [x] **Step 2**：实现 DuckDB `llm_traces` / `llm_observations` 表与读写/聚合/清理接口（`schema.go`、`llm_trace.go`、`llm_trace_read.go`、`llm_trace_maintenance.go`）
 - [x] **Step 3**：全链路埋点接入：
-  - `internal/retrieval/inference.go`：透传每步 `Usage` 与原始响应内容
+  - `internal/retrieval/stream_tools.go` 和 `internal/retrieval/inference_json.go` 解析单步用量与原始响应内容
   - `internal/agent/trace.go` & `internal/agent/runtime.go` & `chat.go`：记录完整 Agent Trace & Observations 并异步落库
   - `internal/radar/service.go`：记录大师重评 `radar_ai` Trace & Observations 并异步落库
-  - `internal/agent/memory.go` & `server.go`：记录 `compact` 与 `extract` Trace 并异步落库
+  - `internal/agent/memory.go` 与 `search_api.go` 记录 `compact` 与 `extract` Trace 并异步落库
 - [x] **Step 4**：新增 `trace_api.go` 并在 `server.go` / `main.go` 注册路由与注入 `TSStore`
 - [x] **Step 5**：实现前端 `web/Observability.tsx`、侧边栏入口 `web/main.tsx` 及样式 `web/style.css`
 - [x] **Step 6**：运行 `gofmt`、`go test -tags sqlite_fts5 -race ./...`、`go vet`、`make build`、`git diff --check`，并更新本文档完成状态
