@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Activity,
   ArrowLeft,
   ArrowUp,
   ArrowUpRight,
@@ -31,6 +32,7 @@ import {
   type LinkedStockSession,
   type RadarDiscussPayload,
 } from "./Radar";
+import { ObservabilityPanel } from "./Observability";
 import { ThreeDayPoolPanel, loadPoolCount, type PoolBoardScope } from "./ThreeDayPool";
 
 import {
@@ -274,6 +276,11 @@ function App() {
     });
     return () => controller.abort();
   }, [poolBoardScope]);
+  const [showObs, setShowObs] = useState(false);
+  const [obsBadge, setObsBadge] = useState<{ today: number; errors: number }>({
+    today: 0,
+    errors: 0,
+  });
   const [radarFocus, setRadarFocus] = useState<{
     code: string;
     name?: string;
@@ -599,7 +606,7 @@ function App() {
       if (active === targetId) {
         setConfirmDelete(false);
         setRenaming(false);
-        if (showRadar || showPools || library || showMemory) {
+        if (showRadar || showPools || library || showMemory || showObs) {
           setActive("");
         } else {
           switchChat("");
@@ -663,6 +670,7 @@ function App() {
     browse = false,
     memoryView = false,
     radarView = false,
+    obsView = false,
     poolView = false,
   ) {
     setConfirmDelete(false);
@@ -680,6 +688,7 @@ function App() {
     setShowMemory(memoryView);
     setShowRadar(radarView);
     setShowPools(poolView);
+    setShowObs(obsView);
     if (pendingRadarCtx && pendingRadarCtx.chatId !== id) {
       setPendingRadarCtx(null);
     }
@@ -704,6 +713,7 @@ function App() {
     }
     setShowRadar(false);
     setShowPools(false);
+    setShowObs(false);
     setLibrary(false);
     setShowMemory(false);
     setMode("chat");
@@ -1166,7 +1176,7 @@ function App() {
           </button>
           <button
             className={`nav ${showPools ? "active" : ""}`}
-            onClick={() => switchChat(active, false, false, false, !showPools)}
+            onClick={() => switchChat(active, false, false, false, false, !showPools)}
           >
             <Layers size={15} />
             三日票池 <small>{poolCount ?? "—"}</small>
@@ -1184,6 +1194,16 @@ function App() {
           >
             <Brain size={15} />
             长期记忆 <small>{memories.length}</small>
+          </button>
+          <button
+            className={`nav ${showObs ? "active" : ""}`}
+            onClick={() => switchChat(active, false, false, false, !showObs)}
+          >
+            <Activity size={15} />
+            AI 观测{" "}
+            <small className={obsBadge.errors > 0 ? "obs-nav-err" : ""}>
+              {obsBadge.today > 0 ? `${obsBadge.today}` : "追踪"}
+            </small>
           </button>
         </div>
         <label className="search">
@@ -1234,7 +1254,7 @@ function App() {
             }
             return matchedChats.map((c) => {
               const isActiveRow =
-                active === c.id && !library && !showMemory && !showRadar && !showPools;
+                active === c.id && !library && !showMemory && !showRadar && !showObs && !showPools;
               const isEditingRow = sidebarEditId === c.id;
               const isDeletingRow = sidebarDeleteId === c.id;
 
@@ -1386,6 +1406,8 @@ function App() {
               ? "实战看板"
               : showPools
                 ? "三日票池"
+                : showObs
+                ? "AI 观测"
                 : showMemory
                   ? "长期记忆"
                   : library
@@ -1395,7 +1417,7 @@ function App() {
                       : "新对话"}
           </span>
           <div className="header-actions">
-            {!showRadar && !showPools && !library && !showMemory && activeChatStock && (
+            {!showRadar && !showObs && !showPools && !library && !showMemory && activeChatStock && (
               <button
                 className="stock-jump-pill"
                 title="跳转到实战看板并定位高亮该股票卡片"
@@ -1407,7 +1429,7 @@ function App() {
                 看板定位 · {activeChatStock.name}({activeChatStock.code})
               </button>
             )}
-            {(library || showMemory || showRadar || showPools) && (
+            {(library || showMemory || showRadar || showObs || showPools) && (
               <button
                 className="directory"
                 onClick={() => switchChat(active, false, false, false, false)}
@@ -1471,7 +1493,7 @@ function App() {
           </div>
         </header>
         <div className="scroll" ref={scrollRef} onScroll={handleScroll}>
-          <div className={`page ${showRadar || showPools ? "radar-wide" : ""}`}>
+          <div className={`page ${showRadar || showPools ? "radar-wide" : ""} ${showObs ? "obs-wide" : ""}`}>
             {showRadar ? (
               <RadarPanel
                 masterId={currentMaster.id}
@@ -1487,6 +1509,19 @@ function App() {
                 onBoardScopeChange={changePoolBoardScope}
                 onDiscussStock={openStockFromRadar}
                 onActiveCount={setPoolCount}
+              />
+            ) : showObs ? (
+              <ObservabilityPanel
+                masterId={currentMaster.id}
+                masterName={currentMaster.name}
+                onOpenChat={(chatId) => switchChat(chatId, false, false, false, false)}
+                onStatsUpdated={(today, errors) =>
+                  setObsBadge((prev) =>
+                    prev.today === today && prev.errors === errors
+                      ? prev
+                      : { today, errors },
+                  )
+                }
               />
             ) : showMemory ? (
               <section className="library memory-panel">
@@ -1667,7 +1702,7 @@ function App() {
             )}
           </div>
         </div>
-        {!showRadar && !showPools && (
+        {!showRadar && !showObs && !showPools && (
           <footer>
             {pendingRadarCtx && chat?.id === pendingRadarCtx.chatId && (
               <div className="radar-pending-ctx">
