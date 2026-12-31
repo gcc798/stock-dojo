@@ -92,8 +92,8 @@ func traceRoutes(r *gin.Engine, deps serverDeps) {
 			return
 		}
 		var body struct {
-			Rating int    `json:"rating"`
-			Note   string `json:"note"`
+			Rating int    `json:"rating"` // 用户记录的追踪复盘评分
+			Note   string `json:"note"`   // 用户输入的备注或复盘内容
 		}
 		if err := c.ShouldBindJSON(&body); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "参数格式错误"})
@@ -112,8 +112,8 @@ func traceRoutes(r *gin.Engine, deps serverDeps) {
 			return
 		}
 		var body struct {
-			OlderThanDays int    `json:"older_than_days"`
-			Scene         string `json:"scene"`
+			OlderThanDays int    `json:"older_than_days"` // 清理距离当前超过指定天数的追踪
+			Scene         string `json:"scene"`           // 追踪归属的业务场景
 		}
 		if err := c.ShouldBindJSON(&body); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "参数格式错误"})

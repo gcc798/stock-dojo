@@ -37,7 +37,9 @@ func config(path string, v any) error {
 func loadKnowledgeAssets() (knowledgeAssets, error) {
 	// 1：加载可选教学卡与版本复核清单。
 	var catalog knowledge.Catalog
-	var review struct{ Variants map[string]string }
+	var review struct {
+		Variants map[string]string // 主资料名称与已登记变体的映射
+	}
 	if err := config("knowledge/cards.json", &catalog); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return knowledgeAssets{}, err
 	}

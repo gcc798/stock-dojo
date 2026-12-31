@@ -17,9 +17,9 @@ func (s *Service) Snapshot(ctx context.Context) (Snapshot, error) {
 		return out, nil
 	}
 	fields := []struct {
-		kind   string
-		target any
-		reset  func()
+		kind   string // 该请求或证据分组的类别
+		target any    // 用于解码该类快照的目标对象
+		reset  func() // 读取该分组失败时清除不完整结果
 	}{
 		{"flash", &out.Flash, func() { out.Flash = nil }},
 		{"quotes", &out.Quotes, func() { out.Quotes = nil }},

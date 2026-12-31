@@ -12,15 +12,17 @@ import (
 
 // 持仓工具的本地报价读取上限与逐笔流水返回条数。
 const (
+	// portfolioQuoteTimeout 读取持仓共享报价的最长等待时长
 	portfolioQuoteTimeout = 5 * time.Second
-	maxReturnedTrades     = 30
+	// maxReturnedTrades 单次持仓查询返回的最大流水条数
+	maxReturnedTrades = 30
 )
 
 // PortfolioTool 允许 Agent 按需查询用户的真实账户总资金、全部持仓/自选汇总与精确到秒的逐笔买卖流水。
 type PortfolioTool struct {
-	portfolio market.PortfolioStore
-	watchlist market.WatchlistStore
-	client    *market.Client
+	portfolio market.PortfolioStore // 账户配置和交易流水读取端
+	watchlist market.WatchlistStore // 自选股读取端
+	client    *market.Client        // 读取共享本地报价的行情客户端
 }
 
 // Name 返回持仓与交易流水查询工具名称。
@@ -50,7 +52,7 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 		return ToolResult{}, errors.New("未启用账户与持仓存储")
 	}
 	var args struct {
-		Code string `json:"code"`
+		Code string `json:"code"` // 对应的业务状态码或标的标识
 	}
 	_ = json.Unmarshal(raw, &args)
 	query := strings.TrimSpace(args.Code)

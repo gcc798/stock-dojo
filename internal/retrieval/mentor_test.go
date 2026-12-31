@@ -12,8 +12,8 @@ import (
 )
 
 type fakeRepo struct {
-	rows map[string]knowledge.Source
-	hits []knowledge.Source
+	rows map[string]knowledge.Source // 按原段ID索引的查找结果
+	hits []knowledge.Source          // 模拟全文查询的有序命中
 }
 
 func (f fakeRepo) Lookup(_ context.Context, id string) (knowledge.Source, error) {
@@ -80,8 +80,8 @@ func TestStreamTextSendsHistoryAndParsesDeepSeekSSE(t *testing.T) {
 	t.Cleanup(func() { inferenceHTTP = original })
 
 	var captured struct {
-		Stream   bool                `json:"stream"`
-		Messages []map[string]string `json:"messages"`
+		Stream   bool                `json:"stream"`   // 请求是否启用流式输出
+		Messages []map[string]string `json:"messages"` // 请求中发送的模型消息列表
 	}
 	inferenceHTTP = &http.Client{Transport: mockTransport(func(req *http.Request) (*http.Response, error) {
 		if err := json.NewDecoder(req.Body).Decode(&captured); err != nil {

@@ -13,6 +13,7 @@ import (
 	"stock-dojo/internal/utils"
 )
 
+// maxLookbackCalendarDays 回溯有效交易日时允许扫描的自然日数
 const maxLookbackCalendarDays = 30
 
 // SyncRecentPools 以最新非空涨停池为起点回溯四日，完整采集后原子发布视图。

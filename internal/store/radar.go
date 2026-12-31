@@ -14,10 +14,14 @@ import (
 
 // 自选股状态常量与输入长度上限（业务取值在应用层校验，不依赖数据库 CHECK 约束）。
 const (
+	// WatchlistStatusWatching 自选股处于观察状态
 	WatchlistStatusWatching = "watching"
-	WatchlistStatusHolding  = "holding"
-	maxWatchlistNoteRunes   = 160
-	defaultRadarListLimit   = 12
+	// WatchlistStatusHolding 自选股处于持仓状态
+	WatchlistStatusHolding = "holding"
+	// maxWatchlistNoteRunes 自选股备注允许的最大字符数
+	maxWatchlistNoteRunes = 160
+	// defaultRadarListLimit 未指定时返回的看板历史条数
+	defaultRadarListLimit = 12
 )
 
 func normalizeWatchlistStatus(status string) string {

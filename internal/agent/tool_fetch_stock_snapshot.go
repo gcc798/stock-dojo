@@ -44,7 +44,7 @@ func (t *FetchStockSnapshotTool) Parameters() map[string]any {
 // Execute 在限定超时预算内聚合个股实时/盘后多维盘面快照，同步沉淀到运行态；行情源不可用时返回可读提示文本而非中断对话。
 func (t *FetchStockSnapshotTool) Execute(ctx context.Context, raw json.RawMessage, state *RunState) (ToolResult, error) {
 	var args struct {
-		Code string `json:"code"`
+		Code string `json:"code"` // 对应的业务状态码或标的标识
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return ToolResult{}, fmt.Errorf("参数解析失败: %w", err)

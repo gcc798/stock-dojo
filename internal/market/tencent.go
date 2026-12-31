@@ -23,8 +23,8 @@ func (c *Client) fetchTencentIntraday(ctx context.Context, stock StockInfo, prev
 		return nil, nil, err
 	}
 	var resp struct {
-		Code int                        `json:"code"`
-		Data map[string]json.RawMessage `json:"data"`
+		Code int                        `json:"code"` // 对应的业务状态码或标的标识
+		Data map[string]json.RawMessage `json:"data"` // 接口的结构化业务数据
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil || resp.Code != 0 {
 		return nil, nil, errors.New("腾讯分时响应无效")
@@ -35,10 +35,10 @@ func (c *Client) fetchTencentIntraday(ctx context.Context, stock StockInfo, prev
 	}
 	var entry struct {
 		Data struct {
-			Data []string `json:"data"`
-			Date string   `json:"date"`
-		} `json:"data"`
-		QT map[string][]any `json:"qt"`
+			Data []string `json:"data"` // 接口的结构化业务数据
+			Date string   `json:"date"` // 该条记录所属的日期或发布时间
+		} `json:"data"` // 接口的结构化业务数据
+		QT map[string][]any `json:"qt"` // 腾讯分时接口提供的证券行情元数据
 	}
 	if err := json.Unmarshal(stockRaw, &entry); err != nil || len(entry.Data.Data) == 0 {
 		return nil, nil, errors.New("腾讯分时序列为空")

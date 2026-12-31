@@ -64,8 +64,8 @@ func (s *Service) preFilterAndSelect(
 	}
 
 	type preScored struct {
-		stock market.PoolStock
-		score float64
+		stock market.PoolStock // 尚未补齐盘口细节的候选证券
+		score float64          // 补齐行情之前的预评分
 	}
 	var pool []preScored
 	for code, st := range seeds {
@@ -251,7 +251,7 @@ func (s *Service) buildFinalCards(
 
 	// 2：为每只外部候选计算其在全部赛道上的得分，按大师各赛道配额均衡挑出 15~20 只去重标的。
 	type trackCand struct {
-		card CandidateCard
+		card CandidateCard // 已计算赛道评分的个股卡片
 	}
 	byTrack := make(map[string][]trackCand, len(profile.Tracks))
 	for _, st := range candidates {

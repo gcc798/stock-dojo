@@ -17,16 +17,26 @@ import (
 
 // 看板并发度、候选预筛规模与单阶段超时预算常量。
 const (
-	wave1Workers        = 6
-	wave2Workers        = 8
-	maxHotSectorFetch   = 4
-	maxPreEnrichCount   = 22
+	// wave1Workers 市场初步采集的最大并发数
+	wave1Workers = 6
+	// wave2Workers 个股行情补全的最大并发数
+	wave2Workers = 8
+	// maxHotSectorFetch 二次下钻板块的数量上限
+	maxHotSectorFetch = 4
+	// maxPreEnrichCount 进入个股补齐阶段的候选数量上限
+	maxPreEnrichCount = 22
+	// maxAuxFetchExternal 获取个股新闻等辅助证据的外部候选上限
 	maxAuxFetchExternal = 10
-	wave1Timeout        = 12 * time.Second
-	wave2Timeout        = 15 * time.Second
-	aiJudgeTimeout      = 75 * time.Second
-	aiJudgeTokenBudget  = 3500
-	disclaimerText      = "以上看板基于公开实时行情与大师思想模型做客观筛选与实战推演，仅供学习与个人复盘参考，不构成任何投资建议，买卖操作请自主决策。"
+	// wave1Timeout 市场级采集的最长时长
+	wave1Timeout = 12 * time.Second
+	// wave2Timeout 个股行情补齐的最长时长
+	wave2Timeout = 15 * time.Second
+	// aiJudgeTimeout 单次大师结构化研判的最长时间
+	aiJudgeTimeout = 75 * time.Second
+	// aiJudgeTokenBudget 大师研判的输出Token预算
+	aiJudgeTokenBudget = 3500
+	// disclaimerText 看板呈现的操作边界说明
+	disclaimerText = "以上看板基于公开实时行情与大师思想模型做客观筛选与实战推演，仅供学习与个人复盘参考，不构成任何投资建议，买卖操作请自主决策。"
 )
 
 // Service 编排全市场并行扫描、动态按大师配置的多维初筛、DuckDB 时序落库与大师结构化研判。

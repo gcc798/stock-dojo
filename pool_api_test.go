@@ -17,6 +17,7 @@ func TestPoolHTTPBoardAndRiskOptionsAreIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	// date 测试使用的固定交易日
 	const date = "2026-12-29"
 	if err := db.SavePoolSync(t.Context(), []store.DailyTopicSnapshot{
 		{Date: date, Type: "db"},
@@ -30,8 +31,8 @@ func TestPoolHTTPBoardAndRiskOptionsAreIndependent(t *testing.T) {
 	}
 	handler := newRouter(serverDeps{Store: db, Pools: &pools.Service{Store: db}})
 	for _, tc := range []struct {
-		args string
-		want int
+		args string // 测试发送的URL查询参数
+		want int    // 该用例预期的结果
 	}{{"", 1}, {"&board=all", 2}, {"&include_st=1", 2}, {"&board=all&include_st=1", 3}} {
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/pools/daily?type=zt"+tc.args, nil))

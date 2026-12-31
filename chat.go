@@ -105,15 +105,15 @@ func persistTurn(ctx context.Context, db knowledge.HistoryStore, chatID, masterI
 
 // chatTurnResult 保存同步响应和 SSE 终态所需的对话结果。
 type chatTurnResult struct {
-	answer    knowledge.Answer
-	saved     knowledge.Chat
-	masterID  string
-	fallback  bool
-	persisted bool
-	usage     retrieval.Usage
-	calls     int
-	retrieval string
-	canceled  bool
+	answer    knowledge.Answer // 本轮完整答复
+	saved     knowledge.Chat   // 持久化后返回的会话记录
+	masterID  string           // 该会话绑定的大师标识
+	fallback  bool             // 是否使用离线兜底答复
+	persisted bool             // 本轮是否已写入会话历史
+	usage     retrieval.Usage  // 本轮累计模型 Token 用量
+	calls     int              // 收到用量回执的模型调用次数
+	retrieval string           // 最终采用的检索方式
+	canceled  bool             // 请求因取消或超时结束
 }
 
 // runChat 共用对话超时、上下文装配、Agent 执行与持久化。部分回复只转发事件，执行失败时不保存。

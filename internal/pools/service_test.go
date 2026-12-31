@@ -12,10 +12,10 @@ import (
 )
 
 type mockMarket struct {
-	mu      sync.Mutex
-	fetched map[string]int
-	list    map[string][]market.PoolStock
-	fail    string
+	mu      sync.Mutex                    // 保护并行同步期间的调用计数
+	fetched map[string]int                // 以交易日和类型索引的请求次数
+	list    map[string][]market.PoolStock // 用于模拟供应商的入池名单
+	fail    string                        // 指定失败的交易日与票池类型组合
 }
 
 func (*mockMarket) FetchIndicesWithDate(context.Context) ([]market.IndexQuote, string, error) {
@@ -65,10 +65,14 @@ func TestSyncRecentPoolsDiscontinuedAndRolling(t *testing.T) {
 	}
 	defer db.Close()
 	const (
-		latest    = "2026-06-08"
+		// latest 当前测试窗口的最新有效交易日
+		latest = "2026-06-08"
+		// yesterday 测试窗口的前一交易日
 		yesterday = "2026-06-05"
-		twoAgo    = "2026-06-03"
-		buffer    = "2026-06-02"
+		// twoAgo 测试窗口的前两个交易日
+		twoAgo = "2026-06-03"
+		// buffer 用于计算断板差集的前置交易日
+		buffer = "2026-06-02"
 	)
 	stock := func(code string, boards int) market.PoolStock {
 		return market.PoolStock{Code: code, Market: "sz", Name: code, ConsecutiveBoards: boards}
@@ -163,6 +167,7 @@ func TestRiskWarningsExcludedFromPoolViewsAndAdmission(t *testing.T) {
 	}
 	defer db.Close()
 
+	// latest 当前测试窗口的最新有效交易日，previous 前一交易日测试夹具
 	const latest, previous = "2026-06-08", "2026-06-05"
 	legacyST := market.PoolStock{Code: "000001", Market: "sz", Name: "*ST样本"}
 	flagged := market.PoolStock{Code: "000002", Market: "sz", Name: "风险样本", IsST: true}
@@ -233,6 +238,7 @@ func TestBoardScopeFiltersPoolRowsAndCounts(t *testing.T) {
 	}
 	defer db.Close()
 
+	// date 测试使用的固定交易日
 	const date = "2026-06-08"
 	boards := map[string]string{
 		"600519": "sh_main", "000001": "sz_main", "002594": "sz_main",
@@ -259,8 +265,8 @@ func TestBoardScopeFiltersPoolRowsAndCounts(t *testing.T) {
 	}
 	svc := &Service{Store: db}
 	for _, tc := range []struct {
-		scope BoardScope
-		count int
+		scope BoardScope // 该用例的板块范围
+		count int        // 该用例的预期标的数
 	}{{MainBoards, 3}, {AllBoards, len(boards)}} {
 		overview, err := svc.Overview(ctx, true, tc.scope)
 		if err != nil || overview.BoardScope != tc.scope || overview.Counts.Active != tc.count || overview.Counts.ZT != tc.count {

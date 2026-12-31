@@ -13,18 +13,18 @@ import (
 )
 
 type cachedAnomaly struct {
-	item      StockAnomaly
-	expiresAt time.Time
+	item      StockAnomaly // 该证券最近取得的异动说明
+	expiresAt time.Time    // 异动说明缓存的截止时间
 }
 
 type cachedAbnormalMonitors struct {
-	byCode    map[string]AbnormalMonitorItem
-	expiresAt time.Time
+	byCode    map[string]AbnormalMonitorItem // 按证券代码索引的异常监控状态
+	expiresAt time.Time                      // 监控状态缓存的截止时间
 }
 
 type cachedLimitUpLadder struct {
-	ladder    *LimitUpLadder
-	expiresAt time.Time
+	ladder    *LimitUpLadder // 最近一次有效的连板天梯
+	expiresAt time.Time      // 连板天梯缓存的截止时间
 }
 
 // FetchFuyaoHotStocks 并发拉取同花顺官方 A 股热股榜与小时飙升榜（带 30 秒短缓存），显著增强短线高辨识度召回。
@@ -50,8 +50,8 @@ func (c *Client) FetchFuyaoHotStocks(ctx context.Context, limit int) ([]PoolStoc
 		limit = 25
 	}
 	type hotReq struct {
-		tag  string
-		path string
+		tag  string // 热榜来源的观测指标名
+		path string // 扶摇热榜端点路径及参数
 	}
 	reqs := []hotReq{
 		{tag: "hot_stock_list", path: fmt.Sprintf("/api/a-share/special-data/hot-stock-list?period=day&limit=%d", limit)},
@@ -76,9 +76,9 @@ func (c *Client) FetchFuyaoHotStocks(ctx context.Context, limit int) ([]PoolStoc
 		}
 		var data struct {
 			Item []struct {
-				Ticker string `json:"ticker"`
-				Name   string `json:"name"`
-			} `json:"item"`
+				Ticker string `json:"ticker"` // 供应商原始证券代码
+				Name   string `json:"name"`   // 对象名称或证券简称
+			} `json:"item"` // 当前端点返回的单项或数组
 		}
 		if json.Unmarshal(res.Value, &data) != nil {
 			continue
@@ -168,11 +168,11 @@ func (c *Client) FetchFuyaoAnomalies(ctx context.Context, codes []string) (map[s
 	}
 	var data struct {
 		Item []struct {
-			THSCode         string   `json:"thscode"`
-			TagName         string   `json:"tag_name"`
-			AnalysisContent string   `json:"analysis_content"`
-			KeywordList     []string `json:"keyword_list"`
-		} `json:"item"`
+			THSCode         string   `json:"thscode"`          // 同花顺证券或指数标准代码
+			TagName         string   `json:"tag_name"`         // 供应商给出的标签名称
+			AnalysisContent string   `json:"analysis_content"` // 供应商附带的异动分析
+			KeywordList     []string `json:"keyword_list"`     // 供应商返回的关键词列表
+		} `json:"item"` // 当前端点返回的单项或数组
 	}
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return out, err
@@ -238,25 +238,25 @@ func (c *Client) FetchFuyaoLimitUpLadder(ctx context.Context) (*LimitUpLadder, e
 		return nil, err
 	}
 	type rawLadderItem struct {
-		THSCode     string `json:"thscode"`
-		Ticker      string `json:"ticker"`
-		Name        string `json:"name"`
-		BoardNum    int    `json:"board_num"`
-		SealNextDay *bool  `json:"seal_nextday"`
+		THSCode     string `json:"thscode"`      // 带交易所后缀的同花顺证券代码
+		Ticker      string `json:"ticker"`       // 供应商原始证券代码
+		Name        string `json:"name"`         // 证券简称
+		BoardNum    int    `json:"board_num"`    // 该证券的连续涨停板数
+		SealNextDay *bool  `json:"seal_nextday"` // 上游标注的次日封板信息
 	}
 	type rawBoards struct {
-		TwoBoard   []rawLadderItem `json:"two_board"`
-		ThreeBoard []rawLadderItem `json:"three_board"`
-		FourBoard  []rawLadderItem `json:"four_board"`
-		FiveBoard  []rawLadderItem `json:"five_board"`
-		SixBoard   []rawLadderItem `json:"six_board"`
-		SevenOver  []rawLadderItem `json:"seven_over"`
+		TwoBoard   []rawLadderItem `json:"two_board"`   // 两板梯队
+		ThreeBoard []rawLadderItem `json:"three_board"` // 三板梯队
+		FourBoard  []rawLadderItem `json:"four_board"`  // 四板梯队
+		FiveBoard  []rawLadderItem `json:"five_board"`  // 五板梯队
+		SixBoard   []rawLadderItem `json:"six_board"`   // 六板梯队
+		SevenOver  []rawLadderItem `json:"seven_over"`  // 七板及以上梯队
 	}
 	var data struct {
 		Item []struct {
-			Date   string    `json:"date"`
-			Boards rawBoards `json:"boards"`
-		} `json:"item"`
+			Date   string    `json:"date"`   // 该条记录所属的日期或发布时间
+			Boards rawBoards `json:"boards"` // 标的已连续涨停的交易日数
+		} `json:"item"` // 当前端点返回的单项或数组
 	}
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err
@@ -267,8 +267,8 @@ func (c *Client) FetchFuyaoLimitUpLadder(ctx context.Context) (*LimitUpLadder, e
 
 	// 按日期倒序确保第 0 条是最新交易日。
 	slices.SortFunc(data.Item, func(a, b struct {
-		Date   string    `json:"date"`
-		Boards rawBoards `json:"boards"`
+		Date   string    `json:"date"`   // 该条记录所属的日期或发布时间
+		Boards rawBoards `json:"boards"` // 标的已连续涨停的交易日数
 	}) int {
 		return strings.Compare(b.Date, a.Date)
 	})
@@ -300,9 +300,9 @@ func (c *Client) FetchFuyaoLimitUpLadder(ctx context.Context) (*LimitUpLadder, e
 
 	latest := data.Item[0]
 	specs := []struct {
-		boardNum int
-		label    string
-		items    []rawLadderItem
+		boardNum int             // 连板计数对应的梯队
+		label    string          // 用于展示或追踪的读者可见说明
+		items    []rawLadderItem // 该分组包含的结果条目
 	}{
 		{7, "7板+", latest.Boards.SevenOver},
 		{6, "6板", latest.Boards.SixBoard},
@@ -425,16 +425,16 @@ func (c *Client) FetchFuyaoAbnormalMonitors(ctx context.Context) (map[string]Abn
 		}
 		var data struct {
 			Item []struct {
-				THSCode      *string `json:"thscode"`
-				Name         *string `json:"name"`
-				StartDateMS  int64   `json:"start_date_ms"`
-				EndDateMS    *int64  `json:"end_date_ms"`
-				MonitorType  int     `json:"monitor_type"`
-				MonitorLabel string  `json:"monitor_label"`
-			} `json:"item"`
+				THSCode      *string `json:"thscode"`       // 同花顺证券或指数标准代码
+				Name         *string `json:"name"`          // 对象名称或证券简称
+				StartDateMS  int64   `json:"start_date_ms"` // 监管或监控区间起点，单位毫秒
+				EndDateMS    *int64  `json:"end_date_ms"`   // 监管或监控区间终点，单位毫秒
+				MonitorType  int     `json:"monitor_type"`  // 供应商定义的监控类型
+				MonitorLabel string  `json:"monitor_label"` // 供应商返回的监控提示文字
+			} `json:"item"` // 当前端点返回的单项或数组
 			Pagination struct {
-				HasNext bool `json:"has_next"`
-			} `json:"pagination"`
+				HasNext bool `json:"has_next"` // 当前接口是否还有后续页
+			} `json:"pagination"` // 供应商公布的分页状态
 		}
 		if err := json.Unmarshal(raw, &data); err != nil {
 			if page == 1 {

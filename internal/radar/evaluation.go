@@ -88,26 +88,26 @@ func (s *Service) runMasterEvaluation(ctx context.Context, master knowledge.Mast
 	systemPrompt, userPrompt := buildRadarPrompts(master, profile, report, knowledgeSnippets)
 	var llmResp struct {
 		MarketView struct {
-			CycleStage      string   `json:"cycle_stage"`
-			Stance          string   `json:"stance"`
-			SuggestedMaxPct float64  `json:"suggested_max_pct"`
-			ActionBoundary  string   `json:"action_boundary"`
-			Summary         string   `json:"summary"`
-			MainlineNote    string   `json:"mainline_note"`
-			NoBuyMode       bool     `json:"no_buy_mode"`
-			NoBuyReason     string   `json:"no_buy_reason"`
-			AvoidWarnings   []string `json:"avoid_warnings"`
-		} `json:"market_view"`
+			CycleStage      string   `json:"cycle_stage"`       // 研判识别的情绪或周期阶段
+			Stance          string   `json:"stance"`            // 大师本轮的市场立场
+			SuggestedMaxPct float64  `json:"suggested_max_pct"` // 研判建议的账户持仓上限百分比
+			ActionBoundary  string   `json:"action_boundary"`   // 大师给出的行动边界
+			Summary         string   `json:"summary"`           // 报告或推理结果的摘要
+			MainlineNote    string   `json:"mainline_note"`     // 研判对当前主线题材的说明
+			NoBuyMode       bool     `json:"no_buy_mode"`       // 本轮是否触发停止新增精选的约束
+			NoBuyReason     string   `json:"no_buy_reason"`     // 触发停止新增精选的原因
+			AvoidWarnings   []string `json:"avoid_warnings"`    // 研判中需要规避的风险提示
+		} `json:"market_view"` // 大师对市场环境的结构化判断
 		Stocks []struct {
-			Code          string `json:"code"`
-			Verdict       string `json:"verdict"`
-			StrategyTag   string `json:"strategy_tag"`
-			Thesis        string `json:"thesis"`
-			ConfirmSignal string `json:"confirm_signal"`
-			TrimSignal    string `json:"trim_signal"`
-			InvalidSignal string `json:"invalid_signal"`
-			RiskNote      string `json:"risk_note"`
-		} `json:"stocks"`
+			Code          string `json:"code"`           // 对应的业务状态码或标的标识
+			Verdict       string `json:"verdict"`        // 按约定枚举返回的个股研判
+			StrategyTag   string `json:"strategy_tag"`   // 大师为该标的标记的策略类别
+			Thesis        string `json:"thesis"`         // 个股研判的主要依据
+			ConfirmSignal string `json:"confirm_signal"` // 确认剧本所需的盘口或价格信号
+			TrimSignal    string `json:"trim_signal"`    // 触发减仓观察的价格或盘口条件
+			InvalidSignal string `json:"invalid_signal"` // 触发剧本失效的观察条件
+			RiskNote      string `json:"risk_note"`      // 个股研判中的风险说明
+		} `json:"stocks"` // 按标的返回的行情或个股研判列表
 	}
 
 	started := time.Now()

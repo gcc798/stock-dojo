@@ -23,9 +23,9 @@ func memoryRoutes(r *gin.Engine, db knowledge.MemoryStore) {
 	})
 	r.POST("/api/memories", func(c *gin.Context) {
 		var req struct {
-			ID       string `json:"id"`
-			Category string `json:"category"`
-			Content  string `json:"content"`
+			ID       string `json:"id"`       // 对应记录的稳定标识
+			Category string `json:"category"` // 记录所属的业务类别
+			Content  string `json:"content"`  // 消息正文或业务内容
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
 		if c.ContentType() != "application/json" || c.ShouldBindJSON(&req) != nil {

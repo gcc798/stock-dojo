@@ -38,13 +38,13 @@ func listWatchlistHandler(deps serverDeps) gin.HandlerFunc {
 func createWatchlistHandler(deps serverDeps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req struct {
-			Query      string  `json:"query"`
-			Code       string  `json:"code"`
-			Name       string  `json:"name"`
-			Status     string  `json:"status"`
-			CostPrice  float64 `json:"cost_price"`
-			EntryNote  string  `json:"entry_note"`
-			CreateOnly bool    `json:"create_only"`
+			Query      string  `json:"query"`       // 用于检索或精确匹配的输入文本
+			Code       string  `json:"code"`        // 对应的业务状态码或标的标识
+			Name       string  `json:"name"`        // 对象名称或证券简称
+			Status     string  `json:"status"`      // 业务记录状态或供应商业务状态码
+			CostPrice  float64 `json:"cost_price"`  // 记录中的每股持仓成本
+			EntryNote  string  `json:"entry_note"`  // 用户对自选标的的观察备注
+			CreateOnly bool    `json:"create_only"` // 仅新增缺失自选，保留已有自选记录
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
 		if c.ContentType() != "application/json" || c.ShouldBindJSON(&req) != nil {
@@ -126,9 +126,9 @@ func updateWatchlistHandler(deps serverDeps) gin.HandlerFunc {
 			return
 		}
 		var req struct {
-			Status    string  `json:"status"`
-			CostPrice float64 `json:"cost_price"`
-			EntryNote string  `json:"entry_note"`
+			Status    string  `json:"status"`     // 业务记录状态或供应商业务状态码
+			CostPrice float64 `json:"cost_price"` // 记录中的每股持仓成本
+			EntryNote string  `json:"entry_note"` // 用户对自选标的的观察备注
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
 		if c.ContentType() != "application/json" || c.ShouldBindJSON(&req) != nil {

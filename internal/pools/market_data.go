@@ -113,6 +113,7 @@ func (s *Service) fetchMarketData(ctx context.Context, codes []string, targets m
 		}
 	}()
 
+	// barCount 补齐日K时复用和读取的目标根数
 	const barCount = 20
 	bars := make(map[string][]market.DailyBar, len(targets))
 	missing := make([]market.StockInfo, 0, len(targets))

@@ -15,9 +15,9 @@ import (
 
 // objectiveCollection 携带客观看板及发布和重评所需的同轮输入。
 type objectiveCollection struct {
-	report         *Report
-	accountProfile market.AccountProfile
-	intraday       map[string]tsstore.IntradaySeries
+	report         *Report                           // 本轮客观采集得到的看板报告
+	accountProfile market.AccountProfile             // 同一版本的账户资金和费率
+	intraday       map[string]tsstore.IntradaySeries // 本轮确认交易日的分时批次
 }
 
 // collectObjective 采集盘面并构造客观报告。可为组合刷新补齐辅助数据，采集阶段不调用模型。

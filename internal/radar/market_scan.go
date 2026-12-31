@@ -13,15 +13,15 @@ import (
 )
 
 type wave1Result struct {
-	tradeDate  string
-	indices    []market.IndexQuote
-	breadth    *market.MarketBreadth
-	ladder     *market.LimitUpLadder
-	monitors   map[string]market.AbnormalMonitorItem
-	hotSectors []market.HotSector
-	ztBySector map[string]int
-	seeds      map[string]market.PoolStock
-	poolBadges map[string]*pools.Badge
+	tradeDate  string                                // 行情源确认的最新交易日
+	indices    []market.IndexQuote                   // 宽基指数快照
+	breadth    *market.MarketBreadth                 // 大盘情绪与涨跌停统计
+	ladder     *market.LimitUpLadder                 // 当日连板天梯
+	monitors   map[string]market.AbnormalMonitorItem // 按证券代码映射的交易所监控提示
+	hotSectors []market.HotSector                    // 板块热度排名
+	ztBySector map[string]int                        // 按板块汇总的涨停证券数
+	seeds      map[string]market.PoolStock           // 初筛待排序的证券种子
+	poolBadges map[string]*pools.Badge               // 按证券代码索引的三日票池徽标
 }
 
 func (s *Service) runWave1(ctx context.Context, tradeDate string, sources []string, watchItems []market.WatchlistItem) (wave1Result, []string) {
@@ -56,8 +56,8 @@ func (s *Service) runWave1(ctx context.Context, tradeDate string, sources []stri
 	}
 
 	type feedKind struct {
-		id    string
-		label string
+		id    string // 行情任务的内部标识
+		label string // 日志和缺失提示使用的名称
 	}
 	feeds := []feedKind{
 		{id: "topic_pools", label: "涨停情绪池"},
@@ -427,11 +427,11 @@ func (s *Service) runWave1(ctx context.Context, tradeDate string, sources []stri
 // buildLimitUpThemeSectors 按涨停池中的涨停原因聚合当日最强主线题材，同时回填各题材涨停家数映射。
 func buildLimitUpThemeSectors(limitUps []market.PoolStock, ztBySector map[string]int) []market.HotSector {
 	type themeAgg struct {
-		name      string
-		count     int
-		leader    string
-		leaderPct float64
-		maxLBC    int
+		name      string  // 涨停题材名称
+		count     int     // 对应的涨停证券数量
+		leader    string  // 该题材的代表性标的
+		leaderPct float64 // 代表性标的的涨跌百分比
+		maxLBC    int     // 该题材的最高连板数
 	}
 	agg := map[string]*themeAgg{}
 	for _, st := range limitUps {

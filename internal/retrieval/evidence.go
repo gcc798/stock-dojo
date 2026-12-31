@@ -14,6 +14,7 @@ type Evidence struct {
 
 // clipPassageText 限制超长单段进入提示词的字符数，尽量在完整句号处截断。
 func clipPassageText(body string) string {
+	// maxPassageRunes 传入模型的单条证据最大字符数
 	const maxPassageRunes = 1400
 	runes := []rune(body)
 	if len(runes) <= maxPassageRunes {

@@ -10,12 +10,12 @@ import (
 )
 
 type enrichedStock struct {
-	bars        []market.DailyBar
-	intraday    *market.IntradaySummary
-	sparkline   []SparkPoint
-	dragonTiger []market.DragonTigerItem
-	news        []market.NewsItem
-	dailyCached bool
+	bars        []market.DailyBar        // 可用于因子计算的近期日K
+	intraday    *market.IntradaySummary  // 校验过交易日的盘中分时摘要
+	sparkline   []SparkPoint             // 前端缩略图所需的采样点
+	dragonTiger []market.DragonTigerItem // 近期龙虎榜记录
+	news        []market.NewsItem        // 与标的有关的新闻与公告
+	dailyCached bool                     // 本轮日K是否命中本地缓存
 }
 
 func (s *Service) runWave2Enrich(
@@ -28,9 +28,9 @@ func (s *Service) runWave2Enrich(
 	watchSeeds map[string]market.PoolStock,
 ) (map[string]enrichedStock, map[string]tsstore.IntradaySeries, map[string]market.StockAnomaly, int) {
 	type enrichTarget struct {
-		stock    market.PoolStock
-		needAux  bool
-		priority int
+		stock    market.PoolStock // 等待补全数据的标的
+		needAux  bool             // 是否需要额外获取龙虎榜及资讯
+		priority int              // 该标的在补全批次中的优先级
 	}
 	seen := map[string]bool{}
 	targets := make([]enrichTarget, 0, len(candidates)+len(watchSeeds))
@@ -53,9 +53,9 @@ func (s *Service) runWave2Enrich(
 	}
 
 	type singleResult struct {
-		code   string
-		data   enrichedStock
-		points []market.IntradayPoint
+		code   string                 // 当前补全结果对应的证券代码
+		data   enrichedStock          // 补全后的各类行情与证据
+		points []market.IntradayPoint // 可写入后台时序库的分时采样点
 	}
 
 	// 若启用扶摇，先并发执行 1 次批量个股异动原因查询 + 1~2 次批量历史日 K 补齐，几乎零额外耗时。

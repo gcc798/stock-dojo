@@ -84,8 +84,8 @@ func TestConfiguredSlotsRespectLunchAndDistinctWindows(t *testing.T) {
 	}
 	location := time.FixedZone("Asia/Shanghai", 8*3600)
 	for _, tc := range []struct {
-		clock     string
-		scheduled bool
+		clock     string // 测试使用的上海时分
+		scheduled bool   // 该时分是否预期触发任务
 	}{
 		{"09:25", false}, {"09:26", true}, {"09:30", true}, {"11:29", true}, {"11:30", false}, {"12:00", false},
 		{"13:00", true}, {"14:59", true}, {"15:00", false}, {"15:05", true},

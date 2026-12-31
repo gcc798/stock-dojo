@@ -18,20 +18,20 @@ const defaultPoolPageSize = 80 // 东财当日涨停池单页上限
 
 // emTopicEntry 兼容东财专题池（涨停/炸板/强势池）字段在数字与字符串间漂移的实际响应格式（如 fbt 既可能是 93512 也可能是 "093512"）。
 type emTopicEntry struct {
-	Code          string `json:"c"`
-	Market        any    `json:"m"`
-	Name          string `json:"n"`
-	PriceMilli    any    `json:"p"`
-	PctChg        any    `json:"zdp"`
-	Amount        any    `json:"amount"`
-	FloatCap      any    `json:"ltsz"`
-	TurnoverRatio any    `json:"turnoverratio"`
-	TurnoverHS    any    `json:"hs"`
-	SealFund      any    `json:"fund"`
-	FirstSealTime any    `json:"fbt"`
-	LBC           any    `json:"lbc"`
-	ZBC           any    `json:"zbc"`
-	HYBK          string `json:"hybk"`
+	Code          string `json:"c"`             // 证券代码
+	Market        any    `json:"m"`             // 东财市场编号
+	Name          string `json:"n"`             // 证券简称
+	PriceMilli    any    `json:"p"`             // 供应商以千分之一元传输的股价
+	PctChg        any    `json:"zdp"`           // 相较昨收的涨跌百分比
+	Amount        any    `json:"amount"`        // 成交额，单位元
+	FloatCap      any    `json:"ltsz"`          // 流通市值，单位元
+	TurnoverRatio any    `json:"turnoverratio"` // 主换手率字段
+	TurnoverHS    any    `json:"hs"`            // 主换手率缺失时使用的备用字段
+	SealFund      any    `json:"fund"`          // 封单金额，单位元
+	FirstSealTime any    `json:"fbt"`           // 首次封板时刻
+	LBC           any    `json:"lbc"`           // 连续涨停板数
+	ZBC           any    `json:"zbc"`           // 开板次数
+	HYBK          string `json:"hybk"`          // 东财行业板块名称
 }
 
 func (p emTopicEntry) toPoolStock(source string, isLimitUp, isBroken bool) PoolStock {
@@ -93,12 +93,12 @@ func (c *Client) fetchEMDatedTopicPool(ctx context.Context, day time.Time, kind 
 			return nil, 0, err
 		}
 		var response struct {
-			Code *int `json:"rc"`
+			Code *int `json:"rc"` // 对应的业务状态码或标的标识
 			Data *struct {
-				Date  any            `json:"qdate"`
-				Total *int           `json:"tc"`
-				Pool  []emTopicEntry `json:"pool"`
-			} `json:"data"`
+				Date  any            `json:"qdate"` // 该条记录所属的日期或发布时间
+				Total *int           `json:"tc"`    // 命中记录总数
+				Pool  []emTopicEntry `json:"pool"`  // 该查询条件下的专题池名单
+			} `json:"data"` // 接口的结构化业务数据
 		}
 		if err := json.Unmarshal(raw, &response); err != nil || response.Code == nil || *response.Code != 0 {
 			return nil, 0, errors.New("东财票池响应无效")
@@ -123,8 +123,8 @@ func (c *Client) fetchEMDatedTopicPool(ctx context.Context, day time.Time, kind 
 func (c *Client) fetchEMTopicPools(ctx context.Context, tradeDate string, indices []IndexQuote) (*TopicPoolBundle, error) {
 	dateCompact := strings.ReplaceAll(tradeDate, "-", "")
 	type poolTask struct {
-		name string
-		url  string
+		name string // 专题池指标使用的接口标识
+		url  string // 对应的东财专题池请求地址
 	}
 	tasks := []poolTask{
 		{
@@ -166,9 +166,9 @@ func (c *Client) fetchEMTopicPools(ctx context.Context, tradeDate string, indice
 	if results[0].Err == nil {
 		var resp struct {
 			Data *struct {
-				TC   int            `json:"tc"`
-				Pool []emTopicEntry `json:"pool"`
-			} `json:"data"`
+				TC   int            `json:"tc"`   // 东财专题池返回的匹配总条数
+				Pool []emTopicEntry `json:"pool"` // 该查询条件下的专题池名单
+			} `json:"data"` // 接口的结构化业务数据
 		}
 		if err := json.Unmarshal(results[0].Value, &resp); err != nil {
 			slog.Warn("解析东财涨停池 JSON 失败", "req_id", utils.RequestID(ctx), "date", dateCompact, "error", err)
@@ -199,9 +199,9 @@ func (c *Client) fetchEMTopicPools(ctx context.Context, tradeDate string, indice
 	if results[1].Err == nil {
 		var resp struct {
 			Data *struct {
-				TC   int            `json:"tc"`
-				Pool []emTopicEntry `json:"pool"`
-			} `json:"data"`
+				TC   int            `json:"tc"`   // 东财专题池返回的匹配总条数
+				Pool []emTopicEntry `json:"pool"` // 该查询条件下的专题池名单
+			} `json:"data"` // 接口的结构化业务数据
 		}
 		if err := json.Unmarshal(results[1].Value, &resp); err != nil {
 			slog.Warn("解析东财炸板池 JSON 失败", "req_id", utils.RequestID(ctx), "date", dateCompact, "error", err)
@@ -220,8 +220,8 @@ func (c *Client) fetchEMTopicPools(ctx context.Context, tradeDate string, indice
 	if results[2].Err == nil {
 		var resp struct {
 			Data *struct {
-				TC int `json:"tc"`
-			} `json:"data"`
+				TC int `json:"tc"` // 东财专题池返回的匹配总条数
+			} `json:"data"` // 接口的结构化业务数据
 		}
 		if json.Unmarshal(results[2].Value, &resp) == nil && resp.Data != nil {
 			dtCount = resp.Data.TC
@@ -232,8 +232,8 @@ func (c *Client) fetchEMTopicPools(ctx context.Context, tradeDate string, indice
 	if results[3].Err == nil {
 		var resp struct {
 			Data *struct {
-				Pool []emTopicEntry `json:"pool"`
-			} `json:"data"`
+				Pool []emTopicEntry `json:"pool"` // 该查询条件下的专题池名单
+			} `json:"data"` // 接口的结构化业务数据
 		}
 		if json.Unmarshal(results[3].Value, &resp) == nil && resp.Data != nil {
 			for _, p := range resp.Data.Pool {
@@ -305,13 +305,13 @@ func (c *Client) fetchEMMarketBreadth(ctx context.Context, dateCompact, tradeDat
 		}
 		var resp struct {
 			Data *struct {
-				TC   int `json:"tc"`
+				TC   int `json:"tc"` // 东财专题池返回的匹配总条数
 				Pool []struct {
-					Name string `json:"n"`
-					LBC  int    `json:"lbc"`
-					HYBK string `json:"hybk"`
-				} `json:"pool"`
-			} `json:"data"`
+					Name string `json:"n"`    // 对象名称或证券简称
+					LBC  int    `json:"lbc"`  // 供应商记录的连板数
+					HYBK string `json:"hybk"` // 东财行业板块名称
+				} `json:"pool"` // 该查询条件下的专题池名单
+			} `json:"data"` // 接口的结构化业务数据
 		}
 		if json.Unmarshal(raw, &resp) == nil && resp.Data != nil {
 			ztLoaded = true
@@ -338,8 +338,8 @@ func (c *Client) fetchEMMarketBreadth(ctx context.Context, dateCompact, tradeDat
 		}
 		var resp struct {
 			Data *struct {
-				TC int `json:"tc"`
-			} `json:"data"`
+				TC int `json:"tc"` // 东财专题池返回的匹配总条数
+			} `json:"data"` // 接口的结构化业务数据
 		}
 		if json.Unmarshal(raw, &resp) == nil && resp.Data != nil {
 			zbCount = resp.Data.TC
@@ -353,8 +353,8 @@ func (c *Client) fetchEMMarketBreadth(ctx context.Context, dateCompact, tradeDat
 		}
 		var resp struct {
 			Data *struct {
-				TC int `json:"tc"`
-			} `json:"data"`
+				TC int `json:"tc"` // 东财专题池返回的匹配总条数
+			} `json:"data"` // 接口的结构化业务数据
 		}
 		if json.Unmarshal(raw, &resp) == nil && resp.Data != nil {
 			dtCount = resp.Data.TC

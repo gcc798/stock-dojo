@@ -8,10 +8,14 @@ import (
 
 // A 股手数与默认税费口径常量（默认万分之 2.5 佣金、单笔最低 5 元、卖出单边千分之 0.5 印花税）。
 const (
-	SharesPerLot          = 100
+	// SharesPerLot 一手A股的股数
+	SharesPerLot = 100
+	// DefaultCommissionRate 缺少账户配置时的默认佣金费率
 	DefaultCommissionRate = 0.00025
-	DefaultMinCommission  = 5.0
-	DefaultStampDutyRate  = 0.0005
+	// DefaultMinCommission 单笔默认最低佣金，单位元
+	DefaultMinCommission = 5.0
+	// DefaultStampDutyRate 默认印花税费率
+	DefaultStampDutyRate = 0.0005
 )
 
 // DefaultAccountProfile 返回附带默认 A 股税费口径的账户配置。

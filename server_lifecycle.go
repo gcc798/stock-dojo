@@ -11,6 +11,7 @@ import (
 	"stock-dojo/internal/utils"
 )
 
+// httpShutdownTimeout 服务关闭时等待在途HTTP请求的宽限期
 const httpShutdownTimeout = 5 * time.Second
 
 // serveGracefully 使用已经绑定的端口开始服务。停止接单后先排空 HTTP，再交还后台及存储的生命周期管理。

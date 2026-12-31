@@ -163,9 +163,9 @@ func (m Inference) readDeepSeekToolStream(body io.Reader, cb StreamCallbacks) (S
 	scanner.Buffer(make([]byte, 0, 64*1024), 2<<20)
 
 	type tcAcc struct {
-		id   string
-		name string
-		args strings.Builder
+		id   string          // 模型生成的工具调用ID
+		name string          // 由流式分片累积的工具名称
+		args strings.Builder // 由流式分片累积的参数正文
 	}
 	var (
 		contentBuf       strings.Builder
@@ -193,21 +193,21 @@ func (m Inference) readDeepSeekToolStream(body io.Reader, cb StreamCallbacks) (S
 		}
 		var chunk struct {
 			Choices []struct {
-				FinishReason string `json:"finish_reason"`
+				FinishReason string `json:"finish_reason"` // 模型给出的停止或工具调用原因
 				Delta        struct {
-					Content          string `json:"content"`
-					ReasoningContent string `json:"reasoning_content"`
+					Content          string `json:"content"`           // 消息正文或业务内容
+					ReasoningContent string `json:"reasoning_content"` // 模型流中内部推理增量字段
 					ToolCalls        []struct {
-						Index    int    `json:"index"`
-						ID       string `json:"id"`
+						Index    int    `json:"index"` // 上游流帧中工具调用所属的顺序索引
+						ID       string `json:"id"`    // 对应记录的稳定标识
 						Function struct {
-							Name      string `json:"name"`
-							Arguments string `json:"arguments"`
-						} `json:"function"`
-					} `json:"tool_calls"`
-				} `json:"delta"`
-			} `json:"choices"`
-			Usage *Usage `json:"usage"`
+							Name      string `json:"name"`      // 对象名称或证券简称
+							Arguments string `json:"arguments"` // 工具参数的JSON文本
+						} `json:"function"` // 该工具调用的函数名和参数
+					} `json:"tool_calls"` // 助手本步骤请求执行的工具调用列表
+				} `json:"delta"` // 本次流帧新增的内容
+			} `json:"choices"` // 模型返回的候选回复数组
+			Usage *Usage `json:"usage"` // 提供方统计的Token用量
 		}
 		if err := json.Unmarshal([]byte(data), &chunk, json.MatchCaseInsensitiveNames(true)); err != nil {
 			continue

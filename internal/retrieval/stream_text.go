@@ -90,13 +90,13 @@ func (m Inference) readDeepSeekStream(body io.Reader, cb StreamCallbacks) (strin
 		}
 		var chunk struct {
 			Choices []struct {
-				FinishReason string `json:"finish_reason"`
+				FinishReason string `json:"finish_reason"` // 模型给出的停止或工具调用原因
 				Delta        struct {
-					Content          string `json:"content"`
-					ReasoningContent string `json:"reasoning_content"`
-				} `json:"delta"`
-			} `json:"choices"`
-			Usage *Usage `json:"usage"`
+					Content          string `json:"content"`           // 消息正文或业务内容
+					ReasoningContent string `json:"reasoning_content"` // 模型流中内部推理增量字段
+				} `json:"delta"` // 本次流帧新增的内容
+			} `json:"choices"` // 模型返回的候选回复数组
+			Usage *Usage `json:"usage"` // 提供方统计的Token用量
 		}
 		if err := json.Unmarshal([]byte(data), &chunk, json.MatchCaseInsensitiveNames(true)); err != nil {
 			continue
@@ -146,10 +146,10 @@ func (m Inference) readOllamaStream(body io.Reader, cb StreamCallbacks) (string,
 			continue
 		}
 		var chunk struct {
-			Done    bool `json:"done"`
+			Done    bool `json:"done"` // 模型是否已发送流式结束标记
 			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
+				Content string `json:"content"` // 消息正文或业务内容
+			} `json:"message"` // 服务或模型返回的消息体
 		}
 		if err := json.Unmarshal([]byte(line), &chunk, json.MatchCaseInsensitiveNames(true)); err != nil {
 			return out.String(), errors.New("本地模型流式响应格式无效")

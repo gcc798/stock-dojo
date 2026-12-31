@@ -13,7 +13,9 @@ import (
 
 // 允许写入本地码表的俗称字符数范围。
 const (
+	// minStockAliasRunes 纳入简称识别的最少字符数
 	minStockAliasRunes = 2
+	// maxStockAliasRunes 允许保存的股票别名最大字符数
 	maxStockAliasRunes = 12
 )
 
@@ -56,9 +58,9 @@ func (t *ResolveStockTool) Parameters() map[string]any {
 // Execute 优先查询本地持久化码表；未命中时经免费行情源核验真实 A 股代码，并将别名与静态画像落库复用。
 func (t *ResolveStockTool) Execute(ctx context.Context, raw json.RawMessage, state *RunState) (ToolResult, error) {
 	var args struct {
-		Query        string `json:"query"`
-		OfficialName string `json:"official_name"`
-		Profile      string `json:"profile"`
+		Query        string `json:"query"`         // 用于检索或精确匹配的输入文本
+		OfficialName string `json:"official_name"` // 知识资料中标准化的称呼
+		Profile      string `json:"profile"`       // 用于交接或展示的证券档案
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return ToolResult{}, fmt.Errorf("参数解析失败: %w", err)

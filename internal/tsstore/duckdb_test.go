@@ -16,6 +16,7 @@ func BenchmarkIntradayWithTraceWrites(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
+			// day 固定测试交易日
 			const day = "2026-12-29"
 			points := []market.IntradayPoint{{Minute: "09:30", Price: 10}, {Minute: "09:31", Price: 11}}
 			series := map[string]IntradaySeries{"600000": {Source: "tencent", IntervalMinutes: 1, Points: points}}
@@ -119,6 +120,7 @@ func TestIntradayLowerResolutionDoesNotReplaceFinerSeries(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	// day 固定测试交易日，code 固定测试标的代码
 	const day, code = "2026-12-29", "600000"
 	fine := IntradaySeries{Source: "tencent", IntervalMinutes: 1, Points: []market.IntradayPoint{
 		{Minute: "09:30", Price: 10}, {Minute: "09:31", Price: 11},

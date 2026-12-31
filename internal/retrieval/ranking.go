@@ -107,7 +107,9 @@ func normalizeCourseKey(title, courseID string) string {
 
 // selectDiverseSources 按候选顺序取证，应用大师范围、跨课程去重和首段邻接补齐。
 func selectDiverseSources(ctx context.Context, db knowledge.Repository, masterID string, ids []string, byID map[string]knowledge.Source) ([]knowledge.Source, error) {
+	// maxTotal 混合检索返回的原段与邻段总上限
 	const maxTotal = 8
+	// maxPerCourse 邻段补齐前同一来源保留的证据上限
 	const maxPerCourse = 2
 	results := make([]knowledge.Source, 0, maxTotal)
 	seenID := map[string]bool{}

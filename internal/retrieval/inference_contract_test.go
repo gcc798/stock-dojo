@@ -16,8 +16,8 @@ func TestCompleteJSONRetriesInvalidCloudJSONAndAccumulatesUsage(t *testing.T) {
 	restore := SetHTTPClientForTest(&http.Client{Transport: mockTransport(func(req *http.Request) (*http.Response, error) {
 		attempts++
 		var payload struct {
-			Thinking  map[string]string
-			MaxTokens int `json:"max_tokens"`
+			Thinking  map[string]string // 证明首轮及重试思考模式的配置
+			MaxTokens int               `json:"max_tokens"` // 请求允许模型输出的最大Token数
 		}
 		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 			return nil, err
@@ -44,7 +44,9 @@ func TestCompleteJSONRetriesInvalidCloudJSONAndAccumulatesUsage(t *testing.T) {
 	model := Inference{Provider: "deepseek", APIKey: "test", Thinking: true, Observe: func(usage Usage) {
 		observed = append(observed, usage)
 	}}
-	var result struct{ Value string }
+	var result struct {
+		Value string // 用于断言模型JSON解码的测试值
+	}
 	raw, usage, retried, err := model.CompleteJSONDetailed(t.Context(), "规则", "输入", 64, true, &result)
 	if err != nil || raw != `{"value":"有效"}` || result.Value != "有效" || !retried || attempts != 2 ||
 		usage != (Usage{CacheHit: 4, Output: 6}) || !slices.Equal(observed, []Usage{{CacheHit: 2, Output: 3}, {CacheHit: 2, Output: 3}}) {
@@ -54,8 +56,8 @@ func TestCompleteJSONRetriesInvalidCloudJSONAndAccumulatesUsage(t *testing.T) {
 
 func TestLocalToolStepRetainsTextStreamFallback(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		end  string
+		name string // 供应商或任务的内部来源标识
+		end  string // 测试用于模拟正常结束或截断的尾帧
 	}{
 		{"complete", "\n{\"done\":true}\n"},
 		{"truncated", "\n"},
@@ -63,9 +65,9 @@ func TestLocalToolStepRetainsTextStreamFallback(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			restore := SetHTTPClientForTest(&http.Client{Transport: mockTransport(func(req *http.Request) (*http.Response, error) {
 				var payload struct {
-					Stream   bool
-					Messages []map[string]string
-					Tools    []json.RawMessage
+					Stream   bool                // 请求是否启用流式输出
+					Messages []map[string]string // 请求中发送的模型消息列表
+					Tools    []json.RawMessage   // 实际随请求发送的模型工具声明
 				}
 				if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 					return nil, err

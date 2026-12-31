@@ -11,10 +11,14 @@ import (
 
 // 日志落盘目录、单文件体积与历史保留期的默认配置常量。
 const (
+	// DefaultLogRetentionDays 按自然日清理日志时的默认保留天数
 	DefaultLogRetentionDays = 30
-	DefaultLogMaxSizeMB     = 100
-	logDirPerm              = 0o750
-	logFilePerm             = 0o640
+	// DefaultLogMaxSizeMB 日志切分的默认单文件上限，单位MB
+	DefaultLogMaxSizeMB = 100
+	// logDirPerm 日志目录的创建权限
+	logDirPerm = 0o750
+	// logFilePerm 日志文件的创建权限
+	logFilePerm = 0o640
 )
 
 // DailyLogOptions 描述按自然日滚动日志写入器的目录、命名与保留策略。
@@ -30,13 +34,13 @@ type DailyLogOptions struct {
 
 // DailyRotatingWriter 是并发安全的按上海自然日自动滚动文件写入器，支持单文件体积保护、软链接更新与过期清理。
 type DailyRotatingWriter struct {
-	mu          sync.Mutex
-	opts        DailyLogOptions
-	tz          *time.Location
-	file        *os.File
-	currentDate string
-	currentSeq  int
-	written     int64
+	mu          sync.Mutex      // 保护当前输出文件及切换状态
+	opts        DailyLogOptions // 日志目录、保留和切分设置
+	tz          *time.Location  // 用于判定日志自然日的时区
+	file        *os.File        // 当前接收日志的文件句柄
+	currentDate string          // 当前日志文件所属自然日
+	currentSeq  int             // 同日因容量切分递增的序号
+	written     int64           // 当前日志文件已写入的字节数
 }
 
 // NewDailyRotatingWriter 初始化按日滚动日志写入器，立即确保目录存在并打开当日日志文件。

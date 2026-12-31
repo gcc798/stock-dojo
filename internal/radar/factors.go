@@ -12,6 +12,7 @@ import (
 
 // 盘中时间折算常量（A 股全天连续竞价交易时长 240 分钟）。
 const (
+	// totalTradingMinutes 沪深市场正常连续交易的全天分钟数
 	totalTradingMinutes     = 240.0
 	minTradingProgressFloor = 0.08 // 开盘前十余分钟设下限，防止极早盘成交额被过度放大失真
 )

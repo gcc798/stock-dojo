@@ -27,8 +27,8 @@ type Passage struct {
 // Load 核对原稿散列、发布清单和教学卡，并保留全量版中的归档原段。
 func Load(dir string, catalog knowledge.Catalog, variants map[string]string) (map[string]Passage, error) {
 	var docs []struct {
-		ID, Path, SHA256 string
-		Segments         int
+		ID, Path, SHA256 string // 对应记录的稳定标识，记录使用的文件路径或接口路径，发布清单记录的内容摘要
+		Segments         int    // 发布侧记录的原文拆分片段
 	}
 	raw, err := os.ReadFile(dir + "/sources.json")
 	if err != nil {
@@ -82,10 +82,10 @@ func readCorpus(f io.Reader, paths map[string]string, catalog knowledge.Catalog,
 	for scanner.Scan() {
 		var r struct {
 			Passage
-			Normalized string `json:"clean"`
-			Canonical  string `json:"canonical_id"`
-			SHA256     string
-			Revision   string `json:"source_sha256"`
+			Normalized string `json:"clean"`        // 供应商数据归一化后保留的值
+			Canonical  string `json:"canonical_id"` // 是否选择为资料的规范版本
+			SHA256     string // 发布清单记录的内容摘要
+			Revision   string `json:"source_sha256"` // 该次发布清单记录的修订标识
 		}
 		if err := json.Unmarshal(scanner.Bytes(), &r); err != nil {
 			return nil, err
@@ -163,18 +163,18 @@ func LoadExtra(dir string) (map[string]Passage, error) {
 			continue
 		}
 		var r struct {
-			ID          string   `json:"id"`
-			Title       string   `json:"title"`
-			Marker      string   `json:"marker"`
-			Line        int      `json:"line"`
-			Text        string   `json:"text"`
-			Clean       string   `json:"clean"`
-			MasterID    string   `json:"master_id"`
-			SourceType  string   `json:"source_type"`
-			Tags        []string `json:"tags"`
-			SHA256      string   `json:"sha256"`
-			CanonicalID string   `json:"canonical_id"`
-			Searchable  bool     `json:"searchable"`
+			ID          string   `json:"id"`           // 对应记录的稳定标识
+			Title       string   `json:"title"`        // 资讯、资料或对话的显示标题
+			Marker      string   `json:"marker"`       // 关联课程原文的定位标记
+			Line        int      `json:"line"`         // 关联原稿中的行号
+			Text        string   `json:"text"`         // 展示、检索或追踪中的正文
+			Clean       string   `json:"clean"`        // 清洗后的可检索正文
+			MasterID    string   `json:"master_id"`    // 绑定或指定的大师标识
+			SourceType  string   `json:"source_type"`  // 语料或上游证据的来源分类
+			Tags        []string `json:"tags"`         // 片段或记录对应的标签列表
+			SHA256      string   `json:"sha256"`       // 发布清单记录的内容摘要
+			CanonicalID string   `json:"canonical_id"` // 同一资料规范版本的标识
+			Searchable  bool     `json:"searchable"`   // 语料是否参与全文索引
 		}
 		if err := json.Unmarshal([]byte(line), &r); err != nil {
 			return nil, fmt.Errorf("解析扩展知识片段失败: %w", err)

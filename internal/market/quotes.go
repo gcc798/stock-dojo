@@ -13,6 +13,7 @@ func (c *Client) FetchBatchQuotes(ctx context.Context, codes []string) (map[stri
 	return c.fetchSharedQuotes(ctx, codes, true)
 }
 
+// quoteReuseWindow 同一交易时段允许直接复用报价的最长时间
 const quoteReuseWindow = 15 * time.Second
 
 // QuoteStore 持久化最新有效报价，供只读页面和分析工具共享。

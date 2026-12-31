@@ -11,6 +11,7 @@ import (
 	"stock-dojo/internal/store"
 )
 
+// windowDays 展示与留存归纳覆盖的交易日数
 const windowDays = 3
 
 // ErrRiskWarning 表示风险警示标的不能进入观察池或 AI 复核。
@@ -18,11 +19,11 @@ var ErrRiskWarning = errors.New("ST、*ST 及退市整理标的不纳入三日�
 
 // Badge 提供看板直接展示的轻量留存信息。
 type Badge struct {
-	Status        string `json:"status"`
-	RetentionDays int    `json:"retention_days"`
-	LastPoolTypes string `json:"last_pool_types"`
-	FirstSeenDate string `json:"first_seen_date"`
-	LastPoolDate  string `json:"last_pool_date"`
+	Status        string `json:"status"`          // 当前观察或淘汰状态
+	RetentionDays int    `json:"retention_days"`  // 从首次入池起的已确认交易日数
+	LastPoolTypes string `json:"last_pool_types"` // 最近一次入池的来源类型
+	FirstSeenDate string `json:"first_seen_date"` // 首次入池的交易日
+	LastPoolDate  string `json:"last_pool_date"`  // 最近一次命中的交易日
 }
 
 // RetentionDays 以已确认交易日计数，入池当日计一天。
@@ -80,8 +81,8 @@ func buildDiscontinued(date string, previous, current, broken []store.DailyTopic
 // eligiblePoolHits 在断板差集计算后筛选展示名单。同一最新入池日有风险标记时剔除该标的。
 func eligiblePoolHits(items []store.DailyTopicItem) []store.DailyTopicItem {
 	type latestHit struct {
-		date        string
-		riskWarning bool
+		date        string // 该证券最近一次命中的交易日
+		riskWarning bool   // 最近命中日是否有风险警示记录
 	}
 	latest := make(map[string]latestHit)
 	for _, item := range items {
@@ -102,8 +103,8 @@ func eligiblePoolHits(items []store.DailyTopicItem) []store.DailyTopicItem {
 // summarizeWindow 留存首次和末次命中，多个来源按固定顺序写入。
 func summarizeWindow(items []store.DailyTopicItem) []store.RollingPoolItem {
 	type entry struct {
-		rolling store.RollingPoolItem
-		types   map[string]bool
+		rolling store.RollingPoolItem // 待合并写入的留存记录
+		types   map[string]bool       // 最近入池交易日命中的类型集合
 	}
 	byCode := make(map[string]entry)
 	for _, stock := range items {

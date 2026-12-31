@@ -28,8 +28,8 @@ func (c *Client) fetchEMKlines(ctx context.Context, stock StockInfo, limit int) 
 	}
 	var resp struct {
 		Data *struct {
-			Klines []string `json:"klines"`
-		} `json:"data"`
+			Klines []string `json:"klines"` // 供应商返回的逐交易日K线
+		} `json:"data"` // 接口的结构化业务数据
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil || resp.Data == nil {
 		return nil, errors.New("东财日 K 数据为空")
@@ -65,9 +65,9 @@ func (c *Client) fetchEMIntraday(ctx context.Context, stock StockInfo, prevClose
 	}
 	var resp struct {
 		Data *struct {
-			PreClose float64  `json:"preClose"`
-			Trends   []string `json:"trends"`
-		} `json:"data"`
+			PreClose float64  `json:"preClose"` // 供应商返回的上一交易日收盘价
+			Trends   []string `json:"trends"`   // 东财分时接口返回的原始采样行
+		} `json:"data"` // 接口的结构化业务数据
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil || resp.Data == nil || len(resp.Data.Trends) == 0 {
 		return nil, nil, errors.New("当日分时数据为空")

@@ -14,9 +14,9 @@ import (
 )
 
 type cachedLHBBoard struct {
-	byCode    map[string][]DragonTigerItem
-	seeds     []PoolStock
-	expiresAt time.Time
+	byCode    map[string][]DragonTigerItem // 按证券代码索引的近期龙虎榜记录
+	seeds     []PoolStock                  // 由龙虎榜生成的看板候选
+	expiresAt time.Time                    // 该批龙虎榜缓存的截止时间
 }
 
 // fuyaoFetchDragonTiger 从同花顺官方全市场龙虎榜接口按 5 分钟缓存批量查询单只股票龙虎榜记录，多股共享 1 次请求。
@@ -45,17 +45,17 @@ func (c *Client) fuyaoFetchDragonTiger(ctx context.Context, code string) ([]Drag
 		return nil, err
 	}
 	var data struct {
-		TradeDate  string `json:"trade_date"`
+		TradeDate  string `json:"trade_date"` // 对应上海市场的交易日
 		StockItems []struct {
-			Ticker      string  `json:"ticker"`
-			Name        string  `json:"name"`
-			Change      float64 `json:"change"`
-			Amount      float64 `json:"amount"`
-			NetValue    float64 `json:"net_value"`
-			BuyValue    float64 `json:"buy_value"`
-			LimitReason string  `json:"limit_reason"`
-			RangeDays   int     `json:"range_days"`
-		} `json:"stock_items"`
+			Ticker      string  `json:"ticker"`       // 供应商原始证券代码
+			Name        string  `json:"name"`         // 对象名称或证券简称
+			Change      float64 `json:"change"`       // 上游行情涨跌幅
+			Amount      float64 `json:"amount"`       // 上游成交额，进入领域对象前归一化单位
+			NetValue    float64 `json:"net_value"`    // 供应商返回的资金净买额
+			BuyValue    float64 `json:"buy_value"`    // 供应商返回的买入成交金额
+			LimitReason string  `json:"limit_reason"` // 标的触及涨停的供应商解释
+			RangeDays   int     `json:"range_days"`   // 统计查询覆盖的历史天数
+		} `json:"stock_items"` // 该批次返回的证券明细
 	}
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err
@@ -137,8 +137,8 @@ func (c *Client) fuyaoFetchNews(ctx context.Context, stock StockInfo) ([]NewsIte
 		return nil, errors.New("无效股票代码")
 	}
 	type newsReq struct {
-		tag  string
-		path string
+		tag  string // 资讯请求的观测指标名称
+		path string // 扶摇资讯端点路径及参数
 	}
 	reqs := []newsReq{
 		{tag: "stock_notices", path: fmt.Sprintf("/api/news/notice/list?thscode=%s&ctime=0&limit=4&classify=all", url.QueryEscape(ths))},
@@ -161,9 +161,9 @@ func (c *Client) fuyaoFetchNews(ctx context.Context, stock StockInfo) ([]NewsIte
 	if res[0].Err == nil {
 		var data struct {
 			Items []struct {
-				Title string `json:"title"`
-				Date  string `json:"date"`
-			} `json:"items"`
+				Title string `json:"title"` // 资讯、资料或对话的显示标题
+				Date  string `json:"date"`  // 该条记录所属的日期或发布时间
+			} `json:"items"` // 同一业务返回的条目列表
 		}
 		if json.Unmarshal(res[0].Value, &data) == nil {
 			for _, it := range data.Items {
@@ -180,9 +180,9 @@ func (c *Client) fuyaoFetchNews(ctx context.Context, stock StockInfo) ([]NewsIte
 	if res[1].Err == nil {
 		var data struct {
 			Items []struct {
-				Title         string `json:"title"`
-				PublishTimeMS int64  `json:"publish_time_ms"`
-			} `json:"items"`
+				Title         string `json:"title"`           // 资讯、资料或对话的显示标题
+				PublishTimeMS int64  `json:"publish_time_ms"` // 资讯发布时间戳，单位毫秒
+			} `json:"items"` // 同一业务返回的条目列表
 		}
 		if json.Unmarshal(res[1].Value, &data) == nil {
 			for _, it := range data.Items {

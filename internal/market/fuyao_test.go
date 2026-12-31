@@ -11,8 +11,8 @@ import (
 )
 
 type dailyBarRecordingStore struct {
-	RegistryStore
-	saved []DailyBar
+	RegistryStore            // 用于满足市场查询契约的嵌入仓库
+	saved         []DailyBar // 模拟持久化的日K列表
 }
 
 func (s *dailyBarRecordingStore) SaveDailyBars(_ context.Context, _ string, bars []DailyBar) error {
@@ -133,6 +133,7 @@ func TestFuyaoPrimaryIndicesTopicPoolsHotStocksAndCircuitBreaker(t *testing.T) {
 }
 
 func TestDatedTopicPoolPaginationAndFallback(t *testing.T) {
+	// date 测试使用的固定交易日
 	const date = "2026-12-29"
 	client := NewClient()
 	client.SetFuyaoAPIKey("test-key")

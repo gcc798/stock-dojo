@@ -29,7 +29,7 @@ func (c *Client) fetchEMQuote(ctx context.Context, stock StockInfo) (LiveQuote, 
 			F127 string  `json:"f127"` // 所属行业
 			F168 float64 `json:"f168"` // 换手率 * 100
 			F170 float64 `json:"f170"` // 涨跌幅 * 100
-		} `json:"data"`
+		} `json:"data"` // 接口的结构化业务数据
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil || resp.Data == nil || resp.Data.F43 <= 0 {
 		return LiveQuote{}, "", errors.New("东财个股行情为空")
@@ -80,25 +80,25 @@ func parseEMQuoteDiff(raw []byte) ([]PoolStock, error) {
 	var resp struct {
 		Data *struct {
 			Diff []struct {
-				Price       any    `json:"f2"`
-				PctChg      any    `json:"f3"`
-				Amount      any    `json:"f6"`
-				Turnover    any    `json:"f8"`
-				PE          any    `json:"f9"`
-				VolumeRatio any    `json:"f10"`
-				Code        string `json:"f12"`
-				MarketCode  int    `json:"f13"`
-				Name        string `json:"f14"`
-				High        any    `json:"f15"`
-				Low         any    `json:"f16"`
-				Open        any    `json:"f17"`
-				PrevClose   any    `json:"f18"`
-				FloatCap    any    `json:"f21"`
-				MainFlow    any    `json:"f62"`
-				Industry    string `json:"f100"`
-				Timestamp   int64  `json:"f124"`
-			} `json:"diff"`
-		} `json:"data"`
+				Price       any    `json:"f2"`   // 标的价格，进入领域对象后以元表示
+				PctChg      any    `json:"f3"`   // 相对昨收的涨跌百分比
+				Amount      any    `json:"f6"`   // 上游成交额，进入领域对象前归一化单位
+				Turnover    any    `json:"f8"`   // 行情换手指标
+				PE          any    `json:"f9"`   // 供应商提供的市盈率
+				VolumeRatio any    `json:"f10"`  // 当前成交量相对基准成交量的比例
+				Code        string `json:"f12"`  // 对应的业务状态码或标的标识
+				MarketCode  int    `json:"f13"`  // 供应商编号表示的交易所
+				Name        string `json:"f14"`  // 对象名称或证券简称
+				High        any    `json:"f15"`  // 交易日或采样区间内最高价
+				Low         any    `json:"f16"`  // 交易日或采样区间内最低价
+				Open        any    `json:"f17"`  // 供应商返回的开盘成交价
+				PrevClose   any    `json:"f18"`  // 用于计算现价涨跌幅的昨收价
+				FloatCap    any    `json:"f21"`  // 供应商返回的流通市值
+				MainFlow    any    `json:"f62"`  // 供应商返回的主力流入金额
+				Industry    string `json:"f100"` // 所属行业名称
+				Timestamp   int64  `json:"f124"` // 上游提供的查询或报价批次时间戳
+			} `json:"diff"` // 列表行情对应的记录集合
+		} `json:"data"` // 接口的结构化业务数据
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil || resp.Data == nil {
 		return nil, errors.New("东财列表行情响应为空")
@@ -165,12 +165,12 @@ func (c *Client) fetchEMStockMatches(ctx context.Context, keyword string) ([]Sto
 	var resp struct {
 		QuotationCodeTable struct {
 			Data []struct {
-				Code       string `json:"Code"`
-				Name       string `json:"Name"`
-				Classify   string `json:"Classify"`
-				MarketType string `json:"MarketType"`
-			} `json:"Data"`
-		} `json:"QuotationCodeTable"`
+				Code       string `json:"Code"`       // 对应的业务状态码或标的标识
+				Name       string `json:"Name"`       // 对象名称或证券简称
+				Classify   string `json:"Classify"`   // 供应商的证券分类
+				MarketType string `json:"MarketType"` // 供应商返回的市场分类
+			} `json:"Data"` // 接口的结构化业务数据
+		} `json:"QuotationCodeTable"` // 东财股票搜索返回的码表结果
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil {
 		return nil, err

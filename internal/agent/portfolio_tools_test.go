@@ -11,8 +11,8 @@ import (
 )
 
 type stubPortfolioStore struct {
-	prof   market.AccountProfile
-	trades []market.PositionTrade
+	prof   market.AccountProfile  // 测试账户的资金与费率配置
+	trades []market.PositionTrade // 用于计算持仓的模拟流水
 }
 
 func (s *stubPortfolioStore) GetAccountProfile(context.Context) (market.AccountProfile, error) {
@@ -44,7 +44,7 @@ func (s *stubPortfolioStore) UpdatePositionTrade(_ context.Context, tr market.Po
 func (s *stubPortfolioStore) DeletePositionTrade(context.Context, string) error { return nil }
 
 type stubWatchlistStore struct {
-	items []market.WatchlistItem
+	items []market.WatchlistItem // 用于作为自选查询结果的记录
 }
 
 func (s *stubWatchlistStore) ListWatchlist(context.Context) ([]market.WatchlistItem, error) {
@@ -56,7 +56,7 @@ func (s *stubWatchlistStore) UpsertWatchlist(_ context.Context, it market.Watchl
 func (s *stubWatchlistStore) DeleteWatchlist(context.Context, string) error { return nil }
 
 type stubRadarStore struct {
-	rec knowledge.RadarReportRecord
+	rec knowledge.RadarReportRecord // 用于模拟最新报告的持久化记录
 }
 
 func (s *stubRadarStore) SaveRadarReport(context.Context, knowledge.RadarReportRecord) error {

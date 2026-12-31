@@ -66,7 +66,7 @@ func historyRoutes(r *gin.Engine, db knowledge.HistoryStore) {
 			return
 		}
 		var req struct {
-			Title string `json:"title"`
+			Title string `json:"title"` // 资讯、资料或对话的显示标题
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
 		if c.ContentType() != "application/json" || c.ShouldBindJSON(&req) != nil {

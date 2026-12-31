@@ -6,13 +6,13 @@ import (
 
 // Shape 表示均线相对位置和最近三日表现，空字段表示历史长度不足。
 type Shape struct {
-	MA5Pct      *float64 `json:"ma5_pct,omitempty"`
-	MA10Pct     *float64 `json:"ma10_pct,omitempty"`
-	MA20Pct     *float64 `json:"ma20_pct,omitempty"`
-	BelowMA5    bool     `json:"below_ma5"`
-	BelowMA10   bool     `json:"below_ma10"`
-	ThreeDayPct *float64 `json:"three_day_pct,omitempty"`
-	Warnings    []string `json:"warnings,omitempty"`
+	MA5Pct      *float64 `json:"ma5_pct,omitempty"`       // 当前参考价相对五日均线的百分比偏离
+	MA10Pct     *float64 `json:"ma10_pct,omitempty"`      // 当前参考价相对十日均线的百分比偏离
+	MA20Pct     *float64 `json:"ma20_pct,omitempty"`      // 当前参考价相对二十日均线的百分比偏离
+	BelowMA5    bool     `json:"below_ma5"`               // 是否已确认低于五日均线
+	BelowMA10   bool     `json:"below_ma10"`              // 是否已确认低于十日均线
+	ThreeDayPct *float64 `json:"three_day_pct,omitempty"` // 过去三个交易日的累计收盘涨跌百分比
+	Warnings    []string `json:"warnings,omitempty"`      // 按均线、量价和最近入池时间生成的软提示
 }
 
 // computeShape 用近 20 根日 K 计算均线位置，以最近两根收盘 K 判断破位软预警。
@@ -76,6 +76,7 @@ func relativeToMA(bars []market.DailyBar, price float64, days int) *float64 {
 }
 
 func historicalVolumeRatio(series []market.DailyBar, index int) float64 {
+	// days 计算历史量比时使用的前置平均窗口交易日数
 	const days = 5
 	if index < days {
 		return 0

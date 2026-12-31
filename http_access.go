@@ -12,8 +12,8 @@ import (
 
 // httpAccess 保存反向代理公开地址及应用层访问凭据。
 type httpAccess struct {
-	origin   string
-	password string
+	origin   string // 允许浏览器发起同源请求的公开 HTTPS 来源
+	password string // 由服务进程环境注入的访问密码
 }
 
 func httpAccessFrom(addr string, get func(string, string) string) (httpAccess, error) {

@@ -27,8 +27,8 @@ func (c *Client) fetchNews(ctx context.Context, stock StockInfo) ([]NewsItem, er
 // FetchAuxContext 为大师深度研判并发补拉单只股票的近期龙虎榜与公告资讯（允许部分缺失）。
 func (c *Client) FetchAuxContext(ctx context.Context, stock StockInfo) ([]DragonTigerItem, []NewsItem) {
 	type auxItem struct {
-		lhb  []DragonTigerItem
-		news []NewsItem
+		lhb  []DragonTigerItem // 近期龙虎榜记录
+		news []NewsItem        // 个股新闻与公告
 	}
 	res, _ := utils.RunBatch(
 		ctx,

@@ -17,8 +17,10 @@ import (
 )
 
 const (
+	// maxConcurrentReads 同轮只读工具的最大并发数
 	maxConcurrentReads = 4
-	maxLogArgRunes     = 90
+	// maxLogArgRunes 工具参数日志的最大字符数
+	maxLogArgRunes = 90
 )
 
 // executeTool 统一执行已经获准的工具，供模型循环、确定性计划和兜底复用。

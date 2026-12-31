@@ -8,8 +8,8 @@ import (
 )
 
 type cachedAIEval struct {
-	marketView *MasterMarketView
-	verdicts   map[string]*MasterVerdict
+	marketView *MasterMarketView         // 可供同日快刷复用的市场研判
+	verdicts   map[string]*MasterVerdict // 按证券代码复用的个股研判
 }
 
 // saveMasterEvalCache 将最新一次大师重评定调与个股剧本按“大师+交易日”写入内存缓存，供后续 5s/10s/30s 快刷继承。

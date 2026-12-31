@@ -29,13 +29,13 @@ func (c *Client) fetchSinaIntraday(ctx context.Context, stock StockInfo, prevClo
 		return nil, nil, errors.New("新浪分时响应格式无效")
 	}
 	var rows []struct {
-		Day    string `json:"day"`
-		Open   string `json:"open"`
-		High   string `json:"high"`
-		Low    string `json:"low"`
-		Close  string `json:"close"`
-		Volume string `json:"volume"`
-		Amount string `json:"amount"`
+		Day    string `json:"day"`    // 交易日历中的日期
+		Open   string `json:"open"`   // 供应商返回的开盘成交价
+		High   string `json:"high"`   // 交易日或采样区间内最高价
+		Low    string `json:"low"`    // 交易日或采样区间内最低价
+		Close  string `json:"close"`  // 收盘价或供应商最近有效价格
+		Volume string `json:"volume"` // 行情源记录的原始成交量
+		Amount string `json:"amount"` // 上游成交额，进入领域对象前归一化单位
 	}
 	if err := json.Unmarshal([]byte(text[start:end+1]), &rows); err != nil || len(rows) == 0 {
 		return nil, nil, errors.New("新浪分时解析为空")

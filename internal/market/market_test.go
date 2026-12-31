@@ -25,8 +25,8 @@ func jsonResponse(body string) *http.Response {
 
 func TestExtractCode(t *testing.T) {
 	cases := []struct {
-		text string
-		want string
+		text string // 该用例提供的原始输入文本
+		want string // 该用例预期的结果
 	}{
 		{text: "帮我看看 300059 今天为什么冲高回落", want: "300059"},
 		{text: "688256 寒武纪趋势走坏了吗？", want: "688256"},

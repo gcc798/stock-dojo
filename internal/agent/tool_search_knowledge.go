@@ -48,7 +48,7 @@ func (t *SearchKnowledgeTool) Parameters() map[string]any {
 // Execute 执行按大师严格隔离的跨来源混合检索并关联专题与核验要点，将可溯源原文写入运行态供前端折叠展示。
 func (t *SearchKnowledgeTool) Execute(ctx context.Context, raw json.RawMessage, state *RunState) (ToolResult, error) {
 	var args struct {
-		Query string `json:"query"`
+		Query string `json:"query"` // 用于检索或精确匹配的输入文本
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return ToolResult{}, fmt.Errorf("参数解析失败: %w", err)

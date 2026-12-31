@@ -38,7 +38,7 @@ func (t *LoadSkillTool) Parameters() map[string]any {
 // Execute 按技能 ID 加载磁盘 SKILL.md 完整正文，并将该技能授权的工具追加到本轮运行态的动态白名单中。
 func (t *LoadSkillTool) Execute(_ context.Context, raw json.RawMessage, state *RunState) (ToolResult, error) {
 	var args struct {
-		SkillID string `json:"skill_id"`
+		SkillID string `json:"skill_id"` // 需要加载的技能唯一标识
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return ToolResult{}, fmt.Errorf("参数解析失败: %w", err)

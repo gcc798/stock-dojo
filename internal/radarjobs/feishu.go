@@ -19,32 +19,36 @@ import (
 )
 
 const (
-	feishuBaseURL        = "https://open.feishu.cn"
-	feishuPollInterval   = 3 * time.Second
+	// feishuBaseURL 飞书开放平台根地址
+	feishuBaseURL = "https://open.feishu.cn"
+	// feishuPollInterval 待发队列扫描间隔
+	feishuPollInterval = 3 * time.Second
+	// feishuRequestTimeout 单次飞书请求的网络超时
 	feishuRequestTimeout = 6 * time.Second
-	maxFeishuResponse    = 1 << 20
+	// maxFeishuResponse 允许读取的飞书响应体最大字节数
+	maxFeishuResponse = 1 << 20
 )
 
 // FeishuConfig 控制是否推送、消息链接和通知最长可重试时间。
 type FeishuConfig struct {
-	Enabled            bool   `json:"enabled"`
-	DashboardURL       string `json:"dashboard_url"`
-	RetryWindowSeconds int    `json:"retry_window_seconds"`
+	Enabled            bool   `json:"enabled"`              // 是否启用精选机会私聊
+	DashboardURL       string `json:"dashboard_url"`        // 通知中附带的可访问看板链接
+	RetryWindowSeconds int    `json:"retry_window_seconds"` // 单条通知可重试的最长时间，单位秒
 }
 
 // FeishuNotifier 将大师正式入选结果写入待发队列，并在独立循环内发送。
 type FeishuNotifier struct {
-	now                         func() time.Time
-	cfg                         Config
-	db                          *store.Store
-	appID, appSecret, recipient string
-	breaker                     utils.Breaker
-	httpClient                  *http.Client
-	baseURL                     string
-	accessToken                 string // 仅发送循环访问
-	tokenExpires                time.Time
-	mu                          sync.Mutex
-	lastError                   string
+	now                         func() time.Time // 可替换的当前时间函数
+	cfg                         Config           // 推送资格及待发时效配置
+	db                          *store.Store     // 保存与读取待发队列的SQLite存储
+	appID, appSecret, recipient string           // 飞书应用身份和私聊接收者标识
+	breaker                     utils.Breaker    // 约束飞书网络请求的熔断状态
+	httpClient                  *http.Client     // 具有独立超时的飞书HTTP客户端
+	baseURL                     string           // 飞书接口根地址，可在测试中替换
+	accessToken                 string           // 仅发送循环访问
+	tokenExpires                time.Time        // 应用访问令牌的过期时间
+	mu                          sync.Mutex       // 保护推送状态和最近错误
+	lastError                   string           // 供看板查阅的最近推送错误
 }
 
 // NewFeishu 加载私聊发送所需的服务端凭据，启用后缺失凭据会报配置错误。
@@ -63,9 +67,9 @@ func NewFeishu(cfg Config, db *store.Store, appID, secret, recipient string) (*F
 }
 
 type feishuResponse struct {
-	Code   *int   `json:"code"`
-	Token  string `json:"tenant_access_token"`
-	Expire int    `json:"expire"`
+	Code   *int   `json:"code"`                // 返回的飞书业务状态码，空值表示协议异常
+	Token  string `json:"tenant_access_token"` // 飞书返回的租户访问令牌
+	Expire int    `json:"expire"`              // 令牌剩余有效秒数
 }
 
 type feishuCodeError int

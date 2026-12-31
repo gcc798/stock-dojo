@@ -50,15 +50,15 @@ type Profile struct {
 }
 
 type cachedProfile struct {
-	profile Profile
-	modTime time.Time
+	profile Profile   // 解析并验证后的大师选股配置
+	modTime time.Time // 读取该配置文件时的修改时间
 }
 
 // ProfileLoader 按大师目录读取 radar.json 并基于文件修改时间自动热更新；缺失时返回通用均衡默认配置。
 type ProfileLoader struct {
-	mastersDir string
-	mu         sync.Mutex
-	cache      map[string]cachedProfile
+	mastersDir string                   // 各大师独立配置的根目录
+	mu         sync.Mutex               // 保护已载入配置缓存
+	cache      map[string]cachedProfile // 以大师标识索引的配置缓存
 }
 
 // NewProfileLoader 创建绑定指定大师配置根目录的热加载器。

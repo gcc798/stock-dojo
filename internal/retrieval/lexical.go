@@ -49,9 +49,10 @@ func (m Inference) RewriteSearchQuery(ctx context.Context, question string, hist
 	}
 	fmt.Fprintf(&buf, "当前输入：%s", truncateRunes(trimmed, 800))
 
+	// rewritePrompt 提炼追问检索词时使用的模型指令
 	const rewritePrompt = `你是股票课程知识库的检索词提炼助手。根据对话上下文和用户当前输入（可能是追问，也可能是一段大盘/板块/个股盘面描述），提炼一句 12 到 60 字的中文检索词，覆盖最核心的战法、盘面状态或交易问题（如指数预案、情绪周期、题材分化、竞价三一、炸板回封、低吸、趋势平台修复、量价背离、不及预期卖点等）。只返回 JSON 对象 {"query":"检索词"}。`
 	var res struct {
-		Query string `json:"query"`
+		Query string `json:"query"` // 用于检索或精确匹配的输入文本
 	}
 	if err := m.CompleteJSON(rewriteCtx, rewritePrompt, buf.String(), 96, false, &res); err != nil {
 		return fallback

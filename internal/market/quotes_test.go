@@ -14,8 +14,8 @@ import (
 )
 
 type quoteTestStore struct {
-	mu     sync.Mutex
-	quotes map[string]PoolStock
+	mu     sync.Mutex           // 保护内存报价读写
+	quotes map[string]PoolStock // 按代码存放的测试报价
 }
 
 func (s *quoteTestStore) LoadQuotes(_ context.Context, codes []string) (map[string]PoolStock, error) {

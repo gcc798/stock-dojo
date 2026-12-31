@@ -12,7 +12,9 @@ import (
 
 // corpusDir 只启用已构建同版向量的全量语料，缺少全量发布时继续使用样本。
 func corpusDir() (string, error) {
+	// full 完整课程目录候选名
 	const full = "data/corpus-audit/full-v1"
+	// sample 精简课程目录候选名
 	const sample = "data/corpus-audit/v1"
 	dir := os.Getenv("GPJJ_CORPUS_DIR")
 	if dir == "" {
@@ -33,10 +35,10 @@ func corpusDir() (string, error) {
 		return "", fmt.Errorf("全量语料缺少向量发布清单，请先构建索引: %w", err)
 	}
 	var manifest struct {
-		CorpusSHA256 string `json:"corpus_sha256"`
-		ExtraSHA256  string `json:"extra_sha256"`
-		Matrix       string `json:"matrix"`
-		Bytes        int64  `json:"bytes"`
+		CorpusSHA256 string `json:"corpus_sha256"` // 用于匹配语料和向量版本的语料摘要
+		ExtraSHA256  string `json:"extra_sha256"`  // 用于比对扩展语料内容版本的摘要
+		Matrix       string `json:"matrix"`        // 发布清单记录的向量矩阵文件
+		Bytes        int64  `json:"bytes"`         // 清单记录的文件字节数
 	}
 	if err := json.Unmarshal(raw, &manifest); err != nil {
 		return "", err

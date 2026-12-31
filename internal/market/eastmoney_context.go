@@ -19,12 +19,12 @@ func (c *Client) fetchEMDragonTiger(ctx context.Context, code string) ([]DragonT
 	var resp struct {
 		Result *struct {
 			Data []struct {
-				TradeDate string  `json:"TRADE_DATE"`
-				Reason    string  `json:"EXPLANATION"`
-				NetAmt    float64 `json:"BILLBOARD_NET_AMT"`
-				BuyAmt    float64 `json:"BILLBOARD_BUY_AMT"`
-			} `json:"data"`
-		} `json:"result"`
+				TradeDate string  `json:"TRADE_DATE"`        // 对应上海市场的交易日
+				Reason    string  `json:"EXPLANATION"`       // 供应商、规则或模型给出的原因
+				NetAmt    float64 `json:"BILLBOARD_NET_AMT"` // 龙虎榜披露的净买入金额
+				BuyAmt    float64 `json:"BILLBOARD_BUY_AMT"` // 龙虎榜披露的买入金额
+			} `json:"data"` // 接口的结构化业务数据
+		} `json:"result"` // 供应商请求的结果包
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil || resp.Result == nil {
 		return nil, nil
@@ -66,10 +66,10 @@ func (c *Client) fetchEMNews(ctx context.Context, stock StockInfo) ([]NewsItem, 
 		var resp struct {
 			Data struct {
 				List []struct {
-					Title      string `json:"title"`
-					NoticeDate string `json:"notice_date"`
-				} `json:"list"`
-			} `json:"data"`
+					Title      string `json:"title"`       // 资讯、资料或对话的显示标题
+					NoticeDate string `json:"notice_date"` // 公告实际披露日期
+				} `json:"list"` // 本页业务条目列表
+			} `json:"data"` // 接口的结构化业务数据
 		}
 		if json.Unmarshal(raw, &resp) == nil {
 			for _, item := range resp.Data.List {
@@ -110,10 +110,10 @@ func (c *Client) fetchEMNews(ctx context.Context, stock StockInfo) ([]NewsItem, 
 		var resp struct {
 			Result struct {
 				Articles []struct {
-					Title string `json:"title"`
-					Date  string `json:"date"`
-				} `json:"cmsArticleWebOld"`
-			} `json:"result"`
+					Title string `json:"title"` // 资讯、资料或对话的显示标题
+					Date  string `json:"date"`  // 该条记录所属的日期或发布时间
+				} `json:"cmsArticleWebOld"` // 资讯检索返回的文章条目
+			} `json:"result"` // 供应商请求的结果包
 		}
 		if json.Unmarshal([]byte(text), &resp) == nil {
 			for _, item := range resp.Result.Articles {

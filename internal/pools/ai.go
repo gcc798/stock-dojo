@@ -18,6 +18,7 @@ import (
 	"stock-dojo/internal/utils"
 )
 
+// aiSelectionLimit 单次形态复核允许的最大标的数
 const aiSelectionLimit = 500
 
 // ErrAIUnavailable 表示当前没有配置结构化推理。
@@ -28,10 +29,10 @@ var ErrAISelection = errors.New("形态复核范围无效")
 
 // Evaluator 复用当前大师知识库和项目的 JSON 推理接口。
 type Evaluator struct {
-	Masters   *knowledge.MasterRegistry
-	Repo      knowledge.Repository
-	Encoder   *retrieval.Encoder
-	Inference retrieval.Inference
+	Masters   *knowledge.MasterRegistry // 可供形态复核选择的大师目录
+	Repo      knowledge.Repository      // 用于补充战法证据的知识仓库
+	Encoder   *retrieval.Encoder        // 支持可选语义召回的本地编码器
+	Inference retrieval.Inference       // 形态复核所用的结构化推理配置
 }
 
 // EvaluateWithAI 复核指定留存标的，空代码列表表示复核所有观察中标的。
@@ -61,6 +62,7 @@ func (s *Service) EvaluateWithAI(ctx context.Context, masterID string, codes []s
 	marketCtx, cancel := context.WithTimeout(ctx, 26*time.Second)
 	quotes, bars := s.fetchReviewMarketData(marketCtx, items)
 	cancel()
+	// query 形态复核检索大师战法证据的固定查询词
 	const query = "三日选股 形态 淘汰 平台支撑 承接"
 	var rules []string
 	for _, topic := range master.Topics {
@@ -165,14 +167,14 @@ func (s *Service) fetchReviewMarketData(ctx context.Context, items []store.Rolli
 
 // poolReviewInput 记录单只待复核股票的行情、形态与入池证据。
 type poolReviewInput struct {
-	Code      string            `json:"code"`
-	Name      string            `json:"name"`
-	Sector    string            `json:"sector"`
-	LastTypes string            `json:"last_types"`
-	Reason    string            `json:"reason"`
-	Quote     *market.PoolStock `json:"quote,omitempty"`
-	Bars      []string          `json:"daily_bars"`
-	Shape     Shape             `json:"shape"`
+	Code      string            `json:"code"`            // 待复核证券代码
+	Name      string            `json:"name"`            // 证券简称
+	Sector    string            `json:"sector"`          // 与最近入池相关的板块
+	LastTypes string            `json:"last_types"`      // 最近入池命中的类型列表
+	Reason    string            `json:"reason"`          // 入池原因
+	Quote     *market.PoolStock `json:"quote,omitempty"` // 可选的最新有效报价
+	Bars      []string          `json:"daily_bars"`      // 压缩后的逐日价量数据
+	Shape     Shape             `json:"shape"`           // 供模型参考的规则形态指标
 }
 
 // reviewBatches 并发请求模型并校验每个批次。任一批次出错时返回整轮错误。
@@ -189,7 +191,7 @@ func (e *Evaluator) reviewBatches(ctx context.Context, system string, input []po
 				return nil, err
 			}
 			var response struct {
-				Items []store.PoolAdvice `json:"items"`
+				Items []store.PoolAdvice `json:"items"` // 同一业务返回的条目列表
 			}
 			if err := e.Inference.CompleteJSON(ctx, system, string(data), 1200, false, &response); err != nil {
 				if ctx.Err() != nil {

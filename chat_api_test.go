@@ -92,11 +92,11 @@ func TestChatJSONAndSSEContracts(t *testing.T) {
 		t.Fatalf("SSE 正文增量异常: %s", payloads[3])
 	}
 	var done struct {
-		Answer    knowledge.Answer `json:"answer"`
-		ChatID    string           `json:"chat_id"`
-		MasterID  string           `json:"master_id"`
-		Persisted bool             `json:"persisted"`
-		Fallback  bool             `json:"fallback"`
+		Answer    knowledge.Answer `json:"answer"`    // 完成事件中的答复结构
+		ChatID    string           `json:"chat_id"`   // 持久化会话标识
+		MasterID  string           `json:"master_id"` // 绑定或指定的大师标识
+		Persisted bool             `json:"persisted"` // 本轮是否已写入历史
+		Fallback  bool             `json:"fallback"`  // 本轮是否使用离线兜底
 		knowledge.ChatMeta
 	}
 	if err := json.Unmarshal(payloads[4], &done); err != nil || done.Answer.Message != answer.Message ||

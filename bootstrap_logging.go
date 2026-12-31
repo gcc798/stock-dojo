@@ -137,7 +137,7 @@ func envPositiveInt(key string, fallback int) int {
 
 // multiHandler 将单条 slog 记录分发到终端与多个按级别分流的磁盘日志处理器。
 type multiHandler struct {
-	handlers []slog.Handler
+	handlers []slog.Handler // 接收同一条日志记录的各输出处理器
 }
 
 func (m *multiHandler) Enabled(ctx context.Context, level slog.Level) bool {

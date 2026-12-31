@@ -21,7 +21,9 @@ func TestPoolQueriesUseOnlyPublishedData(t *testing.T) {
 	}
 	defer db.Close()
 
+	// date 测试使用的固定交易日
 	const date = "2026-06-08"
+	// earlier 用于验证早于当前票池的交易日
 	const earlier = "2026-06-05"
 	first := market.PoolStock{Code: "600000", Name: "主板样本", Price: 10, QuoteSource: "fuyao"}
 	second := market.PoolStock{Code: "000001", Name: "旧价样本", Price: 9, QuoteSource: "fuyao"}

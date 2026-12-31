@@ -19,10 +19,10 @@ func (c *Client) fuyaoSearchStock(ctx context.Context, keyword string) ([]StockI
 	}
 	var data struct {
 		Item []struct {
-			Ticker   string `json:"ticker"`
-			Name     string `json:"name"`
-			Exchange string `json:"exchange"`
-		} `json:"item"`
+			Ticker   string `json:"ticker"`   // 供应商原始证券代码
+			Name     string `json:"name"`     // 对象名称或证券简称
+			Exchange string `json:"exchange"` // 证券交易所编码
+		} `json:"item"` // 当前端点返回的单项或数组
 	}
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err
@@ -54,14 +54,14 @@ func (c *Client) fuyaoFetchIndices(ctx context.Context) ([]IndexQuote, string, e
 		return nil, "", err
 	}
 	var data struct {
-		Timestamp int64 `json:"timestamp"`
+		Timestamp int64 `json:"timestamp"` // 上游提供的查询或报价批次时间戳
 		Item      []struct {
-			THSCode            string  `json:"thscode"`
-			Ticker             string  `json:"ticker"`
-			LastPrice          float64 `json:"last_price"`
-			PriceChangeRatioPc float64 `json:"price_change_ratio_pct"`
-			Turnover           float64 `json:"turnover"`
-		} `json:"item"`
+			THSCode            string  `json:"thscode"`                // 同花顺证券或指数标准代码
+			Ticker             string  `json:"ticker"`                 // 供应商原始证券代码
+			LastPrice          float64 `json:"last_price"`             // 供应商返回的最新成交价格
+			PriceChangeRatioPc float64 `json:"price_change_ratio_pct"` // 供应商返回的涨跌百分比
+			Turnover           float64 `json:"turnover"`               // 成交额，单位元
+		} `json:"item"` // 当前端点返回的单项或数组
 	}
 	if err := json.Unmarshal(raw, &data); err != nil || len(data.Item) == 0 {
 		return nil, "", errors.New("扶摇指数快照为空")
@@ -132,18 +132,18 @@ func (c *Client) fuyaoFetchBatchQuotes(ctx context.Context, codes []string) (map
 		return nil, err
 	}
 	var data struct {
-		Timestamp int64 `json:"timestamp"`
+		Timestamp int64 `json:"timestamp"` // 上游提供的查询或报价批次时间戳
 		Item      []struct {
-			Ticker             string  `json:"ticker"`
-			LastPrice          float64 `json:"last_price"`
-			PriceChangeRatioPc float64 `json:"price_change_ratio_pct"`
-			OpenPrice          float64 `json:"open_price"`
-			HighPrice          float64 `json:"high_price"`
-			LowPrice           float64 `json:"low_price"`
-			PrevPrice          float64 `json:"prev_price"`
-			Volume             float64 `json:"volume"`
-			Turnover           float64 `json:"turnover"`
-		} `json:"item"`
+			Ticker             string  `json:"ticker"`                 // 供应商原始证券代码
+			LastPrice          float64 `json:"last_price"`             // 供应商返回的最新成交价格
+			PriceChangeRatioPc float64 `json:"price_change_ratio_pct"` // 供应商返回的涨跌百分比
+			OpenPrice          float64 `json:"open_price"`             // 交易日或采样区间的开盘价
+			HighPrice          float64 `json:"high_price"`             // 供应商返回的最高成交价格
+			LowPrice           float64 `json:"low_price"`              // 供应商返回的最低成交价格
+			PrevPrice          float64 `json:"prev_price"`             // 供应商记录的上一基准价
+			Volume             float64 `json:"volume"`                 // 行情源记录的原始成交量
+			Turnover           float64 `json:"turnover"`               // 成交额，单位元
+		} `json:"item"` // 当前端点返回的单项或数组
 	}
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err
@@ -177,8 +177,8 @@ func (c *Client) fuyaoFetchBatchQuotes(ctx context.Context, codes []string) (map
 
 // fuyaoDailySeries 保留上游返回的单个股票日 K 序列。
 type fuyaoDailySeries struct {
-	code string
-	bars []DailyBar
+	code string     // 归一化后的证券代码
+	bars []DailyBar // 该证券按交易日排列的日K
 }
 
 // fuyaoHistoricalBars 解码单批前复权日 K，将成交量转换为本地统一的手数。
@@ -197,17 +197,17 @@ func (c *Client) fuyaoHistoricalBars(ctx context.Context, chunk []StockInfo, sta
 	}
 	var data struct {
 		Item []struct {
-			THSCode string `json:"thscode"`
+			THSCode string `json:"thscode"` // 同花顺证券或指数标准代码
 			Bars    []struct {
-				DateMS   int64   `json:"date_ms"`
-				Open     float64 `json:"open_price"`
-				High     float64 `json:"high_price"`
-				Low      float64 `json:"low_price"`
-				Close    float64 `json:"close_price"`
-				Volume   float64 `json:"volume"`
-				Turnover float64 `json:"turnover"`
-			} `json:"item"`
-		} `json:"item"`
+				DateMS   int64   `json:"date_ms"`     // 上游时间戳，单位毫秒
+				Open     float64 `json:"open_price"`  // 供应商返回的开盘成交价
+				High     float64 `json:"high_price"`  // 交易日或采样区间内最高价
+				Low      float64 `json:"low_price"`   // 交易日或采样区间内最低价
+				Close    float64 `json:"close_price"` // 收盘价或供应商最近有效价格
+				Volume   float64 `json:"volume"`      // 行情源记录的原始成交量
+				Turnover float64 `json:"turnover"`    // 成交额，单位元
+			} `json:"item"` // 供应商返回的日K序列
+		} `json:"item"` // 当前端点返回的单项或数组
 	}
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err

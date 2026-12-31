@@ -83,9 +83,9 @@ func MatchTopics(topics []Topic, text string, limit int) []Topic {
 		return nil
 	}
 	type scored struct {
-		topic Topic
-		score int
-		index int
+		topic Topic // 参与筛选的知识专题
+		score int   // 专题和当前查询的匹配得分
+		index int   // 专题在原目录中的顺序
 	}
 	var hits []scored
 	for i, topic := range topics {

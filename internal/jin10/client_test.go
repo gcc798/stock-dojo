@@ -24,9 +24,9 @@ func TestMCPHandshakeDiscoveryAndStructuredPagination(t *testing.T) {
 			return
 		}
 		var req struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-			Params map[string]any  `json:"params"`
+			ID     json.RawMessage `json:"id"`     // 对应记录的稳定标识
+			Method string          `json:"method"` // MCP请求的方法名
+			Params map[string]any  `json:"params"` // MCP请求的参数对象
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Error(err)

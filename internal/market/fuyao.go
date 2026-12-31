@@ -16,8 +16,11 @@ import (
 
 // 同花顺扶摇（HiThink Finance）官方 API 基础配置常量。
 const (
-	fuyaoBaseURL             = "https://fuyao.aicubes.cn"
-	fuyaoDefaultWorkers      = 4
+	// fuyaoBaseURL 同花顺扶摇数据接口根地址
+	fuyaoBaseURL = "https://fuyao.aicubes.cn"
+	// fuyaoDefaultWorkers 扶摇请求默认最大并发数
+	fuyaoDefaultWorkers = 4
+	// fuyaoMinRequestGap 扶摇相邻请求的默认最小发起间隔
 	fuyaoMinRequestGap       = 60 * time.Millisecond
 	fuyaoHistoricalBatchSize = 10 // 官方 historical-batch 单次上限 10 只标的
 	fuyaoRecentCalendarDays  = 45 // 拉取近 20 个交易日所需的自然日回溯窗口
@@ -70,10 +73,10 @@ func FuyaoTHSCode(code, market string) string {
 }
 
 type fuyaoEnvelope struct {
-	Code      int             `json:"code"`
-	Message   string          `json:"message"`
-	RequestID string          `json:"request_id"`
-	Data      json.RawMessage `json:"data"`
+	Code      int             `json:"code"`       // 扶摇业务状态码
+	Message   string          `json:"message"`    // 扶摇返回的业务提示
+	RequestID string          `json:"request_id"` // 供供应商排查的请求标识
+	Data      json.RawMessage `json:"data"`       // 尚未按端点解码的业务数据
 }
 
 // fuyaoGet 通过扶摇专属平滑并发池发起 GET 请求，校验响应信封与限流状态，并记录耗时指标。

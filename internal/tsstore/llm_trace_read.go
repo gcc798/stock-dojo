@@ -135,14 +135,14 @@ func (s *Store) ListLLMChatSessions(ctx context.Context, f LLMTraceFilter) ([]LL
 	defer rows.Close()
 
 	type agg struct {
-		summary   LLMChatSessionSummary
-		hitSum    int64
-		missSum   int64
-		ttftSum   int64
-		ttftCnt   int64
-		totalMSS  int64
-		skillSeen map[string]struct{}
-		toolSeen  map[string]struct{}
+		summary   LLMChatSessionSummary // 正在归并的会话追踪统计
+		hitSum    int64                 // 累计命中的输入Token数
+		missSum   int64                 // 累计未命中的输入Token数
+		ttftSum   int64                 // 首个正文片段延迟总毫秒数
+		ttftCnt   int64                 // 有首个正文延迟数据的调用数
+		totalMSS  int64                 // 累计请求耗时毫秒数
+		skillSeen map[string]struct{}   // 参与会话的技能去重集合
+		toolSeen  map[string]struct{}   // 参与会话的工具去重集合
 	}
 	byChat := make(map[string]*agg)
 	order := make([]string, 0)

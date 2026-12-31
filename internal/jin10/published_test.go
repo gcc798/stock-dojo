@@ -10,8 +10,8 @@ import (
 )
 
 type publishedTestStore struct {
-	data map[string]json.RawMessage
-	ns   int64
+	data map[string]json.RawMessage // 按数据类别准备的JSON快照
+	ns   int64                      // 所有测试快照的发布时间，单位Unix纳秒
 }
 
 func (s publishedTestStore) ReadExternalSnapshot(_ context.Context, kind string) (json.RawMessage, int64, error) {

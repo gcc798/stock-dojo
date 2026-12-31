@@ -14,32 +14,32 @@ import (
 
 // Window 是上海时间的连续采集区间，起止均为 HH:MM，结束时刻不包含在内。
 type Window struct {
-	Start string `json:"start"`
-	End   string `json:"end"`
+	Start string `json:"start"` // 北京时间的起始时分，包含边界
+	End   string `json:"end"`   // 北京时间的结束时分，不含边界
 }
 
 // Config 保存后台任务和网页读取的时序设置。
 type Config struct {
-	PoolSyncAt            string              `json:"pool_sync_at"`
-	PublicSourceWorkers   int                 `json:"public_source_workers"`
-	PublicSourceGapMS     int                 `json:"public_source_gap_ms"`
-	Jin10                 jin10.Config        `json:"jin10"`
-	ReviewOnNewCandidates bool                `json:"review_on_new_candidates"`
-	ReviewCooldownSeconds int                 `json:"review_cooldown_seconds"`
-	Feishu                FeishuConfig        `json:"feishu"`
-	MarketBreaker         utils.BreakerConfig `json:"market_breaker"`
-	ModelBreaker          utils.BreakerConfig `json:"model_breaker"`
-	FeishuBreaker         utils.BreakerConfig `json:"feishu_breaker"`
+	PoolSyncAt            string              `json:"pool_sync_at"`             // 盘后三日票池同步时点
+	PublicSourceWorkers   int                 `json:"public_source_workers"`    // 每个公开行情备源的最大并发数
+	PublicSourceGapMS     int                 `json:"public_source_gap_ms"`     // 公开备源启动新请求的最小毫秒间隔
+	Jin10                 jin10.Config        `json:"jin10"`                    // 金十快讯、报价和财经日历的独立采集配置
+	ReviewOnNewCandidates bool                `json:"review_on_new_candidates"` // 候选变化是否允许触发临时大师重评
+	ReviewCooldownSeconds int                 `json:"review_cooldown_seconds"`  // 事件触发重评的最小冷却秒数
+	Feishu                FeishuConfig        `json:"feishu"`                   // 精选机会私聊推送设置
+	MarketBreaker         utils.BreakerConfig `json:"market_breaker"`           // 行情源熔断阈值和持续时间
+	ModelBreaker          utils.BreakerConfig `json:"model_breaker"`            // 模型重评熔断阈值和持续时间
+	FeishuBreaker         utils.BreakerConfig `json:"feishu_breaker"`           // 飞书推送熔断阈值和持续时间
 
-	Enabled                bool     `json:"enabled"`
-	MasterID               string   `json:"master_id"`
-	CollectIntervalSeconds int      `json:"collect_interval_seconds"`
-	CollectWindows         []Window `json:"collect_windows"`
-	CollectAt              []string `json:"collect_at"`
-	ReviewAt               []string `json:"review_at"`
-	ReviewIntervalMinutes  int      `json:"review_interval_minutes"`
-	SnapshotMaxAgeSeconds  int      `json:"snapshot_max_age_seconds"`
-	PollIntervalSeconds    int      `json:"poll_interval_seconds"`
+	Enabled                bool     `json:"enabled"`                  // 是否运行后台交易日任务
+	MasterID               string   `json:"master_id"`                // 接受定时采集和大师重评的主大师
+	CollectIntervalSeconds int      `json:"collect_interval_seconds"` // 采集窗口内的固定间隔，单位秒
+	CollectWindows         []Window `json:"collect_windows"`          // 允许周期性采集的上海时段
+	CollectAt              []string `json:"collect_at"`               // 独立于窗口间隔的固定采集时分
+	ReviewAt               []string `json:"review_at"`                // 固定重评触发时分
+	ReviewIntervalMinutes  int      `json:"review_interval_minutes"`  // 窗口内的周期性重评间隔，零表示不启用
+	SnapshotMaxAgeSeconds  int      `json:"snapshot_max_age_seconds"` // 复用客观快照与推送校验的最大年龄，单位秒
+	PollIntervalSeconds    int      `json:"poll_interval_seconds"`    // 浏览器读取已发布快照的间隔，单位秒
 }
 
 // LoadConfig 加载 JSON 并验证时序。未指定路径时仅启用手动任务。

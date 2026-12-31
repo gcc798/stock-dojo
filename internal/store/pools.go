@@ -23,50 +23,50 @@ const (
 
 // DailyTopicItem 表示某交易日的单条原始入池记录，行情字段属于该交易日。
 type DailyTopicItem struct {
-	market.PoolStock
-	TradeDate  string `json:"trade_date"`
-	PoolType   string `json:"pool_type"`
-	Reason     string `json:"reason"`
-	PrevBoards int    `json:"prev_boards"`
-	UpdatedNS  int64  `json:"updated_ns"`
+	market.PoolStock        // 当日入池记录携带的行情与标的属性
+	TradeDate        string `json:"trade_date"`  // 名单所属交易日
+	PoolType         string `json:"pool_type"`   // 涨停、炸板或断板的类型代码
+	Reason           string `json:"reason"`      // 上游或规则给出的入池原因
+	PrevBoards       int    `json:"prev_boards"` // 上一交易日的连板数
+	UpdatedNS        int64  `json:"updated_ns"`  // 本条明细发布时间，单位Unix纳秒
 }
 
 // DailyTopicSnapshot 表示完整名单，Items 为空时也可登记同步成功。
 type DailyTopicSnapshot struct {
-	Date         string
-	Type         string
-	Items        []DailyTopicItem
-	TradingDates []string // 完整同步时记录的市场交易日历快照
+	Date         string           // 快照代表的交易日
+	Type         string           // 快照所对应的基础票池类型
+	Items        []DailyTopicItem // 该类型的完整名单，空表示确认无标的
+	TradingDates []string         // 完整同步时记录的市场交易日历快照
 }
 
 // RollingPoolItem 保存跨日观察状态。HitCount 按交易日、池类型和代码去重。
 type RollingPoolItem struct {
 	RiskWarning bool `json:"-"` // 最近入池快照或留存简称显示风险警示
 
-	Code              string `json:"code"`
-	Market            string `json:"market"`
-	Name              string `json:"name"`
-	Status            string `json:"status"`
-	FirstSeenDate     string `json:"first_seen_date"`
-	LastPoolDate      string `json:"last_pool_date"`
-	LatestReentryDate string `json:"-"` // 本次汇总最近一次涨停或炸板日期
-	LastPoolTypes     string `json:"last_pool_types"`
-	HitCount          int    `json:"hit_count"`
-	SectorName        string `json:"sector_name"`
-	Reason            string `json:"reason"`
-	UserNote          string `json:"user_note"`
-	EliminateReason   string `json:"eliminate_reason"`
-	AIStatus          string `json:"ai_status"`
-	AIReason          string `json:"ai_reason"`
-	AddedNS           int64  `json:"added_ns"`
-	UpdatedNS         int64  `json:"updated_ns"`
+	Code              string `json:"code"`             // 证券唯一代码
+	Market            string `json:"market"`           // 上市交易所前缀
+	Name              string `json:"name"`             // 最近保存的证券简称
+	Status            string `json:"status"`           // 观察或淘汰状态
+	FirstSeenDate     string `json:"first_seen_date"`  // 首次进入留存的交易日
+	LastPoolDate      string `json:"last_pool_date"`   // 最近一次命中票池的交易日
+	LatestReentryDate string `json:"-"`                // 本次汇总最近一次涨停或炸板日期
+	LastPoolTypes     string `json:"last_pool_types"`  // 最近命中日的票池类型，逗号分隔
+	HitCount          int    `json:"hit_count"`        // 按交易日和池类型去重的命中数
+	SectorName        string `json:"sector_name"`      // 最近可用的关联板块
+	Reason            string `json:"reason"`           // 最近可用的入池原因
+	UserNote          string `json:"user_note"`        // 用户手工保留的观察备注
+	EliminateReason   string `json:"eliminate_reason"` // 用户记录的淘汰理由
+	AIStatus          string `json:"ai_status"`        // 最近形态复核建议枚举
+	AIReason          string `json:"ai_reason"`        // 对应的形态复核理由
+	AddedNS           int64  `json:"added_ns"`         // 首次建档时间，单位Unix纳秒
+	UpdatedNS         int64  `json:"updated_ns"`       // 记录最近变更的时间，单位Unix纳秒
 }
 
 // PoolAdvice 是写入留存池的单条形态复核结果。
 type PoolAdvice struct {
-	Code   string `json:"code"`
-	Status string `json:"status"`
-	Reason string `json:"reason"`
+	Code   string `json:"code"`   // 建议对应的留存证券
+	Status string `json:"status"` // 保留、观察或淘汰建议枚举
+	Reason string `json:"reason"` // 供用户核对的形态判断理由
 }
 
 // ValidPoolDate 校验 ISO 交易日期格式。
@@ -131,7 +131,7 @@ func writeDailySnapshot(ctx context.Context, tx *sql.Tx, snapshot DailyTopicSnap
 	}
 	defer stmt.Close()
 	calendar, err := json.Marshal(struct {
-		TradingDates []string `json:"trading_dates,omitempty"`
+		TradingDates []string `json:"trading_dates,omitempty"` // 用于统计持有和留存天数的交易日列表
 	}{snapshot.TradingDates})
 	if err != nil {
 		return err
@@ -242,7 +242,7 @@ func (s *Store) PoolTradingDates(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	var meta struct {
-		TradingDates []string `json:"trading_dates"`
+		TradingDates []string `json:"trading_dates"` // 用于统计持有和留存天数的交易日列表
 	}
 	if err := json.Unmarshal([]byte(raw), &meta); err != nil {
 		return nil, err

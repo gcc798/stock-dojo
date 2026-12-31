@@ -14,8 +14,11 @@ import (
 )
 
 const (
-	endpoint       = "https://mcp.jin10.com/mcp"
-	catalogURI     = "quote://codes"
+	// endpoint 金十MCP的服务地址
+	endpoint = "https://mcp.jin10.com/mcp"
+	// catalogURI 金十报价品种目录资源标识
+	catalogURI = "quote://codes"
+	// requestTimeout 单个金十请求的超时上限
 	requestTimeout = 10 * time.Second
 )
 
@@ -23,14 +26,14 @@ var codePattern = regexp.MustCompile(`\b[A-Z][A-Z0-9._-]{2,19}\b`)
 
 // Client 管理 MCP 会话、工具发现和按工具划分的日预算。
 type Client struct {
-	transport *mcp.StreamableClientTransport
-	breaker   utils.Breaker
-	mu        sync.Mutex
-	session   *mcp.ClientSession
-	tools     map[string]bool
-	codes     map[string]bool
-	budgetDay string
-	counts    map[string]int
+	transport *mcp.StreamableClientTransport // 负责流式HTTP和会话协议的MCP传输
+	breaker   utils.Breaker                  // 按金十服务隔离请求故障
+	mu        sync.Mutex                     // 保护会话、发现目录和日额度
+	session   *mcp.ClientSession             // 当前已握手并发现能力的会话
+	tools     map[string]bool                // 当前会话公开的工具名称
+	codes     map[string]bool                // 报价品种目录中的有效代码
+	budgetDay string                         // 额度所属的北京时间自然日
+	counts    map[string]int                 // 当天按工具累计的请求次数
 }
 
 // NewClient 创建金十客户端，凭据仅用于发送授权头。
@@ -46,7 +49,9 @@ func newClient(url, token string) *Client {
 	}
 }
 
-type bearerTransport struct{ token string }
+type bearerTransport struct {
+	token string // 只用于请求认证头的金十令牌
+}
 
 func (t bearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())

@@ -21,9 +21,9 @@ func (s *Store) SaveIntradayBatch(ctx context.Context, tradeDate string, series 
 
 // IntradaySeries 保留后台分时批次的来源、分钟粒度及采样点。
 type IntradaySeries struct {
-	Source          string
-	IntervalMinutes int
-	Points          []market.IntradayPoint
+	Source          string                 // 该批后台分时的行情源
+	IntervalMinutes int                    // 标称采样间隔，单位分钟
+	Points          []market.IntradayPoint // 同一批次的分时采样点
 }
 
 // SaveIntradaySeries 原子更新后台分时，避免降粒度或用不完整序列覆盖已存分时。

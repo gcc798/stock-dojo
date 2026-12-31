@@ -62,10 +62,10 @@ func poolRoutes(r *gin.Engine, deps serverDeps) {
 	})
 	r.POST("/api/pools/rolling/:code/status", func(c *gin.Context) {
 		var request struct {
-			Status    string  `json:"status"`
-			Reason    string  `json:"eliminate_reason"`
-			Note      *string `json:"user_note"`
-			TradeDate string  `json:"trade_date"`
+			Status    string  `json:"status"`           // 业务记录状态或供应商业务状态码
+			Reason    string  `json:"eliminate_reason"` // 供应商、规则或模型给出的原因
+			Note      *string `json:"user_note"`        // 用户输入的备注或复盘内容
+			TradeDate string  `json:"trade_date"`       // 对应上海市场的交易日
 		}
 		code := c.Param("code")
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
@@ -95,8 +95,8 @@ func poolRoutes(r *gin.Engine, deps serverDeps) {
 	})
 	r.POST("/api/pools/ai-screen", func(c *gin.Context) {
 		var request struct {
-			MasterID string   `json:"master_id"`
-			Codes    []string `json:"codes"`
+			MasterID string   `json:"master_id"` // 绑定或指定的大师标识
+			Codes    []string `json:"codes"`     // 本次请求指定的证券代码集合
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
 		if c.ContentType() != "application/json" || c.ShouldBindJSON(&request) != nil ||

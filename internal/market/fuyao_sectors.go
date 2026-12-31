@@ -14,18 +14,18 @@ import (
 )
 
 type cachedHotSectors struct {
-	items     []HotSector
-	expiresAt time.Time
+	items     []HotSector // 最近一次有效板块榜单
+	expiresAt time.Time   // 板块榜单缓存的截止时间
 }
 
 type cachedTHSIndustries struct {
-	items     []thsIndexItem
-	expiresAt time.Time
+	items     []thsIndexItem // 用于匹配行业的同花顺指数目录
+	expiresAt time.Time      // 指数目录缓存的截止时间
 }
 
 type thsIndexItem struct {
-	THSCode string `json:"thscode"`
-	Name    string `json:"name"`
+	THSCode string `json:"thscode"` // 同花顺行业指数代码
+	Name    string `json:"name"`    // 同花顺行业名称
 }
 
 // FetchFuyaoHotIndustries 基于同花顺官方行业指数目录（12h 缓存）与批量指数快照计算当日领涨主线行业榜。
@@ -64,7 +64,7 @@ func (c *Client) FetchFuyaoHotIndustries(ctx context.Context, limit int) ([]HotS
 			return nil, err
 		}
 		var data struct {
-			Item []thsIndexItem `json:"item"`
+			Item []thsIndexItem `json:"item"` // 当前端点返回的单项或数组
 		}
 		if err := json.Unmarshal(raw, &data); err != nil || len(data.Item) == 0 {
 			return nil, errors.New("扶摇行业指数目录为空")
@@ -115,10 +115,10 @@ func (c *Client) FetchFuyaoHotIndustries(ctx context.Context, limit int) ([]HotS
 			}
 			var data struct {
 				Item []struct {
-					THSCode  string  `json:"thscode"`
-					PctChg   float64 `json:"price_change_ratio_pct"`
-					Turnover float64 `json:"turnover"`
-				} `json:"item"`
+					THSCode  string  `json:"thscode"`                // 同花顺证券或指数标准代码
+					PctChg   float64 `json:"price_change_ratio_pct"` // 相对昨收的涨跌百分比
+					Turnover float64 `json:"turnover"`               // 行情换手指标
+				} `json:"item"` // 当前端点返回的单项或数组
 			}
 			if err := json.Unmarshal(raw, &data); err != nil {
 				return nil, err
@@ -212,11 +212,11 @@ func (c *Client) FetchFuyaoStockIndustries(ctx context.Context, codes []string) 
 	}
 	var data struct {
 		Item []struct {
-			THSCode   string `json:"thscode"`
+			THSCode   string `json:"thscode"` // 同花顺证券或指数标准代码
 			IndexList []struct {
-				Name string `json:"name"`
-			} `json:"index_list"`
-		} `json:"item"`
+				Name string `json:"name"` // 对象名称或证券简称
+			} `json:"index_list"` // 供应商返回的指数目录
+		} `json:"item"` // 当前端点返回的单项或数组
 	}
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return out, err

@@ -13,7 +13,7 @@ import (
 
 // RadarSnapshotTool 读取本机 SQLite 中当前大师最新一次实战看板快照（0ms，零外部网络请求），为对话提供全市场大局观上下文。
 type RadarSnapshotTool struct {
-	store knowledge.RadarStore
+	store knowledge.RadarStore // 已发布看板报告的只读存储接口
 }
 
 // Name 返回实战看板快照读取工具名称。
@@ -48,33 +48,33 @@ func (t *RadarSnapshotTool) Execute(ctx context.Context, _ json.RawMessage, stat
 
 	// 轻量解析所需字段，避免 agent 包反向依赖 radar 包。
 	var snap struct {
-		TradeDate    string                `json:"trade_date"`
-		CapturedAt   string                `json:"captured_at"`
-		SessionState string                `json:"session_state"`
-		Indices      []market.IndexQuote   `json:"indices"`
-		Breadth      *market.MarketBreadth `json:"breadth"`
-		Ladder       *market.LimitUpLadder `json:"ladder"`
-		HotSectors   []market.HotSector    `json:"hot_sectors"`
-		FocusCodes   []string              `json:"focus_codes"`
+		TradeDate    string                `json:"trade_date"`    // 对应上海市场的交易日
+		CapturedAt   string                `json:"captured_at"`   // 对应报告的采集时刻
+		SessionState string                `json:"session_state"` // 报告所处的实际交易阶段
+		Indices      []market.IndexQuote   `json:"indices"`       // 该次报告保存的大盘指数快照
+		Breadth      *market.MarketBreadth `json:"breadth"`       // 涨跌停和封板率等市场情绪指标
+		Ladder       *market.LimitUpLadder `json:"ladder"`        // 各连板梯队及股票分布
+		HotSectors   []market.HotSector    `json:"hot_sectors"`   // 市场中涨幅或资金活跃的板块列表
+		FocusCodes   []string              `json:"focus_codes"`   // 实际入选精选机会的证券代码
 		MarketView   *struct {
-			CycleStage      string   `json:"cycle_stage"`
-			Stance          string   `json:"stance"`
-			SuggestedMaxPct float64  `json:"suggested_max_pct"`
-			ActionBoundary  string   `json:"action_boundary"`
-			NoBuyMode       bool     `json:"no_buy_mode"`
-			NoBuyReason     string   `json:"no_buy_reason"`
-			AvoidWarnings   []string `json:"avoid_warnings"`
-		} `json:"market_view"`
+			CycleStage      string   `json:"cycle_stage"`       // 研判识别的情绪或周期阶段
+			Stance          string   `json:"stance"`            // 大师本轮的市场立场
+			SuggestedMaxPct float64  `json:"suggested_max_pct"` // 研判建议的账户持仓上限百分比
+			ActionBoundary  string   `json:"action_boundary"`   // 大师给出的行动边界
+			NoBuyMode       bool     `json:"no_buy_mode"`       // 本轮是否触发停止新增精选的约束
+			NoBuyReason     string   `json:"no_buy_reason"`     // 触发停止新增精选的原因
+			AvoidWarnings   []string `json:"avoid_warnings"`    // 研判中需要规避的风险提示
+		} `json:"market_view"` // 大师对市场环境的结构化判断
 		Candidates []struct {
-			Code       string  `json:"code"`
-			Name       string  `json:"name"`
-			TrackName  string  `json:"track_name"`
-			SectorName string  `json:"sector_name"`
-			Price      float64 `json:"price"`
-			PctChg     float64 `json:"pct_chg"`
-			Turnover   float64 `json:"turnover"`
-			Score      float64 `json:"score"`
-		} `json:"candidates"`
+			Code       string  `json:"code"`        // 对应的业务状态码或标的标识
+			Name       string  `json:"name"`        // 对象名称或证券简称
+			TrackName  string  `json:"track_name"`  // 当前标的匹配的策略赛道名称
+			SectorName string  `json:"sector_name"` // 标的归属或入池时关联的板块
+			Price      float64 `json:"price"`       // 标的价格，进入领域对象后以元表示
+			PctChg     float64 `json:"pct_chg"`     // 相对昨收的涨跌百分比
+			Turnover   float64 `json:"turnover"`    // 行情换手指标
+			Score      float64 `json:"score"`       // 用于筛选或展示的排序分数
+		} `json:"candidates"` // 本轮经过筛选的候选标的
 	}
 	if err := json.Unmarshal([]byte(rec.ReportJSON), &snap); err != nil {
 		return ToolResult{}, fmt.Errorf("解析看板快照失败: %w", err)

@@ -11,14 +11,14 @@ import (
 )
 
 type cachedTopicPools struct {
-	tradeDate string
-	bundle    *TopicPoolBundle
-	expiresAt time.Time
+	tradeDate string           // 该组专题名单所属交易日
+	bundle    *TopicPoolBundle // 最近一次完整读取的专题名单和情绪指标
+	expiresAt time.Time        // 专题名单缓存的截止时间
 }
 
 type cachedPoolStocks struct {
-	items     []PoolStock
-	expiresAt time.Time
+	items     []PoolStock // 完整名单或排行中的证券列表
+	expiresAt time.Time   // 当前名单缓存的截止时间
 }
 
 type cachedBreadth struct {

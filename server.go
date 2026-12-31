@@ -19,8 +19,8 @@ import (
 
 // serverDeps 聚合 HTTP 服务所需的全部已装配依赖。
 type serverDeps struct {
-	HTTPAccess    httpAccess
-	External      *jin10.Service
+	HTTPAccess    httpAccess                // 控制对外同源和身份认证的配置
+	External      *jin10.Service            // 可选的金十外部行情与资讯服务
 	Store         chatStore                 // 统一存储实现（知识检索、会话持久化、长期记忆、股票码表）
 	Watchlist     market.WatchlistStore     // 用户自选股与持仓跟踪存储（可选）
 	Portfolio     market.PortfolioStore     // 账户总资金与逐笔持仓交易流水存储（可选）

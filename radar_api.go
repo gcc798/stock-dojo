@@ -16,6 +16,7 @@ import (
 	"stock-dojo/internal/utils"
 )
 
+// radarRefreshTimeout HTTP看板刷新订阅的最长等待时长
 const radarRefreshTimeout = 125 * time.Second
 
 func radarRoutes(r *gin.Engine, deps serverDeps) {
@@ -111,9 +112,9 @@ func radarLatestHandler(deps serverDeps) gin.HandlerFunc {
 func radarRefreshHandler(deps serverDeps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req struct {
-			MasterID    string `json:"master_id"`
-			Mode        string `json:"mode"`
-			SessionMode string `json:"session_mode"`
+			MasterID    string `json:"master_id"`    // 绑定或指定的大师标识
+			Mode        string `json:"mode"`         // 请求选择的业务执行模式
+			SessionMode string `json:"session_mode"` // 用户显式选择的看板交易时段
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
 		if c.ContentType() != "application/json" || c.ShouldBindJSON(&req) != nil {
@@ -180,8 +181,8 @@ func radarTickHandler(deps serverDeps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		var req struct {
-			MasterID    string `json:"master_id"`
-			SessionMode string `json:"session_mode"`
+			MasterID    string `json:"master_id"`    // 绑定或指定的大师标识
+			SessionMode string `json:"session_mode"` // 用户显式选择的看板交易时段
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
 		if c.ContentType() != "application/json" || c.ShouldBindJSON(&req) != nil {

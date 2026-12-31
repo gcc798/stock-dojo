@@ -87,14 +87,18 @@ func (m Inference) complete(ctx context.Context, system, input string, budget in
 		return "", utils.StatusError(res)
 	}
 	var response struct {
-		Done       bool
-		DoneReason string `json:"done_reason"`
-		Message    struct{ Content string }
-		Choices    []struct {
-			FinishReason string `json:"finish_reason"`
-			Message      struct{ Content string }
-		}
-		Usage *Usage
+		Done       bool   // 模型是否已发送流式结束标记
+		DoneReason string `json:"done_reason"` // 模型提供的本轮结束原因
+		Message    struct {
+			Content string // 消息正文或业务内容
+		} // 服务或模型返回的消息体
+		Choices []struct {
+			FinishReason string `json:"finish_reason"` // 模型给出的停止或工具调用原因
+			Message      struct {
+				Content string // 消息正文或业务内容
+			} // 服务或模型返回的消息体
+		} // 模型返回的候选回复数组
+		Usage *Usage // 提供方统计的Token用量
 	}
 	if err := json.UnmarshalRead(io.LimitReader(res.Body, 1<<20), &response, json.MatchCaseInsensitiveNames(true)); err != nil {
 		return "", errors.New("模型响应格式无效")

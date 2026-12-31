@@ -65,6 +65,7 @@ func (c *Client) call(ctx context.Context, tool string, args map[string]any, bac
 }
 
 func (c *Client) decode(tool string, result *mcp.CallToolResult) (json.RawMessage, error) {
+	// dailyMessage 识别上游工具日额度用尽时使用的提示前缀
 	const dailyMessage = "今日该工具调用次数已达上限"
 	if result.IsError {
 		for _, item := range result.Content {
@@ -80,9 +81,9 @@ func (c *Client) decode(tool string, result *mcp.CallToolResult) (json.RawMessag
 		return nil, err
 	}
 	var response struct {
-		Status  int             `json:"status"`
-		Message string          `json:"message"`
-		Data    json.RawMessage `json:"data"`
+		Status  int             `json:"status"`  // 业务记录状态或供应商业务状态码
+		Message string          `json:"message"` // 服务或模型返回的消息体
+		Data    json.RawMessage `json:"data"`    // 接口的结构化业务数据
 	}
 	if err = json.Unmarshal(raw, &response); err != nil {
 		return nil, err

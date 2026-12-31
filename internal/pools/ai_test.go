@@ -26,6 +26,7 @@ func TestPoolReviewValidatesAllBatchesBeforeSavingAdvice(t *testing.T) {
 	}
 	defer db.Close()
 
+	// date 测试使用的固定交易日
 	const date = "2026-06-08"
 	var codes []string
 	var rolling []store.RollingPoolItem
@@ -45,12 +46,16 @@ func TestPoolReviewValidatesAllBatchesBeforeSavingAdvice(t *testing.T) {
 	incomplete.Store(true)
 	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: poolTestTransport(func(req *http.Request) (*http.Response, error) {
 		var request struct {
-			Messages []struct{ Content string }
+			Messages []struct {
+				Content string // 消息正文或业务内容
+			} // 请求中发送的模型消息列表
 		}
 		if err := json.NewDecoder(req.Body).Decode(&request); err != nil {
 			return nil, err
 		}
-		var batch []struct{ Code string }
+		var batch []struct {
+			Code string // 对应的业务状态码或标的标识
+		}
 		if err := json.Unmarshal([]byte(request.Messages[1].Content), &batch); err != nil {
 			return nil, err
 		}

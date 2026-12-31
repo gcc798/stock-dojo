@@ -16,18 +16,18 @@ var ErrCircuitOpen = errors.New("依赖熔断中")
 
 // BreakerConfig 指定连续故障阈值和恢复探测的最短冷却秒数。
 type BreakerConfig struct {
-	Failures        int `json:"failures"`
-	CooldownSeconds int `json:"cooldown_seconds"`
+	Failures        int `json:"failures"`         // 触发冷却所需的连续失败数
+	CooldownSeconds int `json:"cooldown_seconds"` // 熔断后的基础冷却秒数
 }
 
 // Breaker 为一个上游维护失败计数及半开探测，零值可用作禁用熔断。
 type Breaker struct {
-	Config     BreakerConfig
-	mu         sync.Mutex
-	failures   int
-	until      time.Time
-	probing    bool
-	generation uint64
+	Config     BreakerConfig // 熔断阈值和冷却参数
+	mu         sync.Mutex    // 保护熔断和试探的状态锁
+	failures   int           // 当前累计的连续失败次数
+	until      time.Time     // 禁止调用的截止时刻
+	probing    bool          // 冷却后是否已有试探请求
+	generation uint64        // 隔离过期请求结果的状态版本
 }
 
 // OpenUntil 返回依赖停止接收正常请求的截止时刻。
@@ -72,8 +72,8 @@ func (b *Breaker) Begin(now time.Time) (func(bool, time.Duration), error) {
 
 // HTTPStatusError 保留上游状态和退避时间，错误文本省略响应内容。
 type HTTPStatusError struct {
-	Status     int
-	RetryAfter time.Duration
+	Status     int           // 上游HTTP状态码
+	RetryAfter time.Duration // 上游建议的重试等待时长
 }
 
 func (e *HTTPStatusError) Error() string {

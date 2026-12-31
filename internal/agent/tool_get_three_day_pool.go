@@ -10,7 +10,9 @@ import (
 )
 
 // poolReadTool 读取既有三日票池，查询不会触发同步或外部行情。
-type poolReadTool struct{ service *pools.Service }
+type poolReadTool struct {
+	service *pools.Service // 用于查询三日票池的业务服务
+}
 
 func (*poolReadTool) Name() string { return "get_three_day_pool" }
 
@@ -29,10 +31,10 @@ func (*poolReadTool) Parameters() map[string]any {
 
 func (t *poolReadTool) Execute(ctx context.Context, raw json.RawMessage, _ *RunState) (ToolResult, error) {
 	var args struct {
-		Kind      string           `json:"kind"`
-		Date      string           `json:"date"`
-		Board     pools.BoardScope `json:"board"`
-		IncludeST bool             `json:"include_st"`
+		Kind      string           `json:"kind"`       // 所查询的票池或业务结果类型
+		Date      string           `json:"date"`       // 该条记录所属的日期或发布时间
+		Board     pools.BoardScope `json:"board"`      // 票池查询选择的上市板块
+		IncludeST bool             `json:"include_st"` // 是否显式包含只读风险警示档案
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return ToolResult{}, err

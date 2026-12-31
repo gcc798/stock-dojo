@@ -14,8 +14,10 @@ import (
 
 // 第三方接口观测的默认慢响应告警阈值与滑动窗口样本容量。
 const (
+	// DefaultSlowCallThreshold 默认的第三方接口慢请求判定时长
 	DefaultSlowCallThreshold = 800 * time.Millisecond
-	metricsWindowSize        = 128
+	// metricsWindowSize 滚动延迟统计保留的最近样本数
+	metricsWindowSize = 128
 )
 
 // CallObservation 描述单次第三方接口或关键内部调用的耗时与结果元数据。
@@ -49,25 +51,25 @@ type EndpointMetric struct {
 }
 
 type metricBucket struct {
-	provider   string
-	endpoint   string
-	calls      int64
-	failures   int64
-	cacheHits  int64
-	fallbacks  int64
-	totalMS    float64
-	maxMS      float64
-	lastStatus int
-	lastError  string
-	lastAt     time.Time
+	provider   string    // 指标所属的上游来源
+	endpoint   string    // 指标对应的请求类型
+	calls      int64     // 累计请求数
+	failures   int64     // 失败请求数
+	cacheHits  int64     // 缓存命中数
+	fallbacks  int64     // 使用备源的次数
+	totalMS    float64   // 累计请求耗时毫秒数
+	maxMS      float64   // 最长请求耗时毫秒数
+	lastStatus int       // 最近一次响应的HTTP状态码
+	lastError  string    // 最近一次失败信息
+	lastAt     time.Time // 最近一次观测时刻
 	ring       []float64 // 固定容量滑动窗口，用于低开销计算近期 P95 耗时
-	ringCursor int
+	ringCursor int       // 下一个延迟样本的环形缓冲槽位
 }
 
 // MetricsRegistry 以并发安全方式聚合全部第三方接口与关键路径的调用耗时与成功率。
 type MetricsRegistry struct {
-	mu      sync.Mutex
-	buckets map[string]*metricBucket
+	mu      sync.Mutex               // 保护所有来源的聚合统计
+	buckets map[string]*metricBucket // 按来源及端点索引的统计桶
 }
 
 // NewMetricsRegistry 初始化第三方接口可观测指标注册表。

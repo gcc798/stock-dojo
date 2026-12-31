@@ -24,10 +24,12 @@ func TestPilot(t *testing.T) {
 		t.Skip("需要本地审计样本")
 	}
 	var catalog knowledge.Catalog
-	var review struct{ Variants map[string]string }
+	var review struct {
+		Variants map[string]string // 主资料名称与已登记变体的映射
+	}
 	var questions []struct {
-		ID, Question string
-		Evidence     [][]string
+		ID, Question string     // 对应记录的稳定标识，样本预设的问题
+		Evidence     [][]string // 样本对应的正确证据集合
 	}
 	for path, out := range map[string]any{"knowledge/cards.json": &catalog, "knowledge/review.json": &review, "evaluation/datasets/pilot-v1/questions.json": &questions} {
 		if err := config(path, out); err != nil {
@@ -86,12 +88,15 @@ func TestPilot(t *testing.T) {
 }
 
 func TestFullCorpus(t *testing.T) {
+	// dir 测试使用的语料目录
 	const dir = "data/corpus-audit/full-v1"
 	if _, err := os.Stat(dir + "/corpus.jsonl"); os.IsNotExist(err) {
 		t.Skip("需要本机全量语料")
 	}
 	var catalog knowledge.Catalog
-	var report struct{ Segments int }
+	var report struct {
+		Segments int // 发布侧记录的原文拆分片段
+	}
 	if err := config("knowledge/cards.json", &catalog); err != nil {
 		t.Fatal(err)
 	}

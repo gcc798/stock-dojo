@@ -40,10 +40,10 @@ func getPortfolioAccountHandler(deps serverDeps) gin.HandlerFunc {
 func savePortfolioAccountHandler(deps serverDeps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req struct {
-			TotalCapital   float64  `json:"total_capital"`
-			CommissionRate *float64 `json:"commission_rate"`
-			MinCommission  *float64 `json:"min_commission"`
-			StampDutyRate  *float64 `json:"stamp_duty_rate"`
+			TotalCapital   float64  `json:"total_capital"`   // 账户配置的参考总资金，单位元
+			CommissionRate *float64 `json:"commission_rate"` // 账户的券商佣金比例
+			MinCommission  *float64 `json:"min_commission"`  // 券商单笔最低佣金，单位元
+			StampDutyRate  *float64 `json:"stamp_duty_rate"` // 账户记录的印花税费率
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2048)
 		if c.ContentType() != "application/json" || c.ShouldBindJSON(&req) != nil {
@@ -84,17 +84,17 @@ func listPortfolioTradesHandler(deps serverDeps) gin.HandlerFunc {
 func createPortfolioTradeHandler(deps serverDeps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req struct {
-			Code      string  `json:"code"`
-			Query     string  `json:"query"`
-			Name      string  `json:"name"`
-			Side      string  `json:"side"`
-			Lots      int     `json:"lots"`
-			Price     float64 `json:"price"`
-			Fee       float64 `json:"fee"`
-			TradeTime string  `json:"trade_time"`
-			IsInitial bool    `json:"is_initial"`
-			Tag       string  `json:"tag"`
-			Note      string  `json:"note"`
+			Code      string  `json:"code"`       // 对应的业务状态码或标的标识
+			Query     string  `json:"query"`      // 用于检索或精确匹配的输入文本
+			Name      string  `json:"name"`       // 对象名称或证券简称
+			Side      string  `json:"side"`       // 交易方向枚举
+			Lots      int     `json:"lots"`       // 委托或持仓数量，单位手
+			Price     float64 `json:"price"`      // 标的价格，进入领域对象后以元表示
+			Fee       float64 `json:"fee"`        // 交易流水费用，单位元
+			TradeTime string  `json:"trade_time"` // 交易流水的本地成交时刻
+			IsInitial bool    `json:"is_initial"` // 是否把此交易登记为期初仓位
+			Tag       string  `json:"tag"`        // 记录的自定义分类标签
+			Note      string  `json:"note"`       // 用户输入的备注或复盘内容
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
 		if c.ContentType() != "application/json" || c.ShouldBindJSON(&req) != nil {
@@ -168,14 +168,14 @@ func updatePortfolioTradeHandler(deps serverDeps) gin.HandlerFunc {
 			return
 		}
 		var req struct {
-			Side      string  `json:"side"`
-			Lots      int     `json:"lots"`
-			Price     float64 `json:"price"`
-			Fee       float64 `json:"fee"`
-			TradeTime string  `json:"trade_time"`
-			IsInitial bool    `json:"is_initial"`
-			Tag       string  `json:"tag"`
-			Note      string  `json:"note"`
+			Side      string  `json:"side"`       // 交易方向枚举
+			Lots      int     `json:"lots"`       // 委托或持仓数量，单位手
+			Price     float64 `json:"price"`      // 标的价格，进入领域对象后以元表示
+			Fee       float64 `json:"fee"`        // 交易流水费用，单位元
+			TradeTime string  `json:"trade_time"` // 交易流水的本地成交时刻
+			IsInitial bool    `json:"is_initial"` // 是否把此交易登记为期初仓位
+			Tag       string  `json:"tag"`        // 记录的自定义分类标签
+			Note      string  `json:"note"`       // 用户输入的备注或复盘内容
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
 		if c.ContentType() != "application/json" || c.ShouldBindJSON(&req) != nil {

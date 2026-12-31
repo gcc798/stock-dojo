@@ -11,8 +11,8 @@ import (
 )
 
 type observedListener struct {
-	net.Listener
-	closed chan struct{}
+	net.Listener               // 底层测试监听器
+	closed       chan struct{} // 监听器关闭时通知测试的通道
 }
 
 func (l observedListener) Close() error {

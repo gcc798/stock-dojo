@@ -19,11 +19,11 @@ func (c *Client) fetchConcepts(ctx context.Context, stock StockInfo) ([]SectorQu
 	var resp struct {
 		Data *struct {
 			Diff []struct {
-				F12 string  `json:"f12"`
-				F14 string  `json:"f14"`
-				F3  float64 `json:"f3"`
-			} `json:"diff"`
-		} `json:"data"`
+				F12 string  `json:"f12"` // 东财板块代码字段
+				F14 string  `json:"f14"` // 东财板块名称字段
+				F3  float64 `json:"f3"`  // 东财涨跌百分比字段
+			} `json:"diff"` // 列表行情对应的记录集合
+		} `json:"data"` // 接口的结构化业务数据
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil || resp.Data == nil {
 		return nil, errors.New("概念板块数据为空")
@@ -67,15 +67,15 @@ func (c *Client) FetchHotSectors(ctx context.Context, kind string, limit int) ([
 	var resp struct {
 		Data *struct {
 			Diff []struct {
-				Code       string `json:"f12"`
-				Name       string `json:"f14"`
-				PctChg     any    `json:"f3"`
-				MainFlow   any    `json:"f62"`
-				LeaderName string `json:"f128"`
-				LeaderCode string `json:"f140"`
-				LeaderPct  any    `json:"f136"`
-			} `json:"diff"`
-		} `json:"data"`
+				Code       string `json:"f12"`  // 对应的业务状态码或标的标识
+				Name       string `json:"f14"`  // 对象名称或证券简称
+				PctChg     any    `json:"f3"`   // 相对昨收的涨跌百分比
+				MainFlow   any    `json:"f62"`  // 供应商返回的主力流入金额
+				LeaderName string `json:"f128"` // 该板块代表股简称
+				LeaderCode string `json:"f140"` // 该板块代表股证券代码
+				LeaderPct  any    `json:"f136"` // 代表股的涨跌百分比
+			} `json:"diff"` // 列表行情对应的记录集合
+		} `json:"data"` // 接口的结构化业务数据
 	}
 	if err := json.Unmarshal(raw, &resp); err != nil || resp.Data == nil {
 		return nil, errors.New("板块排行数据为空")

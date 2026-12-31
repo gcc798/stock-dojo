@@ -12,9 +12,9 @@ import (
 
 // RadarNotification 是一条交易日内去重的精选机会私聊记录。
 type RadarNotification struct {
-	ID, TradeDate, MasterID, Code, Recipient, Message string
-	Attempts                                          int
-	ExpiresNS                                         int64
+	ID, TradeDate, MasterID, Code, Recipient, Message string // 幂等标识、交易日、大师、入选标的、接收者与纯文本消息
+	Attempts                                          int    // 消息已尝试发送的次数
+	ExpiresNS                                         int64  // 该入选消息的过期时间，单位Unix纳秒
 }
 
 // SaveRadarReview 在同一个 SQLite 事务中发布报告并登记新入选记录。

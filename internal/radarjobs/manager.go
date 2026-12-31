@@ -10,18 +10,18 @@ import (
 
 // Manager 串行运行看板任务，并将兼容的手动和定时请求合并。
 type Manager struct {
-	ctx           context.Context
-	cancel        context.CancelFunc
-	svc           *radar.Service
-	mu            sync.Mutex
-	active        *Job
-	nextID        uint64
-	config        Config
-	lastError     map[string]string
-	calendar      string
-	candidateDate string
-	reviewedCodes []string
-	reviewAt      time.Time
+	ctx           context.Context    // 全部任务共享的生命周期上下文
+	cancel        context.CancelFunc // 停止该管理器接收和执行任务
+	svc           *radar.Service     // 执行客观采集和大师重评的看板服务
+	mu            sync.Mutex         // 保护活动任务、合并标记和状态
+	active        *Job               // 唯一占用看板采集入口的任务
+	nextID        uint64             // 当前进程的递增任务编号
+	config        Config             // 启动时读取的调度配置
+	lastError     map[string]string  // 按大师记录的最近任务失败提示
+	calendar      string             // 交易日历确认状态
+	candidateDate string             // 重评去重新鲜候选的交易日
+	reviewedCodes []string           // 最近成功重评覆盖的候选代码
+	reviewAt      time.Time          // 上一次重评尝试的时刻
 }
 
 // New 为任务创建独立于 HTTP 请求的生命周期。
@@ -77,9 +77,13 @@ func (m *Manager) Submit(ctx context.Context, req radar.RefreshRequest) (*Job, e
 type scheduledAdmission string
 
 const (
+	// scheduledStarted 定时请求已启动新任务
 	scheduledStarted scheduledAdmission = "started"
-	scheduledMerged  scheduledAdmission = "merged"
-	scheduledBusy    scheduledAdmission = "busy"
+	// scheduledMerged 定时请求已并入活动任务
+	scheduledMerged scheduledAdmission = "merged"
+	// scheduledBusy 现有任务暂无法承接定时请求
+	scheduledBusy scheduledAdmission = "busy"
+	// scheduledStopped 管理器已停止接受定时任务
 	scheduledStopped scheduledAdmission = "stopped"
 )
 

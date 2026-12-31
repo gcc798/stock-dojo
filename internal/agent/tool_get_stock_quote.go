@@ -10,7 +10,9 @@ import (
 )
 
 // stockQuoteTool 即时查价只请求指定股票的报价，不调用整套个股分析。
-type stockQuoteTool struct{ client *market.Client }
+type stockQuoteTool struct {
+	client *market.Client // 负责定向查价和复用本地报价的行情客户端
+}
 
 func (*stockQuoteTool) Name() string { return "get_stock_quote" }
 
@@ -24,7 +26,7 @@ func (*stockQuoteTool) Parameters() map[string]any {
 
 func (t *stockQuoteTool) Execute(ctx context.Context, raw json.RawMessage, _ *RunState) (ToolResult, error) {
 	var args struct {
-		Code string `json:"code"`
+		Code string `json:"code"` // 对应的业务状态码或标的标识
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return ToolResult{}, err

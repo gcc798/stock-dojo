@@ -20,8 +20,8 @@ import (
 )
 
 type stubTool struct {
-	name string
-	run  func(ctx context.Context, args json.RawMessage, state *RunState) (ToolResult, error)
+	name string                                                                               // 模拟注册的工具名称
+	run  func(ctx context.Context, args json.RawMessage, state *RunState) (ToolResult, error) // 测试指定的执行行为
 }
 
 func (s *stubTool) Name() string               { return s.name }
@@ -182,7 +182,7 @@ func TestRuntimeEnforcesMaxStepsGuardrail(t *testing.T) {
 }
 
 type memStockRegistry struct {
-	stocks map[string]market.StockInfo
+	stocks map[string]market.StockInfo // 供查询的内存股票码表
 }
 
 func (m *memStockRegistry) GetStock(_ context.Context, code string) (market.StockInfo, error) {
@@ -261,9 +261,9 @@ func TestRuntimeSingletonConcurrentRequestsDoNotCrossTalk(t *testing.T) {
 	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
 		var body struct {
 			Messages []struct {
-				Role    string `json:"role"`
-				Content string `json:"content"`
-			} `json:"messages"`
+				Role    string `json:"role"`    // 发送消息的角色
+				Content string `json:"content"` // 消息正文或业务内容
+			} `json:"messages"` // 请求中发送的模型消息列表
 		}
 		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 			return nil, err
@@ -287,6 +287,7 @@ func TestRuntimeSingletonConcurrentRequestsDoNotCrossTalk(t *testing.T) {
 		retrieval.Inference{Provider: "deepseek", Model: "deepseek-flash", APIKey: "k"},
 	)
 
+	// workers 并发测试使用的工作协程数量
 	const workers = 8
 	var wg sync.WaitGroup
 	errs := make(chan error, workers)
@@ -326,10 +327,10 @@ func TestRuntimeSingletonConcurrentRequestsDoNotCrossTalk(t *testing.T) {
 }
 
 type stubHistoryStore struct {
-	mu          sync.Mutex
-	summary     string
-	untilTurn   int
-	updateCalls int
+	mu          sync.Mutex // 保护模拟摘要和调用次数
+	summary     string     // 已写入的滚动摘要
+	untilTurn   int        // 摘要覆盖的最后一轮
+	updateCalls int        // 摘要更新累计调用次数
 }
 
 func (s *stubHistoryStore) Save(context.Context, knowledge.Chat) error { return nil }
@@ -477,9 +478,9 @@ func TestMultiMasterRuntimeIsolationAndHandover(t *testing.T) {
 	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
 		var body struct {
 			Messages []struct {
-				Role    string `json:"role"`
-				Content string `json:"content"`
-			} `json:"messages"`
+				Role    string `json:"role"`    // 发送消息的角色
+				Content string `json:"content"` // 消息正文或业务内容
+			} `json:"messages"` // 请求中发送的模型消息列表
 		}
 		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 			return nil, err

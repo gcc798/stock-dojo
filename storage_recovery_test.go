@@ -28,6 +28,7 @@ func TestStoppedDatabaseBackupCanBeRestored(t *testing.T) {
 	}
 	defer ts.Close()
 
+	// runID 恢复测试使用的看板版本ID，date 测试使用的固定交易日，code 固定测试标的代码
 	const runID, date, code = "restore-run", "2026-12-29", "600000"
 	rec := knowledge.RadarReportRecord{ID: runID, MasterID: knowledge.DefaultMasterID, TradeDate: date,
 		Mode: "ai", CapturedAt: date + " 10:00:00", ReportJSON: "{}", CreatedNS: time.Now().UnixNano()}

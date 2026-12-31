@@ -15,6 +15,7 @@ func TestDailyTopicPoolSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	// date 测试使用的固定交易日
 	const date = "2026-06-08"
 	for _, table := range []string{"daily_topic_pools", "rolling_pool_items"} {
 		var count int
@@ -109,6 +110,7 @@ func TestManualAddFromDailyAndCreateOnlyWatchlist(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	// date 测试使用的固定交易日，code 固定测试标的代码
 	const date, code = "2026-06-05", "000001"
 	snapshot := DailyTopicItem{PoolStock: market.PoolStock{Code: code, Market: "sz", Name: "样本甲"}, Reason: "样本题材"}
 	for _, kind := range []string{"zb", "db"} {

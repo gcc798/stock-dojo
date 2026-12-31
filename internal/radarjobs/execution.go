@@ -10,6 +10,7 @@ import (
 	"stock-dojo/internal/utils"
 )
 
+// jobTimeout 采集和重评共享的单个后台任务时限
 const jobTimeout = 120 * time.Second
 
 // run 先发布客观版本，再按合并请求决定是否复用该版本执行研判。

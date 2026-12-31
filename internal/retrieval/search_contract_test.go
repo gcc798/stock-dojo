@@ -57,6 +57,7 @@ func TestSearchPreservesMixedOrderAndKeywordFallback(t *testing.T) {
 
 	encoder.mu.Lock()
 	defer encoder.mu.Unlock()
+	// fallback 关键词降级预期提示
 	const fallback = "语义检索暂不可用，已使用关键词检索。"
 	check(diverse, fallback, "a:0", "b:9", "c:1", "a:2", "a:1")
 	check(course, fallback, "a:0", "a:2", "a:3")

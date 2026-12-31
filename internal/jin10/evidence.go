@@ -10,11 +10,11 @@ import (
 
 // Evidence 是单次研判可引用的外部证据，携带原始内容时点及链接。
 type Evidence struct {
-	Kind string    `json:"kind"`
-	ID   string    `json:"id,omitempty"`
-	Text string    `json:"text"`
-	At   time.Time `json:"at"`
-	URL  string    `json:"url,omitempty"`
+	Kind string    `json:"kind"`          // 证据类别，可为快讯、日历或报价
+	ID   string    `json:"id,omitempty"`  // 上游快讯标识或报价品种代码
+	Text string    `json:"text"`          // 用于研判的紧凑证据文本
+	At   time.Time `json:"at"`            // 该条证据的原始事件或行情时间
+	URL  string    `json:"url,omitempty"` // 可供用户核对的原文链接
 }
 
 // EvidenceAt 限定外部数据的时效与相关性，避免将整个快讯流注入模型。

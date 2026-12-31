@@ -16,18 +16,18 @@ import (
 
 // TraceRecorder 线程安全地记录单轮 Agent 执行过程中的上下文注入、每步 LLM 推理与并发工具调用明细。
 type TraceRecorder struct {
-	mu           sync.Mutex
-	traceID      string
-	startedAt    time.Time
-	firstTokenMS int64
-	skills       []string
-	tools        []string
-	llmSteps     int
-	toolCalls    int
-	hitTokens    int
-	missTokens   int
-	outTokens    int
-	observations []tsstore.LLMObservation
+	mu           sync.Mutex               // 保护一次运行的追踪状态
+	traceID      string                   // 贯穿本轮所有步骤的追踪标识
+	startedAt    time.Time                // 本轮开始时刻
+	firstTokenMS int64                    // 开始至首个正文片段的毫秒数
+	skills       []string                 // 本轮启用的技能标识
+	tools        []string                 // 本轮开放的工具名称
+	llmSteps     int                      // 已执行的模型步骤数
+	toolCalls    int                      // 已执行的工具调用数
+	hitTokens    int                      // 累计缓存命中的输入Token数
+	missTokens   int                      // 累计未命中的输入Token数
+	outTokens    int                      // 累计输出Token数
+	observations []tsstore.LLMObservation // 按序记录的上下文、推理和工具观测
 }
 
 // NewTraceRecorder 为单轮请求初始化全链路追踪记录器。
@@ -254,10 +254,10 @@ func (r *TraceRecorder) Build(req Request, masterID, provider, model string, thi
 
 func formatMessagesForTrace(messages []retrieval.AgentMessage) string {
 	type slimMsg struct {
-		Role       string               `json:"role"`
-		Content    string               `json:"content,omitempty"`
-		ToolCallID string               `json:"tool_call_id,omitempty"`
-		ToolCalls  []retrieval.ToolCall `json:"tool_calls,omitempty"`
+		Role       string               `json:"role"`                   // 模型消息角色
+		Content    string               `json:"content,omitempty"`      // 用于追踪展示的消息正文
+		ToolCallID string               `json:"tool_call_id,omitempty"` // 工具回执对应的调用标识
+		ToolCalls  []retrieval.ToolCall `json:"tool_calls,omitempty"`   // 助手消息发起的工具调用列表
 	}
 	out := make([]slimMsg, 0, len(messages))
 	for _, m := range messages {

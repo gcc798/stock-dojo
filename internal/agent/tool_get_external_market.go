@@ -9,7 +9,9 @@ import (
 )
 
 // externalMarketTool 让对话按主题读取金十数据或已发布快照。
-type externalMarketTool struct{ service *jin10.Service }
+type externalMarketTool struct {
+	service *jin10.Service // 提供已发布快照及按需查询的金十服务
+}
 
 func (*externalMarketTool) Name() string { return "get_external_market" }
 
@@ -27,9 +29,9 @@ func (*externalMarketTool) Parameters() map[string]any {
 
 func (t *externalMarketTool) Execute(ctx context.Context, raw json.RawMessage, _ *RunState) (ToolResult, error) {
 	var args struct {
-		Mode   string `json:"mode"`
-		Input  string `json:"input"`
-		Cursor string `json:"cursor"`
+		Mode   string `json:"mode"`   // 请求选择的业务执行模式
+		Input  string `json:"input"`  // 按查询模式传入的代码、关键词或资讯标识
+		Cursor string `json:"cursor"` // 传回给上游的当前页不透明游标
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return ToolResult{}, err
@@ -54,8 +56,8 @@ func (t *externalMarketTool) Execute(ctx context.Context, raw json.RawMessage, _
 	if len(body) > 3200 {
 		body = body[:3200]
 		var page struct {
-			NextCursor string `json:"next_cursor"`
-			HasMore    bool   `json:"has_more"`
+			NextCursor string `json:"next_cursor"` // 从当前页取得的下一页查询游标
+			HasMore    bool   `json:"has_more"`    // 供应商是否还有下一页
 		}
 		_ = json.Unmarshal(data, &page)
 		cursorNote := ""

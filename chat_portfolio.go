@@ -38,29 +38,29 @@ func buildLivePortfolioContext(ctx context.Context, deps serverDeps, masterID st
 
 	today := market.ShanghaiNow().Format("2006-01-02")
 	type quickQuote struct {
-		price     float64
-		prevClose float64
-		pctChg    float64
+		price     float64 // 快照现价，单位元
+		prevClose float64 // 同一来源的昨收价，单位元
+		pctChg    float64 // 相对昨收的涨跌百分比
 	}
 	quoteByCode := map[string]quickQuote{}
 	marketCycleNote := ""
 	if deps.RadarStore != nil {
 		if rec, err := deps.RadarStore.LatestRadarReport(ctx, masterID); err == nil && rec.ReportJSON != "" {
 			var rep struct {
-				TradeDate    string `json:"trade_date"`
-				CapturedAt   string `json:"captured_at"`
-				SessionState string `json:"session_state"`
+				TradeDate    string `json:"trade_date"`    // 对应上海市场的交易日
+				CapturedAt   string `json:"captured_at"`   // 对应报告的采集时刻
+				SessionState string `json:"session_state"` // 报告所处的实际交易阶段
 				MarketView   *struct {
-					CycleStage      string  `json:"cycle_stage"`
-					Stance          string  `json:"stance"`
-					SuggestedMaxPct float64 `json:"suggested_max_pct"`
-				} `json:"market_view"`
+					CycleStage      string  `json:"cycle_stage"`       // 研判识别的情绪或周期阶段
+					Stance          string  `json:"stance"`            // 大师本轮的市场立场
+					SuggestedMaxPct float64 `json:"suggested_max_pct"` // 研判建议的账户持仓上限百分比
+				} `json:"market_view"` // 大师对市场环境的结构化判断
 				Watchlist []struct {
-					Code      string  `json:"code"`
-					Price     float64 `json:"price"`
-					PrevClose float64 `json:"prev_close"`
-					PctChg    float64 `json:"pct_chg"`
-				} `json:"watchlist"`
+					Code      string  `json:"code"`       // 对应的业务状态码或标的标识
+					Price     float64 `json:"price"`      // 标的价格，进入领域对象后以元表示
+					PrevClose float64 `json:"prev_close"` // 用于计算现价涨跌幅的昨收价
+					PctChg    float64 `json:"pct_chg"`    // 相对昨收的涨跌百分比
+				} `json:"watchlist"` // 看板报告中的自选标的列表
 			}
 			if json.Unmarshal([]byte(rec.ReportJSON), &rep) == nil {
 				if rep.MarketView != nil {

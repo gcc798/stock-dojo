@@ -42,8 +42,8 @@ func (t *SaveUserMemoryTool) Parameters() map[string]any {
 // Execute 将新识别的长期用户画像写入 SQLite，并返回确认结果供模型自然告知用户。
 func (t *SaveUserMemoryTool) Execute(ctx context.Context, raw json.RawMessage, state *RunState) (ToolResult, error) {
 	var args struct {
-		Category string `json:"category"`
-		Content  string `json:"content"`
+		Category string `json:"category"` // 记录所属的业务类别
+		Content  string `json:"content"`  // 消息正文或业务内容
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return ToolResult{}, fmt.Errorf("参数解析失败: %w", err)

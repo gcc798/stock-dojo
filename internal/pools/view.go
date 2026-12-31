@@ -11,54 +11,54 @@ import (
 
 // PoolHit 表示单只股票在某个交易日命中的池类型。
 type PoolHit struct {
-	Date string `json:"date"`
-	Type string `json:"type"`
+	Date string `json:"date"` // 名单所属交易日
+	Type string `json:"type"` // 涨停、炸板或断板的类型代码
 }
 
 // RollingView 组合人工留存资料、行情及近三日轨迹。
 type RollingView struct {
-	store.RollingPoolItem
-	ListingBoard  string            `json:"listing_board"`
-	RetentionDays int               `json:"retention_days"`
-	IsWatchlist   bool              `json:"is_watchlist"`
-	Quote         *market.PoolStock `json:"quote,omitempty"`
-	Shape         Shape             `json:"shape"`
-	Trajectory    []PoolHit         `json:"trajectory"`
+	store.RollingPoolItem                   // 已保存的留存状态、日期及人工备注
+	ListingBoard          string            `json:"listing_board"`   // 按证券代码推断的上市板块
+	RetentionDays         int               `json:"retention_days"`  // 从首次入池日起的交易日数
+	IsWatchlist           bool              `json:"is_watchlist"`    // 该证券是否已在自选列表
+	Quote                 *market.PoolStock `json:"quote,omitempty"` // 与最新已发布票池同日的本地报价
+	Shape                 Shape             `json:"shape"`           // 使用本地日K计算的形态指标
+	Trajectory            []PoolHit         `json:"trajectory"`      // 近三日各次入池轨迹
 }
 
 // Overview 是三日工作台简报。日期倒序，数量按三日合并去重。
 type Overview struct {
-	BoardScope   BoardScope    `json:"board_scope"`
-	Dates        []string      `json:"dates"`
-	Counts       PoolCounts    `json:"counts"`
-	Rolling      []RollingView `json:"rolling"`
-	LastSyncedAt *time.Time    `json:"last_synced_at"`
+	BoardScope   BoardScope    `json:"board_scope"`    // 应用于统计和行列表的上市板块范围
+	Dates        []string      `json:"dates"`          // 降序排列的有效交易日
+	Counts       PoolCounts    `json:"counts"`         // 过滤后的各票池数量
+	Rolling      []RollingView `json:"rolling"`        // 符合展示范围的留存行
+	LastSyncedAt *time.Time    `json:"last_synced_at"` // 最后完整发布票池的时刻
 }
 
 // PoolCounts 表示四个工作台汇总数。
 type PoolCounts struct {
-	Active int `json:"active"`
-	ZT     int `json:"zt"`
-	ZB     int `json:"zb"`
-	DB     int `json:"db"`
+	Active int `json:"active"` // 当前处于观察中的留存证券数
+	ZT     int `json:"zt"`     // 窗口内按证券去重后的涨停数量
+	ZB     int `json:"zb"`     // 窗口内按证券去重后的炸板数量
+	DB     int `json:"db"`     // 窗口内按证券去重后的断板数量
 }
 
 // DailyView 是单日名单或近三日按代码合并的名单，指标取同一标的最近入池日。
 type DailyView struct {
-	store.DailyTopicItem
-	ListingBoard  string                 `json:"listing_board"`
-	PoolTypes     []string               `json:"pool_types"`
-	TradeDates    []string               `json:"trade_dates"`
-	Trajectory    []PoolHit              `json:"trajectory"`
-	Rolling       *store.RollingPoolItem `json:"rolling,omitempty"`
-	RetentionDays int                    `json:"retention_days"`
-	IsWatchlist   bool                   `json:"is_watchlist"`
+	store.DailyTopicItem                        // 最近命中日的原始入池记录
+	ListingBoard         string                 `json:"listing_board"`     // 证券所属上市板块
+	PoolTypes            []string               `json:"pool_types"`        // 该命中日同时命中的所有票池类型
+	TradeDates           []string               `json:"trade_dates"`       // 当前查询范围内命中的交易日
+	Trajectory           []PoolHit              `json:"trajectory"`        // 近三日和指定日期的入池轨迹
+	Rolling              *store.RollingPoolItem `json:"rolling,omitempty"` // 已存在时对应的留存状态
+	RetentionDays        int                    `json:"retention_days"`    // 按已确认交易日计算的留存天数
+	IsWatchlist          bool                   `json:"is_watchlist"`      // 本地自选股列表是否已有该标的
 }
 
 // ReadOptions 控制本地读视图的板块和风险标的范围。
 type ReadOptions struct {
-	Board     BoardScope
-	IncludeST bool
+	Board     BoardScope // 只读结果的上市板块范围
+	IncludeST bool       // 是否一并查看归档中的风险警示标的
 }
 
 func (o ReadOptions) visibleHits(hits []store.DailyTopicItem) []store.DailyTopicItem {

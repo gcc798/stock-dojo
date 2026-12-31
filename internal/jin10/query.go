@@ -10,8 +10,8 @@ import (
 )
 
 type cachedQuery struct {
-	data  json.RawMessage
-	until time.Time
+	data  json.RawMessage // 已校验的业务数据JSON
+	until time.Time       // 按需缓存的有效期截止时间
 }
 
 // Query 匹配受支持的只读查询和允许的参数，防止未知工具被透传。

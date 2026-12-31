@@ -12,9 +12,9 @@ import (
 )
 
 type cachedIntraday struct {
-	summary   *IntradaySummary
-	points    []IntradayPoint
-	expiresAt time.Time
+	summary   *IntradaySummary // 当前缓存的分时节奏与来源
+	points    []IntradayPoint  // 与摘要同批的分时采样点
+	expiresAt time.Time        // 按股分时缓存的截止时间
 }
 
 // SetIntradayRecorder 将通过日期校验的按需分时接到时序仓库。
@@ -82,8 +82,8 @@ func (c *Client) fetchIntradaySeries(ctx context.Context, stock StockInfo, prevC
 	type source func(context.Context, StockInfo, float64, float64) (*IntradaySummary, []IntradayPoint, error)
 	var lastErr error
 	for _, provider := range []struct {
-		name  string
-		fetch source
+		name  string // 供应商或任务的内部来源标识
+		fetch source // 从一个行情源拉取分时的函数
 	}{
 		{"sina", c.fetchSinaIntraday}, {"tencent", c.fetchTencentIntraday}, {"eastmoney", c.fetchEMIntraday},
 	} {

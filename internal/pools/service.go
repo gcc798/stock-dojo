@@ -21,9 +21,9 @@ type MarketSource interface {
 
 // Service 持有独立票池与行情依赖。同一实例只允许一次写入快照的同步任务。
 type Service struct {
-	Store     *store.Store
-	Market    MarketSource
-	Watchlist market.WatchlistStore
-	AI        *Evaluator
-	syncTasks singleflight.Group
+	Store     *store.Store          // 保存名单、留存状态和本地行情的SQLite存储
+	Market    MarketSource          // 显式同步和复核时用于补齐行情的来源
+	Watchlist market.WatchlistStore // 展示用的只读自选股数据源
+	AI        *Evaluator            // 可选的主动形态复核能力
+	syncTasks singleflight.Group    // 同一票池实例的在途同步合并器
 }

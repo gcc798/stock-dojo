@@ -36,9 +36,9 @@ func (s *Store) migrateLegacyHistory(ctx context.Context) error {
 		return err
 	}
 	type legacyRow struct {
-		id        string
-		raw       string
-		updatedNS int64
+		id        string // 旧会话的稳定标识
+		raw       string // 尚未转换的历史问答JSON
+		updatedNS int64  // 旧会话最后更新时间，单位Unix纳秒
 	}
 	var legacy []legacyRow
 	for rows.Next() {

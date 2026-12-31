@@ -12,11 +12,16 @@ import (
 )
 
 const (
+	// scheduleResolution 后台检查到期任务的时钟分辨率
 	scheduleResolution = time.Second
-	calendarRetry      = 30 * time.Second
-	calendarTimeout    = 8 * time.Second
-	poolSyncRetry      = 30 * time.Second
-	poolSyncWindow     = 30 * time.Minute
+	// calendarRetry 交易日历未确认时的重查间隔
+	calendarRetry = 30 * time.Second
+	// calendarTimeout 单次日历查询的超时上限
+	calendarTimeout = 8 * time.Second
+	// poolSyncRetry 盘后三日票池同步失败后的重试间隔
+	poolSyncRetry = 30 * time.Second
+	// poolSyncWindow 从配置时点起允许补跑盘后票池的窗口
+	poolSyncWindow = 30 * time.Minute
 )
 
 // Start 根据交易日及配置提交后台任务；返回停止并等待调度循环的函数。

@@ -12,6 +12,7 @@ import (
 )
 
 func TestPublicHTTPAccessProtectsReadsWritesAndStreams(t *testing.T) {
+	// origin 联调测试允许的公开来源
 	const origin = "https://dojo.example.com"
 	access, err := httpAccessFrom("127.0.0.1:8787", func(name, fallback string) string {
 		switch name {
@@ -31,9 +32,9 @@ func TestPublicHTTPAccessProtectsReadsWritesAndStreams(t *testing.T) {
 		Inference: retrieval.Inference{Provider: "deepseek"},
 	})
 	for _, tc := range []struct {
-		method, path, requestOrigin string
-		auth                        bool
-		want                        int
+		method, path, requestOrigin string // 该用例的HTTP方法，待检查路由的请求路径，测试请求声明的浏览器来源
+		auth                        bool   // 是否附加测试认证
+		want                        int    // 该用例预期的结果
 	}{
 		{"GET", "/", "", false, http.StatusUnauthorized},
 		{"GET", "/api/history", "", false, http.StatusUnauthorized},

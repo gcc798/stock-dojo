@@ -27,8 +27,10 @@ type Usage struct {
 }
 
 const (
+	// deepSeekEndpoint DeepSeek结构化与流式推理地址
 	deepSeekEndpoint = "https://api.deepseek.com/chat/completions"
-	ollamaEndpoint   = "http://127.0.0.1:11434/api/chat"
+	// ollamaEndpoint 本机Ollama推理地址
+	ollamaEndpoint = "http://127.0.0.1:11434/api/chat"
 )
 
 var inferenceHTTP = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {

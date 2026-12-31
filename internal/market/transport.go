@@ -14,7 +14,8 @@ const (
 	marketHTTPTimeout        = 6 * time.Second // 单次外部行情 HTTP 请求超时上限
 	maxMarketResponseBytes   = 2 << 20         // 单次行情响应体最大读取字节数（2 MiB）
 	defaultMarketHTTPWorkers = 8               // 面向第三方公开行情源的全局最大并发度
-	defaultMarketHTTPGap     = 15 * time.Millisecond
+	// defaultMarketHTTPGap 公开行情公共并发池的默认发起间隔
+	defaultMarketHTTPGap = 15 * time.Millisecond
 )
 
 func (c *Client) getBytes(ctx context.Context, rawURL string) ([]byte, error) {

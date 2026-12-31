@@ -8,7 +8,9 @@ import (
 )
 
 const (
-	dailyLimit      = 1500
+	// dailyLimit 每个工具每个北京时间自然日的调用上限
+	dailyLimit = 1500
+	// backgroundLimit 后台采集可使用的每工具每日配额
 	backgroundLimit = 1200
 )
 

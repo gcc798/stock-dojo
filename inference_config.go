@@ -104,12 +104,12 @@ func inferenceConfigFrom(get func(string, string) string) (retrieval.Inference, 
 
 // startupConfig 聚合启动前已读取的配置和可选外部服务凭据。
 type startupConfig struct {
-	httpAccess                              httpAccess
-	inference                               retrieval.Inference
-	market                                  marketEnvConfig
-	jobs                                    radarjobs.Config
-	jin10Token                              string
-	feishuID, feishuSecret, feishuRecipient string
+	httpAccess                              httpAccess          // 公开来源和访问认证配置
+	inference                               retrieval.Inference // 默认模型推理配置
+	market                                  marketEnvConfig     // 行情源策略与账号配置
+	jobs                                    radarjobs.Config    // 后台采集、重评与推送配置
+	jin10Token                              string              // 金十 MCP 服务端令牌
+	feishuID, feishuSecret, feishuRecipient string              // 飞书应用身份与私聊接收者
 }
 
 // loadStartupConfig 在装配服务前读取并校验配置，.env 文件只解析一次。

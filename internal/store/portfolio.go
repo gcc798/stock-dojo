@@ -18,12 +18,18 @@ import (
 
 // 账户与逐笔持仓流水相关校验常量（业务范围在应用层校验，不依赖数据库 CHECK 约束）。
 const (
+	// defaultAccountProfileID 应用内单账户配置的固定记录键
 	defaultAccountProfileID = "default"
-	tradeSideBuy            = "buy"
-	tradeSideSell           = "sell"
-	maxTradeTagRunes        = 16
-	maxTradeNoteRunes       = 120
-	tradeTimeLayout         = "2006-01-02 15:04:05"
+	// tradeSideBuy 买入流水的持久化枚举
+	tradeSideBuy = "buy"
+	// tradeSideSell 卖出流水的持久化枚举
+	tradeSideSell = "sell"
+	// maxTradeTagRunes 交易标签允许的最大字符数
+	maxTradeTagRunes = 16
+	// maxTradeNoteRunes 交易备注允许的最大字符数
+	maxTradeNoteRunes = 120
+	// tradeTimeLayout 解析上海本地交易时刻所用的字符串布局
+	tradeTimeLayout = "2006-01-02 15:04:05"
 )
 
 // GetAccountProfile 读取用户录入的账户总资金与默认交易费率；尚未配置时返回带 A 股默认费率的配置。
