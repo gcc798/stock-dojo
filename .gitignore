@@ -29,6 +29,7 @@
 
 # 本地索引、前端依赖及嵌入资源
 /data/knowledge.sqlite3*
+/data/market_ts.duckdb*
 /web/node_modules/
 /web/dist/
 /.playwright-cli/

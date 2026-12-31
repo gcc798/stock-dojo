@@ -10,6 +10,7 @@ import (
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/tsstore"
 )
 
 // 会话热窗口与滚动摘要压缩阈值常量。
@@ -35,8 +36,9 @@ type SessionContext struct {
 
 // ContextManager 负责将持久化会话按“热窗口 + 惰性滚动摘要”装配为模型上下文；本身无可变状态，可全局并发复用。
 type ContextManager struct {
-	Store     knowledge.HistoryStore // 会话历史与乐观锁摘要更新存储
-	Inference retrieval.Inference    // 用于执行低成本非思考摘要压缩的推理配置
+	Store     knowledge.HistoryStore                           // 会话历史与乐观锁摘要更新存储
+	Inference retrieval.Inference                              // 用于执行低成本非思考摘要压缩的推理配置
+	OnTrace   func(tsstore.LLMTrace, []tsstore.LLMObservation) // 可选的摘要压缩追踪落库回调
 }
 
 // PrepareSession 加载会话上下文；当滑出热窗口的旧轮次攒满批次或字数超限时自动触发增量滚动压缩。
@@ -70,7 +72,7 @@ func (m *ContextManager) PrepareSession(
 		pendingTurns := chat.Turns[untilTurn:cutoff]
 		pendingRunes := countTurnsRunes(pendingTurns)
 		if len(pendingTurns) >= compactBatchTurns || pendingRunes >= compactTriggerRunes {
-			if newSummary, ok := m.compactTurns(ctx, reqID, chat.ID, summary, untilTurn, cutoff, pendingTurns, pendingRunes); ok {
+			if newSummary, ok := m.compactTurns(ctx, reqID, chat, summary, untilTurn, cutoff, pendingTurns, pendingRunes); ok {
 				summary = newSummary
 				untilTurn = cutoff
 				compressedNow = true
@@ -106,11 +108,14 @@ func (m *ContextManager) PrepareSession(
 // compactTurns 调用非思考轻量模型将旧摘要与新增滑出轮次合并为结构化股票会话纪要，并通过乐观锁落库。
 func (m *ContextManager) compactTurns(
 	ctx context.Context,
-	reqID, chatID, oldSummary string,
+	reqID string,
+	chat knowledge.Chat,
+	oldSummary string,
 	fromTurn, toTurn int,
 	turns []knowledge.Turn,
 	rawRunes int,
 ) (string, bool) {
+	chatID := chat.ID
 	if m.Inference.Provider == "" || (m.Inference.Provider == "deepseek" && m.Inference.APIKey == "") {
 		return "", false
 	}
@@ -138,12 +143,75 @@ func (m *ContextManager) compactTurns(
 		fmt.Fprintf(&input, "第%d轮-大师：%s\n", fromTurn+i+1, clipCompactText(turn.Answer.Message, compactTurnClipRunes))
 	}
 
+	var compactUsage retrieval.Usage
 	inf := m.Inference
-	inf.Observe = nil // 后台摘要独立运行，不污染主回复回调
+	inf.Observe = func(u retrieval.Usage) {
+		compactUsage.CacheHit += u.CacheHit
+		compactUsage.CacheMiss += u.CacheMiss
+		compactUsage.Output += u.Output
+	}
+	userPrompt := input.String()
 	newSummary, err := inf.StreamText(compactCtx, []knowledge.ChatMessage{
 		{Role: "system", Content: summarySystem},
-		{Role: "user", Content: input.String()},
+		{Role: "user", Content: userPrompt},
 	}, maxSummaryTokens, false, retrieval.StreamCallbacks{})
+	if m.OnTrace != nil {
+		status := "ok"
+		errMsg := ""
+		if err != nil {
+			status = "error"
+			errMsg = err.Error()
+		}
+		model := inf.Model
+		if model == "" && inf.Provider != "deepseek" {
+			model = retrieval.DefaultLocalModel
+		}
+		traceID := newTraceID("cmp")
+		elapsed := time.Since(started).Milliseconds()
+		m.OnTrace(tsstore.LLMTrace{
+			TraceID:         traceID,
+			ReqID:           reqID,
+			Scene:           "compact",
+			MasterID:        chat.MasterID,
+			ChatID:          chatID,
+			ChatTitle:       fmt.Sprintf("%s（压缩第%d~%d轮）", strings.TrimSpace(chat.Title), fromTurn+1, toTurn),
+			StockCode:       chat.StockCode,
+			StockName:       chat.StockName,
+			SourceScene:     "auto_compact",
+			Provider:        inf.Provider,
+			Model:           model,
+			Thinking:        false,
+			LLMStepCnt:      1,
+			TotalMS:         elapsed,
+			CacheHitTokens:  compactUsage.CacheHit,
+			CacheMissTokens: compactUsage.CacheMiss,
+			OutputTokens:    compactUsage.Output,
+			TotalTokens:     compactUsage.CacheHit + compactUsage.CacheMiss + compactUsage.Output,
+			Status:          status,
+			ErrorMsg:        errMsg,
+			InputPreview:    fmt.Sprintf("压缩第 %d~%d 轮（原始 %d 字）", fromTurn+1, toTurn, rawRunes),
+			OutputPreview:   strings.TrimSpace(newSummary),
+			CreatedNS:       started.UnixNano(),
+		}, []tsstore.LLMObservation{
+			{
+				Seq:             1,
+				Kind:            "llm",
+				Name:            "会话滚动摘要压缩",
+				Model:           model,
+				Thinking:        false,
+				StartedOffsetMS: 0,
+				DurationMS:      elapsed,
+				CacheHitTokens:  compactUsage.CacheHit,
+				CacheMissTokens: compactUsage.CacheMiss,
+				OutputTokens:    compactUsage.Output,
+				FinishReason:    "stop",
+				Status:          status,
+				ErrorMsg:        errMsg,
+				InputText:       "【System】\n" + summarySystem + "\n\n【User】\n" + userPrompt,
+				OutputText:      strings.TrimSpace(newSummary),
+			},
+		})
+	}
 	if err != nil {
 		slog.Warn("会话上下文压缩失败，沿用现有窗口", "req_id", reqID, "chat_id", chatID, "turns", fmt.Sprintf("%d-%d", fromTurn+1, toTurn), "error", err)
 		return "", false

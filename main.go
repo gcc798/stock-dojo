@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"syscall"
 	"time"
 
 	"stock-dojo/internal/agent"
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/tsstore"
 )
 
 //go:embed web/dist
@@ -29,7 +31,7 @@ func main() {
 func run() error {
 	closeLogger, logDir := setupLogger()
 	defer closeLogger()
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	// 1：加载推理配置、行情源配置与本地知识资产，并初始化数据库。
@@ -51,6 +53,13 @@ func run() error {
 	}
 	defer db.Close()
 
+	tsDB, tsErr := tsstore.Open(ctx, "data/market_ts.duckdb")
+	if tsErr != nil {
+		slog.Warn("打开 DuckDB 时序分析库失败，看板分时落库已降级关闭", "error", tsErr)
+	} else {
+		defer tsDB.Close()
+	}
+
 	// 2：加载磁盘技能目录、装配本机向量编码器（内置种子模式下跳过 Python 编码器直接走 FTS5）、免费行情客户端与只读单例 Runtime。
 	var encoder *retrieval.Encoder
 	if ka.DataDir != "" && ka.DataDir != "built-in-seed" {
@@ -70,6 +79,9 @@ func run() error {
 	agent.RegisterDefaultTools(tools, agent.ToolDeps{
 		Repo:         db,
 		Registry:     db,
+		Watchlist:    db,
+		Portfolio:    db,
+		RadarStore:   db,
 		Memory:       db,
 		Skills:       skills,
 		Masters:      ka.Masters,
@@ -84,23 +96,31 @@ func run() error {
 		Store:     db,
 		Inference: inference,
 	}
+	if tsDB != nil {
+		contextMgr.OnTrace = tsDB.SaveLLMTraceAsync
+	}
 
 	// 3：装配 HTTP 路由并启动服务，收到退出信号后等待在途请求完成。
 	server := http.Server{
 		Addr: listenAddr(),
 		Handler: newRouter(serverDeps{
-			Store:      db,
-			Catalog:    ka.Catalog,
-			Masters:    ka.Masters,
-			Mind:       ka.Mind,
-			Topics:     ka.Topics,
-			Count:      len(ka.Rows),
-			Encoder:    encoder,
-			Inference:  inference,
-			Tools:      tools,
-			Skills:     skills,
-			Runtime:    runtime,
-			ContextMgr: contextMgr,
+			Store:        db,
+			Watchlist:    db,
+			Portfolio:    db,
+			RadarStore:   db,
+			MarketClient: marketClient,
+			TSStore:      tsDB,
+			Catalog:      ka.Catalog,
+			Masters:      ka.Masters,
+			Mind:         ka.Mind,
+			Topics:       ka.Topics,
+			Count:        len(ka.Rows),
+			Encoder:      encoder,
+			Inference:    inference,
+			Tools:        tools,
+			Skills:       skills,
+			Runtime:      runtime,
+			ContextMgr:   contextMgr,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

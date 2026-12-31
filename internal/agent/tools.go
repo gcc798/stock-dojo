@@ -27,6 +27,9 @@ const (
 type ToolDeps struct {
 	Repo         knowledge.Repository      // 本地知识库只读检索仓库
 	Registry     market.RegistryStore      // 本地股票码表与历史日 K 缓存仓库
+	Watchlist    market.WatchlistStore     // 用户自选与持仓观察列表存储（可选）
+	Portfolio    market.PortfolioStore     // 用户账户总资金与逐笔交易流水存储（可选）
+	RadarStore   knowledge.RadarStore      // 实战看板历史快照存储（可选）
 	Memory       knowledge.MemoryStore     // 跨会话用户长期记忆存储（可选）
 	Skills       *SkillRegistry            // 领域技能注册表，供 load_skill 按需加载正文（可选）
 	Masters      *knowledge.MasterRegistry // 多大师只读注册表（支持按当前大师严格隔离知识与专题）
@@ -59,6 +62,18 @@ func RegisterDefaultTools(reg *ToolRegistry, deps ToolDeps) {
 		reg.Register(&FetchStockSnapshotTool{
 			store:  deps.Registry,
 			client: deps.MarketClient,
+		})
+	}
+	if deps.Portfolio != nil || deps.Watchlist != nil {
+		reg.Register(&PortfolioTool{
+			portfolio: deps.Portfolio,
+			watchlist: deps.Watchlist,
+			client:    deps.MarketClient,
+		})
+	}
+	if deps.RadarStore != nil {
+		reg.Register(&RadarSnapshotTool{
+			store: deps.RadarStore,
 		})
 	}
 	if deps.Memory != nil {

@@ -13,7 +13,10 @@ import (
 
 	"stock-dojo/internal/agent"
 	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
 	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/tsstore"
+	"stock-dojo/internal/utils"
 )
 
 // maxQuestionRunes 允许用户粘贴完整盘面、复盘记录或持仓信息展开讨论。
@@ -25,27 +28,36 @@ const maxRequestBytes = 256 << 10
 type askRequest struct {
 	ChatID       string                  `json:"chat_id"`       // 会话唯一标识（可选，用于自动持久化与续聊）
 	MasterID     string                  `json:"master_id"`     // 指定本次对话所属的大师唯一标识（新会话生效，默认取平台默认大师）
+	Title        string                  `json:"title"`         // 可选：新会话的规则标题（如从实战看板触发的“股票简称/代码-实战”）
+	StockCode    string                  `json:"stock_code"`    // 可选：关联的 6 位 A 股代码（用于看板与会话双向跳转及复用）
+	StockName    string                  `json:"stock_name"`    // 可选：关联的股票简称
+	SourceScene  string                  `json:"source_scene"`  // 可选：来源场景（如 radar）
 	Question     string                  `json:"question"`      // 本轮用户提问或粘贴的盘面描述
 	Previous     string                  `json:"previous"`      // 上一轮命中的主题或卡片 ID
-	HandoverNote string                  `json:"handover_note"` // 跨大师转问时携带的纯客观盘面/背景（可选）
+	HandoverNote string                  `json:"handover_note"` // 跨大师转问或看板带入的纯客观盘面/背景（可选）
 	Mode         string                  `json:"mode"`          // 请求模式：chat / study / extract / search
 	History      []knowledge.ChatMessage `json:"history"`       // 前端传入的历史消息兜底列表
 }
 
 // serverDeps 聚合 HTTP 服务所需的全部已装配依赖。
 type serverDeps struct {
-	Store      chatStore                 // 统一存储实现（知识检索、会话持久化、长期记忆、股票码表）
-	Catalog    knowledge.Catalog         // 已核验的教学卡片与补充要点目录
-	Masters    *knowledge.MasterRegistry // 多大师只读注册表（支持动态切换与按大师隔离）
-	Mind       knowledge.Mind            // 默认大师第一人称身份画像与思想总纲
-	Topics     []knowledge.Topic         // 默认大师跨来源专题知识目录
-	Count      int                       // 已加载到知识库的总片段数
-	Encoder    *retrieval.Encoder        // 本机 Jina 向量编码器
-	Inference  retrieval.Inference       // 大模型推理配置（DeepSeek / Ollama）
-	Tools      *agent.ToolRegistry       // 已注册的 Agent 原子工具表
-	Skills     *agent.SkillRegistry      // 已注册的 Agent 领域技能表
-	Runtime    *agent.Runtime            // 全局只读单例 Agent 运行时（多并发安全复用）
-	ContextMgr *agent.ContextManager     // 会话热窗口与滚动摘要压缩管理器
+	Store        chatStore                 // 统一存储实现（知识检索、会话持久化、长期记忆、股票码表）
+	Watchlist    market.WatchlistStore     // 用户自选股与持仓跟踪存储（可选）
+	Portfolio    market.PortfolioStore     // 账户总资金与逐笔持仓交易流水存储（可选）
+	RadarStore   knowledge.RadarStore      // 实战看板研判历史存储（可选）
+	MarketClient *market.Client            // 免费行情客户端与第三方耗时观测指标（可选）
+	TSStore      *tsstore.Store            // DuckDB 分时与盘面快照时序库（可选）
+	Catalog      knowledge.Catalog         // 已核验的教学卡片与补充要点目录
+	Masters      *knowledge.MasterRegistry // 多大师只读注册表（支持动态切换与按大师隔离）
+	Mind         knowledge.Mind            // 默认大师第一人称身份画像与思想总纲
+	Topics       []knowledge.Topic         // 默认大师跨来源专题知识目录
+	Count        int                       // 已加载到知识库的总片段数
+	Encoder      *retrieval.Encoder        // 本机 Jina 向量编码器
+	Inference    retrieval.Inference       // 大模型推理配置（DeepSeek / Ollama）
+	Tools        *agent.ToolRegistry       // 已注册的 Agent 原子工具表
+	Skills       *agent.SkillRegistry      // 已注册的 Agent 领域技能表
+	Runtime      *agent.Runtime            // 全局只读单例 Agent 运行时（多并发安全复用）
+	ContextMgr   *agent.ContextManager     // 会话热窗口与滚动摘要压缩管理器
 }
 
 type masterSummary struct {
@@ -90,11 +102,12 @@ func newRouter(deps serverDeps) http.Handler {
 
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
-	r.Use(gin.Recovery(), securityHeaders())
+	r.Use(gin.Recovery(), apiAccessLogger(), securityHeaders())
 
 	historyRoutes(r, deps.Store)
 	memoryRoutes(r, deps.Store)
 	snapshotRoutes(r, deps.Store, deps.Catalog.Cards)
+	traceRoutes(r, deps)
 	r.GET("/favicon.ico", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	r.GET("/api/catalog", catalogHandler(deps))
 	r.POST("/api/chat/stream", chatStreamHandler(deps))
@@ -102,6 +115,43 @@ func newRouter(deps serverDeps) http.Handler {
 
 	mountFrontend(r)
 	return r
+}
+
+// apiAccessLogger 为所有 /api/ 后端接口注入链路 req_id，并在每次请求处理完毕时打印 method、url、状态码与耗时日志。
+func apiAccessLogger() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !strings.HasPrefix(c.Request.URL.Path, "/api/") {
+			c.Next()
+			return
+		}
+		started := time.Now()
+		reqID := nextRequestID()
+		c.Request = c.Request.WithContext(utils.WithRequestID(c.Request.Context(), reqID))
+
+		c.Next()
+
+		elapsedMS := fmt.Sprintf("%.2f", float64(time.Since(started).Microseconds())/1000.0)
+		status := c.Writer.Status()
+		rawURL := c.Request.URL.RequestURI()
+		if rawURL == "" {
+			rawURL = c.Request.URL.Path
+		}
+		attrs := []any{
+			"req_id", reqID,
+			"method", c.Request.Method,
+			"url", rawURL,
+			"status", status,
+			"duration_ms", elapsedMS,
+		}
+		switch {
+		case status >= http.StatusInternalServerError:
+			slog.Error("接口请求", attrs...)
+		case status >= http.StatusBadRequest:
+			slog.Warn("接口请求", attrs...)
+		default:
+			slog.Info("接口请求", attrs...)
+		}
+	}
 }
 
 func securityHeaders() gin.HandlerFunc {
@@ -139,6 +189,18 @@ func bindAskRequest(c *gin.Context) (askRequest, bool) {
 	if req.MasterID != "" && !chatIDPattern.MatchString(req.MasterID) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "无效的大师标识"})
 		return askRequest{}, false
+	}
+	if req.StockCode != "" {
+		req.StockCode = market.ExtractCode(req.StockCode)
+	}
+	if utf8.RuneCountInString(req.Title) > 60 {
+		req.Title = string([]rune(req.Title)[:60])
+	}
+	if utf8.RuneCountInString(req.StockName) > 30 {
+		req.StockName = string([]rune(req.StockName)[:30])
+	}
+	if req.SourceScene != "" && req.SourceScene != "radar" && req.SourceScene != "chat" {
+		req.SourceScene = ""
 	}
 	if utf8.RuneCountInString(req.HandoverNote) > maxQuestionRunes {
 		req.HandoverNote = string([]rune(req.HandoverNote)[:maxQuestionRunes])
@@ -226,7 +288,7 @@ func askHandler(deps serverDeps) gin.HandlerFunc {
 
 func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 	ctx := c.Request.Context()
-	reqID := nextRequestID()
+	reqID := requestIDFrom(ctx)
 	started := time.Now()
 	master := deps.Masters.Resolve(req.MasterID)
 	slog.Info("原文检索开始", "req_id", reqID, "master", master.ID, "mode", req.Mode, "chat_id", req.ChatID, "question", previewText(req.Question, 48))
@@ -250,7 +312,64 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 			return
 		}
 		if req.Mode == "extract" && len(rows) > 0 {
-			a, err := deps.Inference.Extract(ctx, req.Question, rows, card)
+			extractStart := time.Now()
+			var extractUsage retrieval.Usage
+			inf := deps.Inference
+			inf.Observe = func(u retrieval.Usage) {
+				extractUsage.CacheHit += u.CacheHit
+				extractUsage.CacheMiss += u.CacheMiss
+				extractUsage.Output += u.Output
+			}
+			a, err := inf.Extract(ctx, req.Question, rows, card)
+			if deps.TSStore != nil {
+				status := "ok"
+				errMsg := ""
+				if err != nil {
+					status = "error"
+					errMsg = err.Error()
+				}
+				elapsed := time.Since(extractStart).Milliseconds()
+				deps.TSStore.SaveLLMTraceAsync(tsstore.LLMTrace{
+					TraceID:         fmt.Sprintf("ext-%d-%s", extractStart.UnixMilli(), reqID),
+					ReqID:           reqID,
+					Scene:           "extract",
+					MasterID:        master.ID,
+					ChatID:          req.ChatID,
+					ChatTitle:       req.Title,
+					StockCode:       req.StockCode,
+					StockName:       req.StockName,
+					SourceScene:     "extract",
+					Provider:        inf.Provider,
+					Model:           inf.Model,
+					LLMStepCnt:      1,
+					TotalMS:         elapsed,
+					CacheHitTokens:  extractUsage.CacheHit,
+					CacheMissTokens: extractUsage.CacheMiss,
+					OutputTokens:    extractUsage.Output,
+					Status:          status,
+					ErrorMsg:        errMsg,
+					InputPreview:    req.Question,
+					OutputPreview:   a.Message,
+					CreatedNS:       extractStart.UnixNano(),
+				}, []tsstore.LLMObservation{
+					{
+						Seq:             1,
+						Kind:            "llm",
+						Name:            "原文要点摘录",
+						Model:           inf.Model,
+						StartedOffsetMS: 0,
+						DurationMS:      elapsed,
+						CacheHitTokens:  extractUsage.CacheHit,
+						CacheMissTokens: extractUsage.CacheMiss,
+						OutputTokens:    extractUsage.Output,
+						FinishReason:    "stop",
+						Status:          status,
+						ErrorMsg:        errMsg,
+						InputText:       req.Question,
+						OutputText:      a.Message,
+					},
+				})
+			}
 			if err == nil {
 				a.Message = notice + " · " + a.Message
 				if card != nil && len(a.Points) > 0 {
@@ -259,7 +378,7 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 					a.Message += " 下方附相关知识要点，便于核对其他条件。"
 					a.Points = append(a.Points, card.DisplayPoints()...)
 				}
-				persistTurn(ctx, deps.Store, req.ChatID, master.ID, req.Question, a)
+				persistTurn(ctx, deps.Store, req.ChatID, master.ID, knowledge.ChatMeta{Title: req.Title, StockCode: req.StockCode, StockName: req.StockName, SourceScene: req.SourceScene}, req.Question, a)
 				slog.Info("原文检索完成", "req_id", reqID, "mode", "摘录", "duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "sources", len(a.Sources), "points", len(a.Points))
 				c.JSON(http.StatusOK, a)
 				return
@@ -273,7 +392,7 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 			notice += " · 相关片段仅供核对。"
 		}
 		ans := knowledge.Answer{Title: "检索知识原文", Message: notice, Sources: rows}
-		persistTurn(ctx, deps.Store, req.ChatID, master.ID, req.Question, ans)
+		persistTurn(ctx, deps.Store, req.ChatID, master.ID, knowledge.ChatMeta{Title: req.Title, StockCode: req.StockCode, StockName: req.StockName, SourceScene: req.SourceScene}, req.Question, ans)
 		slog.Info("原文检索完成", "req_id", reqID, "mode", "查原文", "duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "sources", len(rows))
 		c.JSON(http.StatusOK, ans)
 		return
@@ -284,7 +403,7 @@ func handleSearchOrExtract(c *gin.Context, deps serverDeps, req askRequest) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "知识库查询或校验失败"})
 		return
 	}
-	persistTurn(ctx, deps.Store, req.ChatID, master.ID, req.Question, a)
+	persistTurn(ctx, deps.Store, req.ChatID, master.ID, knowledge.ChatMeta{Title: req.Title, StockCode: req.StockCode, StockName: req.StockName, SourceScene: req.SourceScene}, req.Question, a)
 	slog.Info("原文检索完成", "req_id", reqID, "mode", "专题卡片", "duration", fmt.Sprintf("%dms", time.Since(started).Milliseconds()), "sources", len(a.Sources), "topic", a.Topic)
 	c.JSON(http.StatusOK, a)
 }

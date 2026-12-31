@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"stock-dojo/internal/utils"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -71,6 +72,7 @@ type StepResult struct {
 	ReasoningContent string     // 本步生成的思考过程内容
 	ToolCalls        []ToolCall // 本步模型请求并发执行的工具调用列表
 	FinishReason     string     // 模型结束原因（stop / tool_calls / length 等）
+	Usage            Usage      // 本步返回的 Token 账单计数
 }
 
 var inferenceHTTP = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -86,23 +88,46 @@ func SetHTTPClientForTest(client *http.Client) func() {
 
 var errInvalidAnswerJSON = errors.New("模型 JSON 答复格式无效")
 
-// chat 统一返回供应商生成的 JSON，并拒绝截断或不完整的答复。
+// CompleteJSON 以 JSON 模式调用大模型并反序列化到 result，供实战看板等结构化研判场景复用。
+func (m Inference) CompleteJSON(ctx context.Context, system, input string, budget int, allowThinking bool, result any) error {
+	return m.chat(ctx, system, input, budget, allowThinking, result)
+}
+
 func (m Inference) chat(ctx context.Context, system, input string, budget int, allowThinking bool, result any) error {
-	content, err := m.complete(ctx, system, input, budget, allowThinking)
-	if err != nil {
-		return err
+	_, _, _, err := m.CompleteJSONDetailed(ctx, system, input, budget, allowThinking, result)
+	return err
+}
+
+// CompleteJSONDetailed 在 CompleteJSON 基础上返回原始模型文本、累计 Token 用量与是否触发 JSON 格式补发重试，供观测追踪记录。
+func (m Inference) CompleteJSONDetailed(ctx context.Context, system, input string, budget int, allowThinking bool, result any) (string, Usage, bool, error) {
+	var totalUsage Usage
+	origObserve := m.Observe
+	local := m
+	local.Observe = func(u Usage) {
+		totalUsage.CacheHit += u.CacheHit
+		totalUsage.CacheMiss += u.CacheMiss
+		totalUsage.Output += u.Output
+		if origObserve != nil {
+			origObserve(u)
+		}
 	}
+	content, err := local.complete(ctx, system, input, budget, allowThinking)
+	if err != nil {
+		return content, totalUsage, false, err
+	}
+	retried := false
 	// 只在云端返回无效 JSON 时补一次请求。限流、网络错误和取消维持原有回退。
-	if m.Provider == "deepseek" && !jsontext.Value(content).IsValid() {
-		content, err = m.complete(ctx, system+"\n只返回 JSON 对象，不要添加 Markdown、注释或前后说明。", input, budget, false)
+	if local.Provider == "deepseek" && !jsontext.Value(content).IsValid() {
+		retried = true
+		content, err = local.complete(ctx, system+"\n只返回 JSON 对象，不要添加 Markdown、注释或前后说明。", input, budget, false)
 		if err != nil {
-			return err
+			return content, totalUsage, retried, err
 		}
 	}
 	if err := json.Unmarshal([]byte(content), result, json.MatchCaseInsensitiveNames(true)); err != nil {
-		return errInvalidAnswerJSON
+		return content, totalUsage, retried, errInvalidAnswerJSON
 	}
-	return nil
+	return content, totalUsage, retried, nil
 }
 
 func (m Inference) complete(ctx context.Context, system, input string, budget int, allowThinking bool) (string, error) {
@@ -150,7 +175,7 @@ func (m Inference) complete(ctx context.Context, system, input string, budget in
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("模型 HTTP %d", res.StatusCode)
+		return "", utils.StatusError(res)
 	}
 	var response struct {
 		Done       bool
@@ -232,7 +257,7 @@ func (m Inference) StreamText(ctx context.Context, messages []knowledge.ChatMess
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("模型 HTTP %d", res.StatusCode)
+		return "", utils.StatusError(res)
 	}
 	if m.Provider == "deepseek" {
 		return m.readDeepSeekStream(res.Body, cb)
@@ -533,6 +558,7 @@ func (m Inference) readDeepSeekToolStream(body io.Reader, cb StreamCallbacks) (S
 		notifiedThinking bool
 		finishReason     string
 		doneSeen         bool
+		stepUsage        Usage
 	)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -569,8 +595,11 @@ func (m Inference) readDeepSeekToolStream(body io.Reader, cb StreamCallbacks) (S
 		if err := json.Unmarshal([]byte(data), &chunk, json.MatchCaseInsensitiveNames(true)); err != nil {
 			continue
 		}
-		if chunk.Usage != nil && m.Observe != nil {
-			m.Observe(*chunk.Usage)
+		if chunk.Usage != nil {
+			stepUsage = *chunk.Usage
+			if m.Observe != nil {
+				m.Observe(*chunk.Usage)
+			}
 		}
 		if len(chunk.Choices) == 0 {
 			continue
@@ -641,6 +670,7 @@ func (m Inference) readDeepSeekToolStream(body io.Reader, cb StreamCallbacks) (S
 		ReasoningContent: reasoningBuf.String(),
 		ToolCalls:        calls,
 		FinishReason:     finishReason,
+		Usage:            stepUsage,
 	}, nil
 }
 

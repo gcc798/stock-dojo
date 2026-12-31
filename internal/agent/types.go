@@ -10,6 +10,7 @@ import (
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/tsstore"
 )
 
 // Tool 定义 Agent 可调用的单一原子能力；实现方应保持无状态与可独立复用。
@@ -43,15 +44,22 @@ type Skill struct {
 
 // Request 封装单轮用户对话输入及本轮私有的大师选择、记忆上下文与用量观测回调。
 type Request struct {
-	RequestID      string                  // 单次请求链路追踪号（如 r-0001）
-	MasterID       string                  // 本轮对话选定的大师唯一标识（空时回退默认大师）
-	Question       string                  // 本轮用户提问内容
-	Previous       string                  // 上一轮主题标识，用于简短追问承接
-	HandoverNote   string                  // 跨大师转问时携带的纯客观背景（如标的与盘面摘要，不含前一位大师观点）
-	SessionSummary string                  // 当前会话已滚动压缩的历史纪要（可选）
-	UserMemories   []knowledge.MemoryItem  // 跨会话、跨大师共享的用户长期画像与交易偏好列表（可选）
-	History        []knowledge.ChatMessage // 热窗口内保留的近期对话消息列表
-	Observe        func(retrieval.Usage)   // 本轮私有的大模型 Token 用量观测回调（避免写入单例 Runtime）
+	RequestID        string                                           // 单次请求链路追踪号（如 r-0001）
+	MasterID         string                                           // 本轮对话选定的大师唯一标识（空时回退默认大师）
+	Question         string                                           // 本轮用户提问内容
+	Previous         string                                           // 上一轮主题标识，用于简短追问承接
+	HandoverNote     string                                           // 跨大师转问或看板带入的纯客观背景（不含前一位大师观点）
+	PortfolioContext string                                           // 每轮实时读取的用户账户总资金、持仓 T+1 仓位、双成本、盈亏与自选摘要（可选）
+	SessionSummary   string                                           // 当前会话已滚动压缩的历史纪要（可选）
+	UserMemories     []knowledge.MemoryItem                           // 跨会话、跨大师共享的用户长期画像与交易偏好列表（可选）
+	History          []knowledge.ChatMessage                          // 热窗口内保留的近期对话消息列表
+	Observe          func(retrieval.Usage)                            // 本轮私有的大模型 Token 用量观测回调（避免写入单例 Runtime）
+	ChatID           string                                           // 关联会话 ID（供观测台按会话聚合）
+	ChatTitle        string                                           // 关联会话标题（供观测台展示）
+	StockCode        string                                           // 关联 6 位标的（可选）
+	StockName        string                                           // 关联标的名称（可选）
+	SourceScene      string                                           // 触发来源场景（radar_card / direct 等）
+	OnTrace          func(tsstore.LLMTrace, []tsstore.LLMObservation) // 本轮结束后的全链路追踪落库回调（可选）
 }
 
 // EventKind 标识 Agent 运行过程中对外发出的事件类型，与传输协议（SSE/JSON）解耦。

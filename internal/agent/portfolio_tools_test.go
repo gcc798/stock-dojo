@@ -1,0 +1,136 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
+)
+
+type stubPortfolioStore struct {
+	prof   market.AccountProfile
+	trades []market.PositionTrade
+}
+
+func (s *stubPortfolioStore) GetAccountProfile(context.Context) (market.AccountProfile, error) {
+	return s.prof, nil
+}
+func (s *stubPortfolioStore) SaveAccountProfile(_ context.Context, p market.AccountProfile) (market.AccountProfile, error) {
+	s.prof = p
+	return p, nil
+}
+func (s *stubPortfolioStore) ListPositionTrades(_ context.Context, code string) ([]market.PositionTrade, error) {
+	if code == "" {
+		return s.trades, nil
+	}
+	var out []market.PositionTrade
+	for _, tr := range s.trades {
+		if tr.Code == code {
+			out = append(out, tr)
+		}
+	}
+	return out, nil
+}
+func (s *stubPortfolioStore) AddPositionTrade(_ context.Context, tr market.PositionTrade) (market.PositionTrade, error) {
+	s.trades = append(s.trades, tr)
+	return tr, nil
+}
+func (s *stubPortfolioStore) UpdatePositionTrade(_ context.Context, tr market.PositionTrade) (market.PositionTrade, error) {
+	return tr, nil
+}
+func (s *stubPortfolioStore) DeletePositionTrade(context.Context, string) error { return nil }
+
+type stubWatchlistStore struct {
+	items []market.WatchlistItem
+}
+
+func (s *stubWatchlistStore) ListWatchlist(context.Context) ([]market.WatchlistItem, error) {
+	return s.items, nil
+}
+func (s *stubWatchlistStore) UpsertWatchlist(_ context.Context, it market.WatchlistItem) (market.WatchlistItem, error) {
+	return it, nil
+}
+func (s *stubWatchlistStore) DeleteWatchlist(context.Context, string) error { return nil }
+
+type stubRadarStore struct {
+	rec knowledge.RadarReportRecord
+}
+
+func (s *stubRadarStore) SaveRadarReport(context.Context, knowledge.RadarReportRecord) error {
+	return nil
+}
+func (s *stubRadarStore) LatestRadarReport(context.Context, string) (knowledge.RadarReportRecord, error) {
+	return s.rec, nil
+}
+func (s *stubRadarStore) ListRadarReports(context.Context, string, int) ([]knowledge.RadarReportRecord, error) {
+	return []knowledge.RadarReportRecord{s.rec}, nil
+}
+
+func TestPortfolioAndRadarSnapshotTools(t *testing.T) {
+	ctx := t.Context()
+	pTool := &PortfolioTool{
+		portfolio: &stubPortfolioStore{
+			prof: market.AccountProfile{
+				TotalCapital:   21801.44,
+				CommissionRate: 0.00025,
+				MinCommission:  5,
+				StampDutyRate:  0.0005,
+			},
+			trades: []market.PositionTrade{
+				{
+					ID:        "tr-1",
+					Code:      "002439",
+					Name:      "启明星辰",
+					Side:      "buy",
+					Lots:      2,
+					Shares:    200,
+					Price:     17.5,
+					Amount:    3500,
+					Fee:       5,
+					TradeTime: "2026-12-28 10:44:34",
+					TradeDate: "2026-12-28",
+					Tag:       "低吸",
+				},
+			},
+		},
+		watchlist: &stubWatchlistStore{
+			items: []market.WatchlistItem{
+				{Code: "002439", Name: "启明星辰", Status: "holding", CostPrice: 17.5},
+				{Code: "000795", Name: "英洛华", Status: "watching"},
+			},
+		},
+	}
+
+	state := NewRunState(Request{MasterID: "laiquyouxin", Question: "复盘我的持仓"})
+	res, err := pTool.Execute(ctx, json.RawMessage(`{}`), state)
+	if err != nil {
+		t.Fatalf("get_my_portfolio 执行失败: %v", err)
+	}
+	for _, want := range []string{"21801.44", "启明星辰(002439)", "英洛华(000795)", "2026-12-28 10:44:34", "低吸"} {
+		if !strings.Contains(res.Content, want) {
+			t.Fatalf("持仓工具输出缺少关键事实 %q:\n%s", want, res.Content)
+		}
+	}
+
+	rTool := &RadarSnapshotTool{
+		store: &stubRadarStore{
+			rec: knowledge.RadarReportRecord{
+				MasterID:   "laiquyouxin",
+				TradeDate:  "2026-12-30",
+				ReportJSON: `{"trade_date":"2026-12-30","captured_at":"2026-12-30 14:00:00","session_state":"盘中实时","breadth":{"limit_up_count":52,"broken_board_count":15,"broken_rate_pct":22.4,"limit_down_count":4,"max_consecutive":4,"total_amount_yi":14500},"market_view":{"cycle_stage":"震荡分化","stance":"聚焦主线前排","suggested_max_pct":40,"action_boundary":"不追高脉冲"}}`,
+			},
+		},
+	}
+	rRes, err := rTool.Execute(ctx, json.RawMessage(`{}`), state)
+	if err != nil {
+		t.Fatalf("get_radar_snapshot 执行失败: %v", err)
+	}
+	for _, want := range []string{"2026-12-30", "震荡分化", "涨停 52 家", "建议仓位上限 ≤40%"} {
+		if !strings.Contains(rRes.Content, want) {
+			t.Fatalf("看板快照工具输出缺少关键事实 %q:\n%s", want, rRes.Content)
+		}
+	}
+}
