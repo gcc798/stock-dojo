@@ -214,8 +214,10 @@ type Props = {
 /** 三日票池独立工作台。同步、人工操作和复核各自保留明确的加载与失败状态。 */
 export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, onDiscussStock, onActiveCount }: Props) {
   const [snapshot, setData] = useState<Overview>();
+  const [includeST, setIncludeST] = useState(false);
+  const [snapshotIncludesST, setSnapshotIncludesST] = useState(false);
   const [dailyResult, setDailyResult] = useState<{
-    scope: PoolBoardScope; tab: PoolType; date: string; rows: Daily[];
+    scope: PoolBoardScope; tab: PoolType; date: string; includeST: boolean; rows: Daily[];
   }>();
   const [tab, setTab] = useState<Tab>("rolling");
   const [date, setDate] = useState("all");
@@ -234,29 +236,30 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
   const [overviewVersion, setOverviewVersion] = useState(0);
   const [dailyVersion, setDailyVersion] = useState(0);
   const request = useRef<AbortController | undefined>(undefined);
-  const data = snapshot?.board_scope === boardScope ? snapshot : undefined;
-  const dailyRows = dailyResult?.scope === boardScope && dailyResult.tab === tab && dailyResult.date === date ? dailyResult.rows : [];
+  const data = snapshot?.board_scope === boardScope && snapshotIncludesST === includeST ? snapshot : undefined;
+  const dailyRows = dailyResult?.scope === boardScope && dailyResult.tab === tab && dailyResult.date === date && dailyResult.includeST === includeST ? dailyResult.rows : [];
 
   useEffect(() => {
     const controller = new AbortController();
     setLoadingOverview(true);
     setOverviewError("");
-    json(`/api/pools/overview?board=${boardScope}`, controller.signal)
+    json(`/api/pools/overview?board=${boardScope}&include_st=${Number(includeST)}`, controller.signal)
       .then((value) => {
         if (controller.signal.aborted) return;
         if (!overview(value) || value.board_scope !== boardScope) throw new Error("票池概览格式无效");
         setData(value);
+        setSnapshotIncludesST(includeST);
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) setOverviewError(err instanceof Error ? err.message : "读取概览失败");
       })
       .finally(() => { if (!controller.signal.aborted) setLoadingOverview(false); });
     return () => controller.abort();
-  }, [boardScope, overviewVersion]);
+  }, [boardScope, includeST, overviewVersion]);
 
   useEffect(() => {
-    if (data) onActiveCount(data.counts.active);
-  }, [data, onActiveCount]);
+    if (data && !includeST) onActiveCount(data.counts.active);
+  }, [data, includeST, onActiveCount]);
 
   useEffect(() => {
     if (tab === "rolling") return;
@@ -264,18 +267,18 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
     setLoadingDaily(true);
     setDailyError("");
     setDailyResult(undefined);
-    json(`/api/pools/daily?type=${tab}&date=${encodeURIComponent(date)}&board=${boardScope}`, controller.signal)
+    json(`/api/pools/daily?type=${tab}&date=${encodeURIComponent(date)}&board=${boardScope}&include_st=${Number(includeST)}`, controller.signal)
       .then((value) => {
         if (controller.signal.aborted) return;
         if (!Array.isArray(value) || !value.every(daily)) throw new Error("票池明细格式无效");
-        setDailyResult({ scope: boardScope, tab, date, rows: value });
+        setDailyResult({ scope: boardScope, tab, date, includeST, rows: value });
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) setDailyError(err instanceof Error ? err.message : "读取明细失败");
       })
       .finally(() => { if (!controller.signal.aborted) setLoadingDaily(false); });
     return () => controller.abort();
-  }, [boardScope, tab, date, dailyVersion]);
+  }, [boardScope, tab, date, includeST, dailyVersion]);
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -299,6 +302,7 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
   }, [data, query, sector, sort, status]);
 
   async function mutate(label: string, work: (signal: AbortSignal) => Promise<void>) {
+    if (includeST) return;
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
@@ -428,10 +432,10 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
           </p>
         </div>
         <div className="radar-actions">
-          <button className="radar-btn secondary" type="button" onClick={review} disabled={!!busy || !data?.counts.active || (reviewingFiltered && rows.length === 0)}>
+          <button className="radar-btn secondary" type="button" onClick={review} disabled={includeST || !!busy || !data?.counts.active || (reviewingFiltered && rows.length === 0)}>
             <Sparkles size={14} /> {busy === "ai" ? "正在复核…" : reviewingFiltered ? `AI 复核筛选结果（${rows.length}）` : "AI 形态复核"}
           </button>
-          <button className="radar-btn primary" type="button" onClick={sync} disabled={!!busy || loadingOverview}>
+          <button className="radar-btn primary" type="button" onClick={sync} disabled={includeST || !!busy || loadingOverview}>
             <RefreshCw size={14} className={busy === "sync" ? "pool-spin" : ""} />
             {busy === "sync" ? "正在同步…" : "同步今日三池"}
           </button>
@@ -476,6 +480,10 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
           >
             <span className="pool-board-switch-track" aria-hidden="true"><span /></span>
             {boardScope === "main" ? "仅沪深主板" : "全部板块"}
+          </button>
+          <button className="pool-board-switch" type="button" aria-pressed={includeST} disabled={!!busy}
+            onClick={() => { setIncludeST(!includeST); setSector(""); setEditor(undefined); }}>
+            {includeST ? "含 ST · 只读" : "查看 ST"}
           </button>
           {tab === "rolling" ? (
             <>
@@ -552,13 +560,13 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
               {row.eliminate_reason && <p className="pool-warning">淘汰 · {row.eliminate_reason}</p>}
             </div>
             <div className="pool-row-actions">
-              <button className="radar-btn ghost" type="button" disabled={!!busy}
+              <button className="radar-btn ghost" type="button" disabled={includeST || !!busy}
                 onClick={() => setEditor({ row, status: "active", note: row.user_note, reason: "", presets: [] })}>
                 {row.status === "active" ? "保留／备注" : "恢复"}
               </button>
-              {row.status === "active" && <button className="radar-btn ghost" type="button" disabled={!!busy}
+              {row.status === "active" && <button className="radar-btn ghost" type="button" disabled={includeST || !!busy}
                 onClick={() => setEditor({ row, status: "eliminated", note: row.user_note, reason: "", presets: [] })}>淘汰</button>}
-              <button className="radar-btn ghost" type="button" disabled={!!busy || row.is_watchlist}
+              <button className="radar-btn ghost" type="button" disabled={includeST || !!busy || row.is_watchlist}
                 onClick={() => addWatch(row.code, row.name)}>{row.is_watchlist ? "已在自选" : "加自选"}</button>
               <button className="radar-btn secondary" type="button" onClick={() => discuss(row)}>问大师</button>
             </div>
@@ -582,8 +590,8 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
                 <label>人工备注<input value={editor.note} maxLength={500}
                   onChange={(event) => setEditor({ ...editor, note: event.target.value })} /></label>
                 <div className="pool-row-actions">
-                  <button className="radar-btn ghost" type="button" disabled={!!busy} onClick={() => setEditor(undefined)}>取消</button>
-                  <button className="radar-btn primary" type="submit" disabled={!!busy}>{editor.status === "active" ? "保存留存" : "确认淘汰"}</button>
+                  <button className="radar-btn ghost" type="button" disabled={includeST || !!busy} onClick={() => setEditor(undefined)}>取消</button>
+                  <button className="radar-btn primary" type="submit" disabled={includeST || !!busy}>{editor.status === "active" ? "保存留存" : "确认淘汰"}</button>
                 </div>
               </form>
             )}
@@ -621,11 +629,11 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
               {row.rolling && <small className="pool-reason">{statusLabels[row.rolling.status]} · 留存{row.retention_days}天</small>}
             </div>
             <div className="pool-row-actions">
-              <button className="radar-btn ghost" type="button" disabled={!!busy || row.rolling?.status === "active"}
+              <button className="radar-btn ghost" type="button" disabled={includeST || !!busy || row.rolling?.status === "active"}
                 onClick={() => saveStatus(row.code, "active", undefined, "", row.trade_date)}>
                 {row.rolling?.status === "active" ? "已留存" : row.rolling ? "恢复留存" : "加入留存"}
               </button>
-              <button className="radar-btn ghost" type="button" disabled={!!busy || row.is_watchlist}
+              <button className="radar-btn ghost" type="button" disabled={includeST || !!busy || row.is_watchlist}
                 onClick={() => addWatch(row.code, row.name)}>{row.is_watchlist ? "已在自选" : "加自选"}</button>
               <button className="radar-btn secondary" type="button" onClick={() => discuss(row)}>问大师</button>
             </div>

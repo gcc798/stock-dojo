@@ -32,6 +32,7 @@ import {
   type PositionTrade,
   type SparkPoint,
 } from "./RadarWidgets";
+import { RadarExternal, RadarQuoteRefresh, type ExternalMarket } from "./RadarExternal";
 
 /** 原子客观因子得分拆解项。 */
 type FactorScore = {
@@ -44,6 +45,8 @@ type FactorScore = {
 
 /** 盘中/盘后分时节奏摘要。 */
 type IntradaySummary = {
+  source?: string;
+  interval_minutes?: number;
   trade_date?: string;
   points_count: number;
   limit_up_pct: number;
@@ -750,6 +753,7 @@ function RadarPanelInner({
   const streamAbortRef = useRef<AbortController | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
   const manualVersionRef = useRef(0);
+  const [externalMarket, setExternalMarket] = useState<ExternalMarket>({});
   const [backgroundRunning, setBackgroundRunning] = useState(false);
   const [backgroundNotice, setBackgroundNotice] = useState("");
   const [deliveryStatus, setDeliveryStatus] = useState("");
@@ -800,7 +804,13 @@ function RadarPanelInner({
             const notification = data.notifications;
             const pending = typeof notification.pending === "number" ? notification.pending : 0;
             const failed = typeof notification.last_error === "string" && notification.last_error !== "";
-            setDeliveryStatus(failed ? `飞书发送异常 · 待发送 ${pending} 条` : pending > 0 ? `飞书待发送 ${pending} 条` : "");
+            const sentAt = typeof notification.last_sent_at === "string" ? new Date(notification.last_sent_at) : undefined;
+            const sentTime = sentAt && !Number.isNaN(sentAt.getTime())
+              ? sentAt.toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+              : "";
+            setDeliveryStatus(failed ? `飞书发送异常 · 待发送 ${pending} 条`
+              : pending > 0 ? `飞书待发送 ${pending} 条`
+              : sentTime ? `飞书最近发送 ${sentTime}` : "");
           }
           const marketBlocked = isObj(data.market_breakers)
             ? Object.entries(data.market_breakers)
@@ -817,6 +827,7 @@ function RadarPanelInner({
             if (snapshot) setReport(snapshot);
           }
           setPoolBadges(readPoolBadges(data.three_day_pools));
+          setExternalMarket(isObj(data.external_market) ? data.external_market : {});
           setApiMetrics(
             Array.isArray(data.api_metrics) ? (data.api_metrics as EndpointMetric[]) : [],
           );
@@ -1577,6 +1588,8 @@ function RadarPanelInner({
             prevClose={c.prev_close}
             pctChg={c.pct_chg}
             tradeDate={c.intraday?.trade_date}
+            source={c.intraday?.source}
+            intervalMinutes={c.intraday?.interval_minutes}
             todayTrades={livePos?.today_trades}
           />
         )}
@@ -1992,6 +2005,8 @@ function RadarPanelInner({
           </span>
         )}
       </div>
+
+      <RadarExternal data={externalMarket} />
 
       {(backgroundNotice || deliveryStatus || dependencyStatus) && (
         <div className="radar-notice info" role="status">
@@ -2605,6 +2620,8 @@ function RadarPanelInner({
                                   prevClose={c.prev_close}
                                   pctChg={c.pct_chg}
                                   tradeDate={c.intraday?.trade_date}
+                                  source={c.intraday?.source}
+                                  intervalMinutes={c.intraday?.interval_minutes}
                                   variant="inline"
                                 />
                               ) : (
@@ -2735,6 +2752,7 @@ function RadarPanelInner({
               </div>
 
               <div className="radar-drawer-actions">
+                <RadarQuoteRefresh key={dc.code} code={dc.code} />
                 <button
                   type="button"
                   className="radar-btn secondary"
@@ -2805,6 +2823,8 @@ function RadarPanelInner({
                     prevClose={dc.prev_close}
                     pctChg={dc.pct_chg}
                     tradeDate={dc.intraday?.trade_date}
+                    source={dc.intraday?.source}
+                    intervalMinutes={dc.intraday?.interval_minutes}
                     todayTrades={dPos?.today_trades}
                     variant="drawer"
                   />

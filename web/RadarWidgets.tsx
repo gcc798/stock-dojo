@@ -223,6 +223,8 @@ type MiniIntradayChartProps = {
   pctChg: number;
   todayTrades?: PositionTrade[];
   tradeDate?: string;
+  source?: string;
+  intervalMinutes?: number;
   variant?: "card" | "inline" | "drawer";
 };
 
@@ -233,6 +235,8 @@ export function MiniIntradayChart({
   pctChg,
   todayTrades,
   tradeDate,
+  source,
+  intervalMinutes,
   variant = "card",
 }: MiniIntradayChartProps) {
   if (!points || points.length < 2) {
@@ -240,6 +244,8 @@ export function MiniIntradayChart({
   }
 
   const isInline = variant === "inline";
+  const sourceName = source ? ({ sina: "新浪", tencent: "腾讯", eastmoney: "东财" } as Record<string, string>)[source] ?? source : "";
+  const seriesLabel = intervalMinutes ? [sourceName, `${intervalMinutes} 分钟`].filter(Boolean).join(" · ") : sourceName;
   const isDrawer = variant === "drawer";
   const width = isInline ? 104 : isDrawer ? 420 : 260;
   const height = isInline ? 28 : isDrawer ? 112 : 52;
@@ -296,7 +302,7 @@ export function MiniIntradayChart({
         viewBox={`0 0 ${width} ${height}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={tradeDate ? `${tradeDate} 分时缩略图` : "分时缩略图"}
+        aria-label={[tradeDate, "分时缩略图", seriesLabel].filter(Boolean).join(" · ")}
       >
         {baseY !== null && (
           <line
@@ -387,6 +393,7 @@ export function MiniIntradayChart({
       </svg>
       <div className="radar-spark-legend">
         {tradeDate && <span>{tradeDate}</span>}
+        {seriesLabel && <span>{seriesLabel}</span>}
         <span>
           <i className="dot price" style={{ background: strokeColor }} />
           分时价
