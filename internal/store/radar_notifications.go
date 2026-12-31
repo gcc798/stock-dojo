@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -91,4 +92,14 @@ func (s *Store) CountPendingRadarNotifications(ctx context.Context, recipient st
 	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM radar_notifications WHERE recipient=? AND state='pending' AND expires_ns>?`,
 		recipient, time.Now().UnixNano()).Scan(&count)
 	return count, err
+}
+
+// LastRadarNotificationSent 读取最近一次已确认送达的私聊发送时点。
+func (s *Store) LastRadarNotificationSent(ctx context.Context, recipient string) (time.Time, error) {
+	var ns sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT MAX(sent_ns) FROM radar_notifications WHERE recipient=? AND state='sent'`, recipient).Scan(&ns)
+	if err != nil || !ns.Valid || ns.Int64 <= 0 {
+		return time.Time{}, err
+	}
+	return time.Unix(0, ns.Int64).UTC(), nil
 }

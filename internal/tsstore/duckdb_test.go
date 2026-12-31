@@ -1,11 +1,40 @@
 package tsstore
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/utils"
 )
+
+func BenchmarkIntradayWithTraceWrites(b *testing.B) {
+	for _, traceCount := range []int{0, 1, 4} {
+		b.Run(fmt.Sprintf("traces_%d", traceCount), func(b *testing.B) {
+			db, err := Open(b.Context(), ":memory:")
+			if err != nil {
+				b.Fatal(err)
+			}
+			const day = "2026-12-29"
+			points := []market.IntradayPoint{{Minute: "09:30", Price: 10}, {Minute: "09:31", Price: 11}}
+			series := map[string]IntradaySeries{"600000": {Source: "tencent", IntervalMinutes: 1, Points: points}}
+			seq := 0
+			for b.Loop() {
+				for range traceCount {
+					seq++
+					db.SaveLLMTraceAsync(LLMTrace{TraceID: fmt.Sprintf("bench-%d", seq), Scene: "chat", CreatedNS: time.Now().UnixNano()}, nil)
+				}
+				if _, _, err := db.SaveIntradaySeries(b.Context(), day, series); err != nil {
+					b.Fatal(err)
+				}
+			}
+			if err := db.Close(); err != nil {
+				b.Fatal(err)
+			}
+		})
+	}
+}
 
 func TestDuckDBIntradayAndRadarSnapshots(t *testing.T) {
 	ts, err := Open(t.Context(), ":memory:")
@@ -81,5 +110,31 @@ func TestDuckDBIntradayAndRadarSnapshots(t *testing.T) {
 	summary, err := ts.QueryAPIMetricsSummary(t.Context())
 	if err != nil || len(summary) != 1 || summary[0].Endpoint != "zt_pool" {
 		t.Fatalf("查询接口耗时聚合异常: %+v err=%v", summary, err)
+	}
+}
+
+func TestIntradayLowerResolutionDoesNotReplaceFinerSeries(t *testing.T) {
+	db, err := Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const day, code = "2026-12-29", "600000"
+	fine := IntradaySeries{Source: "tencent", IntervalMinutes: 1, Points: []market.IntradayPoint{
+		{Minute: "09:30", Price: 10}, {Minute: "09:31", Price: 11},
+	}}
+	if n, _, err := db.SaveIntradaySeries(t.Context(), day, map[string]IntradaySeries{code: fine}); err != nil || n != 2 {
+		t.Fatalf("写入细粒度分时失败: %d %v", n, err)
+	}
+	coarse := IntradaySeries{Source: "sina", IntervalMinutes: 5, Points: []market.IntradayPoint{{Minute: "09:35", Price: 12}}}
+	if n, _, err := db.SaveIntradaySeries(t.Context(), day, map[string]IntradaySeries{code: coarse}); err != nil || n != 0 {
+		t.Fatalf("粗粒度不应覆盖细粒度: %d %v", n, err)
+	}
+	if err := db.SaveOnDemandIntraday(t.Context(), day, code, coarse.Source, coarse.Points); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.QueryIntradayPoints(t.Context(), day, code)
+	if err != nil || len(got) != 2 || got[1].Minute != "09:31" {
+		t.Fatalf("后台分时混入了按需粗粒度数据: %+v %v", got, err)
 	}
 }

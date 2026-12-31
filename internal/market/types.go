@@ -4,6 +4,7 @@ package market
 import (
 	"context"
 	"strings"
+	"time"
 )
 
 // StockInfo 保存持久化在本地 SQLite 中的股票静态与半静态信息，避免重复询问模型。
@@ -33,19 +34,25 @@ type DailyBar struct {
 
 // LiveQuote 表示当日最新行情（盘中实时或盘后收盘）。
 type LiveQuote struct {
-	Price       float64 `json:"price"`        // 最新价或收盘价（元）
-	PrevClose   float64 `json:"prev_close"`   // 昨日收盘价（元）
-	Open        float64 `json:"open"`         // 今日开盘价（元）
-	High        float64 `json:"high"`         // 今日最高价（元）
-	Low         float64 `json:"low"`          // 今日最低价（元）
-	PctChg      float64 `json:"pct_chg"`      // 当日涨跌幅（%）
-	OpenPct     float64 `json:"open_pct"`     // 开盘涨跌幅（%）
-	HighPct     float64 `json:"high_pct"`     // 日内最高涨跌幅（%）
-	LowPct      float64 `json:"low_pct"`      // 日内最低涨跌幅（%）
-	Turnover    float64 `json:"turnover"`     // 当日换手率（%）
-	VolumeRatio float64 `json:"volume_ratio"` // 当日量比
-	AmountYi    float64 `json:"amount_yi"`    // 当日成交额（亿元）
-	TradeDate   string  `json:"trade_date"`   // 对应交易日期（YYYY-MM-DD）
+	Volume      float64   `json:"volume,omitempty"`
+	Source      string    `json:"source,omitempty"`
+	SourceAt    time.Time `json:"source_at,omitzero"`
+	ReceivedAt  time.Time `json:"received_at,omitzero"`
+	TimeStatus  string    `json:"time_status,omitempty"`
+	BatchTime   bool      `json:"batch_time,omitempty"`
+	Price       float64   `json:"price"`        // 最新价或收盘价（元）
+	PrevClose   float64   `json:"prev_close"`   // 昨日收盘价（元）
+	Open        float64   `json:"open"`         // 今日开盘价（元）
+	High        float64   `json:"high"`         // 今日最高价（元）
+	Low         float64   `json:"low"`          // 今日最低价（元）
+	PctChg      float64   `json:"pct_chg"`      // 当日涨跌幅（%）
+	OpenPct     float64   `json:"open_pct"`     // 开盘涨跌幅（%）
+	HighPct     float64   `json:"high_pct"`     // 日内最高涨跌幅（%）
+	LowPct      float64   `json:"low_pct"`      // 日内最低涨跌幅（%）
+	Turnover    float64   `json:"turnover"`     // 当日换手率（%）
+	VolumeRatio float64   `json:"volume_ratio"` // 当日量比
+	AmountYi    float64   `json:"amount_yi"`    // 当日成交额（亿元）
+	TradeDate   string    `json:"trade_date"`   // 对应交易日期（YYYY-MM-DD）
 }
 
 // IntradayPoint 表示当日单分钟分时采样点，用于计算分时均价（VWAP）与落库 DuckDB 时序分析。
@@ -60,6 +67,8 @@ type IntradayPoint struct {
 
 // IntradaySummary 概括当日分时节奏特征（高开低走、触板炸板、冲高回落、早午盘强弱等）。
 type IntradaySummary struct {
+	Source              string  `json:"source,omitempty"`
+	IntervalMinutes     int     `json:"interval_minutes,omitempty"`
 	TradeDate           string  `json:"trade_date,omitempty"`   // 行情源明确给出的分时交易日
 	PointsCount         int     `json:"points_count"`           // 采集到的分钟分时点数量
 	LimitUpPct          float64 `json:"limit_up_pct"`           // 该标的涨停幅度阈值（5 / 10 / 20 / 30%）
@@ -135,6 +144,13 @@ type StockSnapshot struct {
 
 // PoolStock 描述从市场级榜单、涨停池或板块前排中召回的单只候选标的实时客观字段。
 type PoolStock struct {
+	Volume        float64   `json:"volume,omitempty"`
+	QuoteSource   string    `json:"quote_source,omitempty"`
+	MetricsSource string    `json:"metrics_source,omitempty"`
+	SourceAt      time.Time `json:"source_at,omitzero"`
+	ReceivedAt    time.Time `json:"received_at,omitzero"`
+	BatchTime     bool      `json:"batch_time,omitempty"`
+
 	Code              string   `json:"code"`                         // 6 位 A 股代码
 	Market            string   `json:"market"`                       // 交易所前缀：sh / sz / bj
 	Name              string   `json:"name"`                         // 股票简称

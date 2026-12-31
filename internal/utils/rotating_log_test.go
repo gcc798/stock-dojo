@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -11,7 +12,8 @@ import (
 func TestDailyRotatingWriterRolloverAndRetention(t *testing.T) {
 	dir := t.TempDir()
 	tz := time.FixedZone("Asia/Shanghai", 8*3600)
-	current := time.Date(2026, 12, 30, 10, 0, 0, 0, tz)
+	start := time.Date(2026, 12, 30, 10, 0, 0, 0, tz)
+	var offset atomic.Int64
 
 	// 预先放一个 40 天前的过期日志文件，验证启动清理会删掉它而不误删其他前缀。
 	expired := filepath.Join(dir, "2026-11-15.log")
@@ -25,7 +27,7 @@ func TestDailyRotatingWriterRolloverAndRetention(t *testing.T) {
 		SymlinkName:   "current.log",
 		MaxSizeBytes:  64,
 		RetentionDays: 30,
-		Now:           func() time.Time { return current },
+		Now:           func() time.Time { return start.Add(time.Duration(offset.Load())) },
 	})
 	if err != nil {
 		t.Fatalf("初始化按日滚动日志失败: %v", err)
@@ -57,7 +59,7 @@ func TestDailyRotatingWriterRolloverAndRetention(t *testing.T) {
 	}
 
 	// 3：跨自然日推进到 2026-12-31，自动滚动为 2026-12-31.log 并刷新软链接。
-	current = current.Add(24 * time.Hour)
+	offset.Add(int64(24 * time.Hour))
 	if _, err := w.Write([]byte("next-day-line\n")); err != nil {
 		t.Fatal(err)
 	}

@@ -164,8 +164,15 @@ func FormatForPrompt(snap *StockSnapshot) string {
 	b.WriteByte('\n')
 
 	q := snap.Quote
-	fmt.Fprintf(&b, "- 当日行情（%s）：最新价 %.2f（%+.2f%%），今开 %.2f（%+.2f%%），最高 %.2f（%+.2f%%），最低 %.2f（%+.2f%%），成交额 %.2f 亿元，换手率 %.2f%%，量比 %.2f\n",
-		q.TradeDate, q.Price, q.PctChg, q.Open, q.OpenPct, q.High, q.HighPct, q.Low, q.LowPct, q.AmountYi, q.Turnover, q.VolumeRatio)
+	clock := "源时点未确认"
+	if !q.SourceAt.IsZero() {
+		clock = q.SourceAt.In(ShanghaiNow().Location()).Format("2006-01-02 15:04:05")
+		if q.BatchTime {
+			clock += "（批次时点）"
+		}
+	}
+	fmt.Fprintf(&b, "- 报价（来源 %s，%s）：最新价 %.2f（%+.2f%%），今开 %.2f（%+.2f%%），最高 %.2f（%+.2f%%），最低 %.2f（%+.2f%%），成交额 %.2f 亿元，换手率 %.2f%%，量比 %.2f\n",
+		q.Source, clock, q.Price, q.PctChg, q.Open, q.OpenPct, q.High, q.HighPct, q.Low, q.LowPct, q.AmountYi, q.Turnover, q.VolumeRatio)
 
 	if snap.Intraday != nil && snap.Intraday.Summary != "" {
 		fmt.Fprintf(&b, "- 当日分时节奏：%s\n", snap.Intraday.Summary)

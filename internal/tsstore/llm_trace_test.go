@@ -2,6 +2,7 @@ package tsstore
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -172,5 +173,26 @@ func TestLLMTraceLifecycleAndAggregation(t *testing.T) {
 	allTraces, err := st.ListLLMTraces(ctx, LLMTraceFilter{Days: 0})
 	if err != nil || len(allTraces) != 3 {
 		t.Fatalf("清理后应剩余 3 条，实际 len=%d err=%v", len(allTraces), err)
+	}
+}
+
+func TestClosePersistsAcceptedAsyncTrace(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "traces.duckdb")
+	st, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.SaveLLMTraceAsync(LLMTrace{TraceID: "tr-close", Scene: "chat", MasterID: "demo", Status: "ok"}, nil)
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	detail, ok, err := store.GetLLMTraceDetail(t.Context(), "tr-close")
+	if err != nil || !ok || detail.Trace.TraceID != "tr-close" {
+		t.Fatalf("关闭前提交的追踪未保存: ok=%t err=%v", ok, err)
 	}
 }

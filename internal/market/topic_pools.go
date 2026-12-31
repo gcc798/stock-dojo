@@ -1,0 +1,167 @@
+package market
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"stock-dojo/internal/utils"
+)
+
+type cachedTopicPools struct {
+	tradeDate string
+	bundle    *TopicPoolBundle
+	expiresAt time.Time
+}
+
+type cachedPoolStocks struct {
+	items     []PoolStock
+	expiresAt time.Time
+}
+
+type cachedBreadth struct {
+	breadth   *MarketBreadth // 已缓存的全市场情绪池快照
+	expiresAt time.Time      // 缓存过期时间
+}
+
+// fetchMarketBreadth 优先从同花顺扶摇拉取官方涨停统计，未启用或失败时回退东方财富涨停/炸板/跌停池并短周期缓存。
+func (c *Client) fetchMarketBreadth(ctx context.Context, tradeDate string, indices []IndexQuote) (*MarketBreadth, error) {
+	dateCompact := strings.ReplaceAll(tradeDate, "-", "")
+	now := ShanghaiNow()
+	c.mu.Lock()
+	if cached, ok := c.breadCache[dateCompact]; ok && now.Before(cached.expiresAt) {
+		b := *cached.breadth
+		c.mu.Unlock()
+		return &b, nil
+	}
+	c.mu.Unlock()
+
+	if c.HasFuyao() {
+		if bundle, err := c.fuyaoFetchTopicPools(ctx, tradeDate, indices); err == nil && bundle.Breadth != nil {
+			c.mu.Lock()
+			c.breadCache[dateCompact] = cachedBreadth{breadth: bundle.Breadth, expiresAt: now.Add(60 * time.Second)}
+			c.mu.Unlock()
+			return bundle.Breadth, nil
+		}
+	}
+
+	b, err := c.fetchEMMarketBreadth(ctx, dateCompact, tradeDate, indices)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	c.breadCache[dateCompact] = cachedBreadth{breadth: b, expiresAt: now.Add(60 * time.Second)}
+	c.mu.Unlock()
+	return b, nil
+}
+
+// TopicPoolBundle 聚合当日全市场情绪统计以及涨停、炸板、强势股完整名单，供看板初筛复用。
+type TopicPoolBundle struct {
+	Breadth       *MarketBreadth // 全市场涨停/炸板/跌停情绪统计
+	LimitUpStocks []PoolStock    // 当日涨停池完整标的列表
+	BrokenStocks  []PoolStock    // 当日炸板池标的列表
+	StrongStocks  []PoolStock    // 当日强势股/近期连板活跃池标的列表
+}
+
+// FetchTopicPools 优先调用同花顺扶摇官方涨停/炸板/跌停与统计接口（含涨停原因与权威封板率），不可用时自动降级东财公开专题池。
+func (c *Client) FetchTopicPools(ctx context.Context, tradeDate string, indices []IndexQuote) (*TopicPoolBundle, error) {
+	if c.HasFuyao() {
+		if bundle, err := c.fuyaoFetchTopicPools(ctx, tradeDate, indices); err == nil && bundle != nil && bundle.Breadth != nil {
+			return bundle, nil
+		}
+	}
+	return c.fetchEMTopicPools(ctx, tradeDate, indices)
+}
+
+// FetchTopicPoolsByDate 并行查询指定交易日的完整涨停池和炸板池，任一名单失败则返回错误。
+func (c *Client) FetchTopicPoolsByDate(ctx context.Context, date string) (*TopicPoolBundle, error) {
+	results, _ := utils.RunBatch(ctx, utils.BatchOptions{Name: "dated_topic_pools", Workers: 2, Quiet: true, FailFast: true},
+		[]string{"zt", "zb"}, func(kind string, _ int) string { return kind },
+		func(ctx context.Context, kind string) ([]PoolStock, error) {
+			return c.FetchTopicPoolByDate(ctx, date, kind)
+		})
+	for _, result := range results {
+		if result.Err != nil {
+			return nil, result.Err
+		}
+	}
+	return &TopicPoolBundle{LimitUpStocks: results[0].Value, BrokenStocks: results[1].Value}, nil
+}
+
+// FetchTopicPoolByDate 查询单个完整名单，以便缺哪个历史池只补哪个。
+func (c *Client) FetchTopicPoolByDate(ctx context.Context, date, kind string) ([]PoolStock, error) {
+	day, err := time.ParseInLocation(time.DateOnly, date, ShanghaiNow().Location())
+	if err != nil || day.Format(time.DateOnly) != date || (kind != "zt" && kind != "zb") {
+		return nil, errors.New("票池类型或交易日无效")
+	}
+	key := date + ":" + kind
+	now := ShanghaiNow()
+	c.mu.Lock()
+	cached := c.datedTopicCache[key]
+	c.mu.Unlock()
+	if now.Before(cached.expiresAt) {
+		c.metrics.Observe(ctx, utils.CallObservation{Provider: "market", Endpoint: kind + "_pool", Target: date, Cached: true})
+		return cached.items, nil
+	}
+
+	var items []PoolStock
+	var loaded bool
+	if c.HasFuyao() {
+		items, err = c.fuyaoDatedTopicPool(ctx, day, kind)
+		loaded = err == nil
+	}
+	if !loaded || (kind == "zt" && len(items) == 0) {
+		fallback, fallbackErr := c.fetchEMDatedTopicPool(ctx, day, kind)
+		if fallbackErr == nil {
+			items = fallback
+		} else if !loaded {
+			// 上游错误正文可能含诊断数据；仅保留日期和池类型。
+			return nil, fmt.Errorf("%s %s 名单暂不可用", date, kind)
+		}
+	}
+	ttl := 25 * time.Second
+	c.mu.Lock()
+	if c.datedTopicCache == nil {
+		c.datedTopicCache = make(map[string]cachedPoolStocks)
+	}
+	for oldKey, old := range c.datedTopicCache {
+		if !now.Before(old.expiresAt) {
+			delete(c.datedTopicCache, oldKey)
+		}
+	}
+	c.datedTopicCache[key] = cachedPoolStocks{items: items, expiresAt: now.Add(ttl)}
+	c.mu.Unlock()
+	return items, nil
+}
+
+// collectTopicPages 校验分页完整性，防止缺页或重复股票造成错误断板。
+func collectTopicPages(fetch func(page int) ([]PoolStock, int, error)) ([]PoolStock, error) {
+	items := []PoolStock{}
+	seen := map[string]bool{}
+	expected := -1
+	for page := 1; page <= 100; page++ {
+		list, total, err := fetch(page)
+		if err != nil {
+			return nil, err
+		}
+		if expected < 0 {
+			expected = total
+		}
+		if expected != total || len(items)+len(list) > total || (len(list) == 0 && len(items) < total) {
+			return nil, errors.New("票池分页不完整")
+		}
+		for _, stock := range list {
+			if stock.Code == "" || seen[stock.Code] {
+				return nil, errors.New("票池分页包含无效或重复股票")
+			}
+			items = append(items, stock)
+			seen[stock.Code] = true
+		}
+		if len(items) == total {
+			return items, nil
+		}
+	}
+	return nil, errors.New("票池页数超限")
+}

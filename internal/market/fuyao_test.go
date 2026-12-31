@@ -1,11 +1,48 @@
 package market
 
 import (
+	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
+
+type dailyBarRecordingStore struct {
+	RegistryStore
+	saved []DailyBar
+}
+
+func (s *dailyBarRecordingStore) SaveDailyBars(_ context.Context, _ string, bars []DailyBar) error {
+	s.saved = append(s.saved, bars...)
+	return nil
+}
+
+func TestFuyaoDailyBarsKeepUnclosedBarOutOfStore(t *testing.T) {
+	c := NewClient()
+	c.SetFuyaoAPIKey("test")
+	previous := time.Date(2026, 12, 28, 15, 0, 0, 0, ShanghaiNow().Location())
+	current := previous.AddDate(0, 0, 1)
+	c.SetHTTPClientForTest(&http.Client{Transport: mockRoundTripper(func(req *http.Request) (*http.Response, error) {
+		query := req.URL.Query()
+		if req.URL.Path != "/api/a-share/prices/historical-batch" ||
+			query.Get("thscodes") != "600000.SH" || query.Get("interval") != "1d" || query.Get("adjust") != "forward" {
+			t.Errorf("意外日 K 请求: %s", req.URL)
+		}
+		return jsonResponse(fmt.Sprintf(`{"code":0,"data":{"item":[{"thscode":"600000.SH","item":[{"date_ms":%d,"close_price":10,"volume":500},{"date_ms":%d,"close_price":11,"volume":300}]}]}}`,
+			previous.UnixMilli(), current.UnixMilli())), nil
+	})})
+	store := &dailyBarRecordingStore{}
+	bars := c.FetchDailyBarsBatchFuyao(t.Context(), []StockInfo{{Code: "600000"}}, store, current.Format(time.DateOnly), false)["600000"]
+	if len(bars) != 2 || bars[1].PctChg != 10 || bars[1].Volume != 3 {
+		t.Fatalf("当日日 K 应可用于分析，且保留涨幅与手数换算: %+v", bars)
+	}
+	if len(store.saved) != 1 || store.saved[0] != bars[0] {
+		t.Fatalf("盘中只应保存已收盘日 K: %+v", store.saved)
+	}
+}
 
 func TestFuyaoPrimaryIndicesTopicPoolsHotStocksAndCircuitBreaker(t *testing.T) {
 	c := NewClient()
