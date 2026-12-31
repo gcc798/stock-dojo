@@ -14,6 +14,7 @@ import (
 	"stock-dojo/internal/agent"
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/pools"
 	"stock-dojo/internal/retrieval"
 	"stock-dojo/internal/tsstore"
 	"stock-dojo/internal/utils"
@@ -41,6 +42,7 @@ type askRequest struct {
 
 // serverDeps 聚合 HTTP 服务所需的全部已装配依赖。
 type serverDeps struct {
+	Pools        *pools.Service            // 三日票池复盘服务（可选）
 	Store        chatStore                 // 统一存储实现（知识检索、会话持久化、长期记忆、股票码表）
 	Watchlist    market.WatchlistStore     // 用户自选股与持仓跟踪存储（可选）
 	Portfolio    market.PortfolioStore     // 账户总资金与逐笔持仓交易流水存储（可选）
@@ -107,6 +109,7 @@ func newRouter(deps serverDeps) http.Handler {
 	historyRoutes(r, deps.Store)
 	memoryRoutes(r, deps.Store)
 	snapshotRoutes(r, deps.Store, deps.Catalog.Cards)
+	poolRoutes(r, deps)
 	traceRoutes(r, deps)
 	r.GET("/favicon.ico", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 	r.GET("/api/catalog", catalogHandler(deps))

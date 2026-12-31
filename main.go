@@ -110,6 +110,7 @@ func run() error {
 			RadarStore:   db,
 			MarketClient: marketClient,
 			TSStore:      tsDB,
+			Pools:        buildPoolService(db, marketClient, ka.Masters, encoder, inference),
 			Catalog:      ka.Catalog,
 			Masters:      ka.Masters,
 			Mind:         ka.Mind,

@@ -15,6 +15,9 @@ import (
 	"sync"
 
 	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/market"
+	"stock-dojo/internal/pools"
+	"stock-dojo/internal/retrieval"
 	"stock-dojo/internal/store"
 	"stock-dojo/internal/utils"
 )
@@ -529,4 +532,12 @@ func listenAddr() string {
 		return addr
 	}
 	return "127.0.0.1:8787"
+}
+
+// buildPoolService 装配票池行情与大师知识库，复用同一个 SQLite 和行情客户端。
+func buildPoolService(db *store.Store, client *market.Client, masters *knowledge.MasterRegistry, encoder *retrieval.Encoder, inference retrieval.Inference) *pools.Service {
+	return &pools.Service{
+		Store: db, Market: client, Watchlist: db,
+		AI: &pools.Evaluator{Masters: masters, Repo: db, Encoder: encoder, Inference: inference},
+	}
 }
