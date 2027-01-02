@@ -135,3 +135,56 @@ func TestCloudToolStreamPreservesFragmentOrderAndUsage(t *testing.T) {
 		t.Fatalf("云端工具流的片段顺序或终态异常: %+v thinking=%d chunks=%v usage=%v err=%v", result, thinking, chunks, observed, err)
 	}
 }
+
+func TestCloudToolStreamChoiceNoneAndDSMLFilter(t *testing.T) {
+	var gotToolChoice string
+	var gotToolCount int
+	restore := SetHTTPClientForTest(&http.Client{Transport: mockTransport(func(req *http.Request) (*http.Response, error) {
+		var payload struct {
+			Tools      []json.RawMessage `json:"tools"`
+			ToolChoice string            `json:"tool_choice"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			return nil, err
+		}
+		gotToolCount = len(payload.Tools)
+		gotToolChoice = payload.ToolChoice
+		// 模拟跨分片出现普通比较符 "< 3%" 以及原始 DSML 工具标记泄漏。
+		body := strings.Join([]string{
+			`data: {"choices":[{"delta":{"content":"涨幅 < 3%，先看盘面。"}}]}`,
+			`data: {"choices":[{"delta":{"content":"\n< | | DS"}}]}`,
+			`data: {"choices":[{"delta":{"content":"ML | | calls>< | | DSML | | invoke name=\"get_external_market\">"},"finish_reason":"stop"}]}`,
+			`data: [DONE]`,
+		}, "\n")
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})})
+	defer restore()
+
+	model := Inference{Provider: "deepseek", APIKey: "test"}
+	var streamed strings.Builder
+	res, err := model.StreamToolStepWithChoice(
+		t.Context(),
+		[]AgentMessage{{Role: "user", Content: "总结"}},
+		[]ToolSpec{{Name: "get_external_market", Description: "金十"}},
+		"none",
+		128,
+		false,
+		StreamCallbacks{OnDelta: func(chunk string) { streamed.WriteString(chunk) }},
+	)
+	if err != nil {
+		t.Fatalf("流式调用失败: %v", err)
+	}
+	if gotToolCount != 1 || gotToolChoice != "none" {
+		t.Fatalf("终态收口应保留 tools 并传 tool_choice=none: tools=%d choice=%q", gotToolCount, gotToolChoice)
+	}
+	if !res.LeakedToolMarkup {
+		t.Fatalf("未检测到 DSML 标记泄漏: %+v", res)
+	}
+	want := "涨幅 < 3%，先看盘面。"
+	if res.Content != want || strings.TrimSpace(streamed.String()) != want {
+		t.Fatalf("DSML 过滤结果异常: content=%q streamed=%q", res.Content, streamed.String())
+	}
+	if ContainsDSMLMarkup(streamed.String()) {
+		t.Fatalf("前端流式输出不应包含 DSML 原始标记: %q", streamed.String())
+	}
+}

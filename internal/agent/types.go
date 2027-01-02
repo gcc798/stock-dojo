@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"slices"
 	"sync"
+	"time"
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
@@ -23,7 +24,8 @@ type Tool interface {
 
 // ToolResult 表示单次工具执行返回给模型的结构化观察摘要。
 type ToolResult struct {
-	Content string // 注入给大模型阅读的结构化事实文本
+	Content    string // 注入给大模型阅读的结构化事实文本
+	NoProgress bool   // 本次调用是否未取得有效新证据（如空搜索结果），供无进展熔断参考
 }
 
 // Skill 封装一类业务场景的思维指引与授权工具集，支持从磁盘 SKILL.md 按需加载正文并热更新。
@@ -104,6 +106,7 @@ type RunState struct {
 	Markets       []*market.StockSnapshot // 本轮拉取到的个股盘面快照列表
 	ToolTrace     []string                // 本轮实际执行过的工具名称轨迹
 	UnlockedTools []string                // 本轮通过 load_skill 按需动态解锁的额外工具白名单
+	seenCalls     map[string]time.Time    // 本轮已执行的工具调用键及最近执行时间，用于按数据窗口去重
 }
 
 // NewRunState 初始化单次运行的并发安全状态容器。
@@ -123,6 +126,24 @@ func (s *RunState) RecordToolTrace(entry string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ToolTrace = append(s.ToolTrace, entry)
+}
+
+// CheckAndRecordToolCall 检查同轮工具调用是否仍在有效去重窗口内；
+// 若已命中窗口则返回 true（视为重复调用），否则记录本次时间并返回 false。
+func (s *RunState) CheckAndRecordToolCall(key string, window time.Duration, now time.Time) bool {
+	if s == nil || key == "" || window <= 0 {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seenCalls == nil {
+		s.seenCalls = map[string]time.Time{}
+	}
+	if prev, ok := s.seenCalls[key]; ok && now.Sub(prev) < window {
+		return true
+	}
+	s.seenCalls[key] = now
+	return false
 }
 
 // AddSources 合并去重工具检索到的参考依据片段。

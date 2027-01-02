@@ -38,11 +38,12 @@ type AgentMessage struct {
 
 // StepResult 封装单步流式推理结果：要么触发 tool_calls 进入下一步，要么输出最终正文。
 type StepResult struct {
-	Content          string     // 本步生成的完整正文内容
+	Content          string     // 本步生成的完整正文内容（已剥离泄漏的 DSML 工具标记）
 	ReasoningContent string     // 本步生成的思考过程内容
 	ToolCalls        []ToolCall // 本步模型请求并发执行的工具调用列表
 	FinishReason     string     // 模型结束原因（stop / tool_calls / length 等）
 	Usage            Usage      // 本步返回的 Token 账单计数
+	LeakedToolMarkup bool       // 模型是否将底层 DSML 工具调用标记泄漏到了正文流中
 }
 
 // StreamToolStep 执行单步支持 Function Calling 的流式推理：若模型决定调工具则收集 tool_calls，若直接作答则实时流式推送正文。
@@ -50,6 +51,20 @@ func (m Inference) StreamToolStep(
 	ctx context.Context,
 	messages []AgentMessage,
 	tools []ToolSpec,
+	budget int,
+	allowThinking bool,
+	cb StreamCallbacks,
+) (StepResult, error) {
+	return m.StreamToolStepWithChoice(ctx, messages, tools, "auto", budget, allowThinking, cb)
+}
+
+// StreamToolStepWithChoice 执行单步流式工具推理，并允许显式指定 tool_choice（如 "auto" 或 "none"）。
+// 当需要在终态步禁止继续调用工具时，应保留 tools 定义并传入 toolChoice="none"，避免服务端退出工具解析态导致 DSML 标记泄漏。
+func (m Inference) StreamToolStepWithChoice(
+	ctx context.Context,
+	messages []AgentMessage,
+	tools []ToolSpec,
+	toolChoice string,
 	budget int,
 	allowThinking bool,
 	cb StreamCallbacks,
@@ -143,7 +158,10 @@ func (m Inference) StreamToolStep(
 			})
 		}
 		payload["tools"] = wireTools
-		payload["tool_choice"] = "auto"
+		if strings.TrimSpace(toolChoice) == "" {
+			toolChoice = "auto"
+		}
+		payload["tool_choice"] = toolChoice
 	}
 
 	res, err := m.postInference(ctx, deepSeekEndpoint, payload)
@@ -176,7 +194,17 @@ func (m Inference) readDeepSeekToolStream(body io.Reader, cb StreamCallbacks) (S
 		finishReason     string
 		doneSeen         bool
 		stepUsage        Usage
+		dsmlFilter       dsmlStreamFilter
 	)
+	emitClean := func(chunk string) {
+		if chunk == "" {
+			return
+		}
+		contentBuf.WriteString(chunk)
+		if cb.OnDelta != nil {
+			cb.OnDelta(chunk)
+		}
+	}
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" || strings.HasPrefix(line, ":") {
@@ -253,10 +281,7 @@ func (m Inference) readDeepSeekToolStream(body io.Reader, cb StreamCallbacks) (S
 			}
 		}
 		if choice.Delta.Content != "" {
-			contentBuf.WriteString(choice.Delta.Content)
-			if cb.OnDelta != nil {
-				cb.OnDelta(choice.Delta.Content)
-			}
+			emitClean(dsmlFilter.Write(choice.Delta.Content))
 		}
 		if choice.FinishReason != "" {
 			finishReason = choice.FinishReason
@@ -265,6 +290,7 @@ func (m Inference) readDeepSeekToolStream(body io.Reader, cb StreamCallbacks) (S
 	if err := scanner.Err(); err != nil {
 		return StepResult{}, err
 	}
+	emitClean(dsmlFilter.Flush())
 	var calls []ToolCall
 	for i := 0; i <= maxIndex; i++ {
 		if acc, ok := accByIndex[i]; ok && acc.name != "" {
@@ -279,7 +305,7 @@ func (m Inference) readDeepSeekToolStream(body io.Reader, cb StreamCallbacks) (S
 	if !doneSeen && finishReason == "" {
 		return StepResult{}, errors.New("DeepSeek 工具流式响应未正常结束")
 	}
-	if len(calls) == 0 && text == "" {
+	if len(calls) == 0 && text == "" && !dsmlFilter.leaked {
 		return StepResult{}, errors.New("DeepSeek 未返回工具调用或有效正文")
 	}
 	return StepResult{
@@ -288,5 +314,129 @@ func (m Inference) readDeepSeekToolStream(body io.Reader, cb StreamCallbacks) (S
 		ToolCalls:        calls,
 		FinishReason:     finishReason,
 		Usage:            stepUsage,
+		LeakedToolMarkup: dsmlFilter.leaked,
 	}, nil
+}
+
+// ContainsDSMLMarkup 判断文本中是否包含 DeepSeek 原始 DSML 工具调用泄漏标记。
+func ContainsDSMLMarkup(text string) bool {
+	return findDSMLStart(text) >= 0
+}
+
+// StripDSMLMarkup 截断并返回 DSML 工具调用标记之前的合法正文。
+func StripDSMLMarkup(text string) string {
+	idx := findDSMLStart(text)
+	if idx < 0 {
+		return strings.TrimSpace(text)
+	}
+	return strings.TrimSpace(text[:idx])
+}
+
+// dsmlStreamFilter 在流式推送正文时拦截跨分片的 DeepSeek 原始 DSML 工具标记，防止脏标签透传给前端。
+type dsmlStreamFilter struct {
+	pending string // 暂存尾部可能是 DSML 起始前缀的短片段
+	leaked  bool   // 一旦检测到 DSML 起点即置为 true 并丢弃后续内容
+}
+
+func (f *dsmlStreamFilter) Write(chunk string) string {
+	if f.leaked || chunk == "" {
+		return ""
+	}
+	f.pending += chunk
+	if idx := findDSMLStart(f.pending); idx >= 0 {
+		safe := f.pending[:idx]
+		f.pending = ""
+		f.leaked = true
+		return safe
+	}
+	lastLT := strings.LastIndexByte(f.pending, '<')
+	if lastLT < 0 {
+		safe := f.pending
+		f.pending = ""
+		return safe
+	}
+	suffix := f.pending[lastLT:]
+	if couldBeDSMLPrefix(suffix) {
+		safe := f.pending[:lastLT]
+		f.pending = suffix
+		return safe
+	}
+	safe := f.pending
+	f.pending = ""
+	return safe
+}
+
+func (f *dsmlStreamFilter) Flush() string {
+	if f.leaked || f.pending == "" {
+		f.pending = ""
+		return ""
+	}
+	if idx := findDSMLStart(f.pending); idx >= 0 {
+		safe := f.pending[:idx]
+		f.pending = ""
+		f.leaked = true
+		return safe
+	}
+	safe := f.pending
+	f.pending = ""
+	return safe
+}
+
+// findDSMLStart 查找文本中 DeepSeek DSML 工具调用标记（如 "<｜DSML｜" 或 "< | | DSML"）的起始字节下标。
+func findDSMLStart(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] != '<' {
+			continue
+		}
+		j := i + 1
+		hasBar := false
+		for j < len(s) {
+			if s[j] == ' ' || s[j] == '\t' || s[j] == '|' {
+				if s[j] == '|' {
+					hasBar = true
+				}
+				j++
+				continue
+			}
+			if strings.HasPrefix(s[j:], "｜") {
+				hasBar = true
+				j += len("｜")
+				continue
+			}
+			break
+		}
+		if hasBar && strings.HasPrefix(s[j:], "DSML") {
+			return i
+		}
+	}
+	return -1
+}
+
+// couldBeDSMLPrefix 判断以 '<' 开头的短尾串是否可能与后续分片拼出 DSML 标记。
+func couldBeDSMLPrefix(suffix string) bool {
+	if len(suffix) == 0 || suffix[0] != '<' || len(suffix) > 24 {
+		return false
+	}
+	j := 1
+	hasBar := false
+	for j < len(suffix) {
+		if suffix[j] == ' ' || suffix[j] == '\t' || suffix[j] == '|' {
+			if suffix[j] == '|' {
+				hasBar = true
+			}
+			j++
+			continue
+		}
+		if strings.HasPrefix(suffix[j:], "｜") {
+			hasBar = true
+			j += len("｜")
+			continue
+		}
+		break
+	}
+	rest := suffix[j:]
+	if rest == "" {
+		return true
+	}
+	return hasBar && strings.HasPrefix("DSML", rest)
 }

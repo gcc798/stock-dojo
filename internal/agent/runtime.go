@@ -17,8 +17,15 @@ import (
 
 // Agent 循环预算、历史窗口与日志截断常量。
 const (
-	// DefaultMaxSteps 限制单轮 Agent 工具调用的最大步数，防止死循环与失控延迟。
-	DefaultMaxSteps = 4
+	// DefaultMaxSteps 限制纯知识库/战法问答单轮 Agent 工具调用的最大步数护栏。
+	DefaultMaxSteps = 10
+	// MarketMaxSteps 限制激活外部行情或实时个股分析等多源取证场景的最大步数护栏。
+	MarketMaxSteps = 20
+
+	// maxConsecutiveNoProgressSteps 连续多步全部无进展（失败、去重或空结果）时提前触发终态收口。
+	maxConsecutiveNoProgressSteps = 2
+	// dsmlShortPrefixRunes 判定 DSML 泄漏前仅为过渡短语（需补发完整收口答复）的字符数上限。
+	dsmlShortPrefixRunes = 120
 
 	maxReplyTokens         = 2048 // 单步模型生成的最大输出 Token 数
 	maxHistoryMessages     = 12   // 送入模型的最近历史消息条数上限（约 6 轮）
@@ -143,7 +150,7 @@ func (rt *Runtime) Run(ctx context.Context, req Request, sink EventSink) (knowle
 	if inference.Provider != "deepseek" {
 		answer, isFallback, runErr = rt.runWithDeterministicPlan(ctx, req, state, recorder, systemPrompt, inference, emit)
 	} else {
-		answer, isFallback, runErr = rt.runToolLoop(ctx, req, state, recorder, systemPrompt, allowedTools, inference, emit)
+		answer, isFallback, runErr = rt.runToolLoop(ctx, req, state, recorder, systemPrompt, activeSkills, allowedTools, inference, emit)
 	}
 	if recorder != nil && req.OnTrace != nil {
 		model := inference.Model
@@ -156,42 +163,85 @@ func (rt *Runtime) Run(ctx context.Context, req Request, sink EventSink) (knowle
 	return answer, isFallback, runErr
 }
 
+// resolveMaxSteps 根据当前激活技能与动态解锁工具确定本轮最大步数护栏。
+// 若调用方显式设置了非默认值的 rt.MaxSteps，则优先尊重该自定义上限。
+func (rt *Runtime) resolveMaxSteps(activeSkills []Skill, unlockedTools []string) int {
+	if rt.MaxSteps > 0 && rt.MaxSteps != DefaultMaxSteps {
+		return rt.MaxSteps
+	}
+	for _, s := range activeSkills {
+		if s.RequiresMarket || s.ID == "market-evidence" || s.ID == "stock-analysis" {
+			return MarketMaxSteps
+		}
+	}
+	for _, name := range unlockedTools {
+		switch name {
+		case "get_external_market", "fetch_stock_snapshot", "get_stock_quote", "resolve_stock":
+			return MarketMaxSteps
+		}
+	}
+	return DefaultMaxSteps
+}
+
 // runToolLoop 执行多步流式 Function Calling 循环；若尚未输出正文时上游失败，自动降级为离线兜底答复。
+// 通过“按场景动态步数 + 中尾段软提醒 + 连续无进展熔断 + 终态 tool_choice=none 收口 + DSML 泄漏兜底”保证完整输出。
 func (rt *Runtime) runToolLoop(
 	ctx context.Context,
 	req Request,
 	state *RunState,
 	recorder *TraceRecorder,
 	systemPrompt string,
+	activeSkills []Skill,
 	baseAllowedTools []string,
 	inference retrieval.Inference,
 	emit EventSink,
 ) (knowledge.Answer, bool, error) {
 	messages := buildInitialMessages(systemPrompt, req.SessionSummary, req.PortfolioContext, req.HandoverNote, req.History, req.Question)
-	maxSteps := rt.MaxSteps
-	if maxSteps <= 0 {
-		maxSteps = DefaultMaxSteps
-	}
 
-	wroteDelta := false
-	for step := range maxSteps {
-		isLastStep := step == maxSteps-1
+	var (
+		wroteDelta        bool
+		streamedPrefix    strings.Builder
+		noProgressSteps   int
+		forceFinalize     bool
+		finalizeReason    string
+		dsmlRecoverUsed   bool
+		softHintInjected  bool
+		finalBudgetHinted bool
+	)
+
+	for step := 0; ; step++ {
+		maxSteps := rt.resolveMaxSteps(activeSkills, state.UnlockedToolsSnapshot())
+		if step >= maxSteps {
+			break
+		}
+		isFinalStep := step == maxSteps-1 || forceFinalize
+
+		// 冻结本步已公开的工具；终态收口时仍保留 tools 定义并设 tool_choice="none"，避免服务端退出工具解析态导致 DSML 泄漏。
+		allowed := mergeToolNames(baseAllowedTools, state.UnlockedToolsSnapshot())
 		var stepTools []retrieval.ToolSpec
-		if !isLastStep {
-			// 冻结本步已公开的工具；本步新加载的技能在下一步才生效。
-			allowed := mergeToolNames(baseAllowedTools, state.UnlockedToolsSnapshot())
-			if len(allowed) > 0 {
-				stepTools = rt.Tools.Specs(allowed)
-			}
+		if len(allowed) > 0 {
+			stepTools = rt.Tools.Specs(allowed)
 		}
 		stepAllowed := make([]string, 0, len(stepTools))
-		for _, spec := range stepTools {
-			stepAllowed = append(stepAllowed, spec.Name)
+		toolChoice := "auto"
+		stepMessages := messages
+		if isFinalStep {
+			toolChoice = "none"
+			reason := finalizeReason
+			if reason == "" {
+				reason = "本轮工具取证步数已达上限"
+			}
+			stepMessages = appendToolNotice(messages, fmt.Sprintf("【系统收口提示：%s，本步已禁止继续调用任何工具。请直接基于前文已获取的客观证据给出完整、结构化的最终答复，不要再尝试调用工具或输出任何工具调用标记。】", reason))
+		} else {
+			for _, spec := range stepTools {
+				stepAllowed = append(stepAllowed, spec.Name)
+			}
 		}
 
 		stepStart := time.Now()
 		var stepTTFT int64 = -1
-		res, err := inference.StreamToolStep(ctx, messages, stepTools, maxReplyTokens, true, retrieval.StreamCallbacks{
+		needSeparator := wroteDelta && streamedPrefix.Len() > 0
+		res, err := inference.StreamToolStepWithChoice(ctx, stepMessages, stepTools, toolChoice, maxReplyTokens, true, retrieval.StreamCallbacks{
 			OnThinking: func() {
 				if !wroteDelta {
 					emit(Event{Kind: EventStatus, Label: "正在思考…"})
@@ -206,11 +256,16 @@ func (rt *Runtime) runToolLoop(
 					wroteDelta = true
 					rt.emitMeta(state, emit)
 					emit(Event{Kind: EventStatus, Label: ""})
+				} else if needSeparator {
+					needSeparator = false
+					streamedPrefix.WriteString("\n\n")
+					emit(Event{Kind: EventDelta, Delta: "\n\n"})
 				}
+				streamedPrefix.WriteString(chunk)
 				emit(Event{Kind: EventDelta, Delta: chunk})
 			},
 		})
-		recorder.RecordLLMStep(step+1, inference.Model, inference.Thinking, stepStart, stepTTFT, messages, res, err)
+		recorder.RecordLLMStep(step+1, inference.Model, inference.Thinking, stepStart, stepTTFT, stepMessages, res, err)
 		if err != nil {
 			if ctx.Err() != nil {
 				return knowledge.Answer{}, false, ctx.Err()
@@ -222,22 +277,96 @@ func (rt *Runtime) runToolLoop(
 			return rt.fallbackAnswer(ctx, req, state, recorder, emit), true, nil
 		}
 
-		// 若本步无工具调用，说明模型已输出最终回答，直接收尾。
+		// 若本步无工具调用，检查是否发生了 DSML 原始标记泄漏。
 		if len(res.ToolCalls) == 0 {
+			cleanContent := retrieval.StripDSMLMarkup(res.Content)
+			if res.LeakedToolMarkup && !dsmlRecoverUsed && utf8.RuneCountInString(cleanContent) <= dsmlShortPrefixRunes {
+				dsmlRecoverUsed = true
+				slog.Warn("检测到模型输出原始 DSML 工具标记，触发终态无工具收口补发",
+					"req_id", state.RequestID,
+					"step", step+1,
+					"prefix_chars", utf8.RuneCountInString(cleanContent),
+				)
+				emit(Event{Kind: EventStatus, Label: "正在整理完整结论…"})
+				forceFinalize = true
+				finalizeReason = "上一步输出了无效的原始工具调用标记，工具调用已关闭"
+				// 若当前已在最后一步，允许追加一次额外的无工具收口步。
+				if step == maxSteps-1 {
+					maxSteps++
+					// 直接在本轮循环外执行一次无工具收口，避免死循环。
+					finalMessages := appendToolNotice(messages, "【系统收口提示：本步已禁止调用任何工具，请勿输出任何 DSML 或工具调用标记。请直接基于前文已获取的客观证据给出完整、结构化的最终答复。】")
+					recoverStart := time.Now()
+					var recoverTTFT int64 = -1
+					recoverSep := wroteDelta && streamedPrefix.Len() > 0
+					recoverRes, recoverErr := inference.StreamToolStepWithChoice(ctx, finalMessages, stepTools, "none", maxReplyTokens, true, retrieval.StreamCallbacks{
+						OnDelta: func(chunk string) {
+							if recoverTTFT < 0 {
+								recoverTTFT = time.Since(recoverStart).Milliseconds()
+								recorder.MarkFirstToken()
+							}
+							if !wroteDelta {
+								wroteDelta = true
+								rt.emitMeta(state, emit)
+								emit(Event{Kind: EventStatus, Label: ""})
+							} else if recoverSep {
+								recoverSep = false
+								streamedPrefix.WriteString("\n\n")
+								emit(Event{Kind: EventDelta, Delta: "\n\n"})
+							}
+							streamedPrefix.WriteString(chunk)
+							emit(Event{Kind: EventDelta, Delta: chunk})
+						},
+					})
+					recorder.RecordLLMStep(step+2, inference.Model, inference.Thinking, recoverStart, recoverTTFT, finalMessages, recoverRes, recoverErr)
+					if recoverErr == nil {
+						finalText := strings.TrimSpace(streamedPrefix.String())
+						if finalText == "" {
+							finalText = retrieval.StripDSMLMarkup(recoverRes.Content)
+						}
+						if !wroteDelta && finalText != "" {
+							rt.emitMeta(state, emit)
+							emit(Event{Kind: EventStatus, Label: ""})
+							emit(Event{Kind: EventDelta, Delta: finalText})
+						}
+						if finalText != "" {
+							answer := rt.assembleAnswer(finalText, state)
+							emit(Event{Kind: EventDone, Answer: &answer, Fallback: false})
+							return answer, false, nil
+						}
+					}
+					if !wroteDelta {
+						return rt.fallbackAnswer(ctx, req, state, recorder, emit), true, nil
+					}
+				} else {
+					continue
+				}
+			}
+
+			finalText := strings.TrimSpace(streamedPrefix.String())
+			if finalText == "" {
+				finalText = cleanContent
+			}
 			slog.Info("模型完成输出",
 				"req_id", state.RequestID,
 				"step", step+1,
 				"duration", fmt.Sprintf("%dms", time.Since(stepStart).Milliseconds()),
-				"chars", utf8.RuneCountInString(res.Content),
+				"chars", utf8.RuneCountInString(finalText),
+				"leaked_dsml", res.LeakedToolMarkup,
 			)
 			if !wroteDelta {
 				rt.emitMeta(state, emit)
 				emit(Event{Kind: EventStatus, Label: ""})
-				emit(Event{Kind: EventDelta, Delta: res.Content})
+				emit(Event{Kind: EventDelta, Delta: finalText})
 			}
-			answer := rt.assembleAnswer(res.Content, state)
+			answer := rt.assembleAnswer(finalText, state)
 			emit(Event{Kind: EventDone, Answer: &answer, Fallback: false})
 			return answer, false, nil
+		}
+
+		// 若本步已处于终态收口但模型仍执意返回 tool_calls，不再执行工具，直接进入兜底或收尾。
+		if isFinalStep {
+			slog.Warn("终态收口步仍收到工具调用，停止循环", "req_id", state.RequestID, "step", step+1)
+			break
 		}
 
 		callNames := make([]string, 0, len(res.ToolCalls))
@@ -259,13 +388,38 @@ func (rt *Runtime) runToolLoop(
 			ToolCalls:        res.ToolCalls,
 		})
 
-		// 2：按本步白名单执行，回执顺序保持与模型调用一致。
-		results := rt.executeModelTools(ctx, res.ToolCalls, stepAllowed, state, recorder)
+		// 2：按本步白名单执行，回执顺序保持与模型调用一致，并统计是否连续无进展。
+		results, allNoProgress := rt.executeModelTools(ctx, res.ToolCalls, stepAllowed, state, recorder)
+		if allNoProgress {
+			noProgressSteps++
+		} else {
+			noProgressSteps = 0
+		}
+
+		// 根据剩余预算决定是否附加轻量软提醒，引导模型适时收敛而非无止境发散搜索。
+		nextMaxSteps := rt.resolveMaxSteps(activeSkills, state.UnlockedToolsSnapshot())
+		softNotice := ""
+		if noProgressSteps >= maxConsecutiveNoProgressSteps {
+			forceFinalize = true
+			finalizeReason = "连续多步未取得新的有效证据"
+			slog.Info("连续无进展触发提前收口", "req_id", state.RequestID, "step", step+1, "no_progress_steps", noProgressSteps)
+		} else if nextMaxSteps >= 4 && step == nextMaxSteps-3 && !finalBudgetHinted {
+			finalBudgetHinted = true
+			softNotice = "\n\n（系统提示：本轮仅剩最后 1 次工具调用机会，如核心证据已齐请直接整合输出，勿再发散搜索。）"
+		} else if nextMaxSteps >= 12 && step == 7 && !softHintInjected {
+			softHintInjected = true
+			softNotice = "\n\n（系统提示：本轮已执行较多取证步骤，若核心事实已充分请尽快整理最终分析，避免重复检索。）"
+		}
+
 		for i, tc := range res.ToolCalls {
+			content := results[i]
+			if softNotice != "" && i == len(res.ToolCalls)-1 {
+				content += softNotice
+			}
 			messages = append(messages, retrieval.AgentMessage{
 				Role:       "tool",
 				ToolCallID: tc.ID,
-				Content:    results[i],
+				Content:    content,
 			})
 		}
 
@@ -275,6 +429,16 @@ func (rt *Runtime) runToolLoop(
 	}
 
 	return rt.fallbackAnswer(ctx, req, state, recorder, emit), true, nil
+}
+
+// appendToolNotice 在不破坏消息角色交替顺序的前提下，向本步请求的副本末尾附加收口提示。
+func appendToolNotice(messages []retrieval.AgentMessage, notice string) []retrieval.AgentMessage {
+	cloned := slices.Clone(messages)
+	if len(cloned) > 0 && cloned[len(cloned)-1].Role == "tool" {
+		cloned[len(cloned)-1].Content += "\n\n" + notice
+		return cloned
+	}
+	return append(cloned, retrieval.AgentMessage{Role: "user", Content: notice})
 }
 
 // runWithDeterministicPlan 在本地 Ollama 等非强 Function Calling 供应商下，复用同一套 ToolRegistry 完成取证与流式生成。

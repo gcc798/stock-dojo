@@ -151,12 +151,25 @@ func TestRuntimeMultiStepToolLoopAndStreaming(t *testing.T) {
 func TestRuntimeEnforcesMaxStepsGuardrail(t *testing.T) {
 	calls := 0
 	var finalStepHasTools bool
+	var finalToolChoice string
+	var finalSawCloseNotice bool
 	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
-		var body map[string]any
+		var body struct {
+			Tools      []json.RawMessage `json:"tools"`
+			ToolChoice string            `json:"tool_choice"`
+			Messages   []struct {
+				Role    string `json:"role"`
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
 		_ = json.NewDecoder(req.Body).Decode(&body)
 		calls++
 		if calls == 2 {
-			_, finalStepHasTools = body["tools"]
+			finalStepHasTools = len(body.Tools) > 0
+			finalToolChoice = body.ToolChoice
+			if len(body.Messages) > 0 {
+				finalSawCloseNotice = strings.Contains(body.Messages[len(body.Messages)-1].Content, "系统收口提示")
+			}
 			sse := "data: {\"choices\":[{\"delta\":{\"content\":\"收尾总结完毕。\"},\"finish_reason\":\"stop\"}]}\ndata: [DONE]\n\n"
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sse))}, nil
 		}
@@ -176,8 +189,120 @@ func TestRuntimeEnforcesMaxStepsGuardrail(t *testing.T) {
 	rt.MaxSteps = 2
 
 	ans, isFallback, err := rt.Run(t.Context(), Request{Question: "怎么复盘？"}, nil)
-	if err != nil || isFallback || finalStepHasTools || ans.Message != "收尾总结完毕。" {
-		t.Fatalf("MaxSteps 步数护栏未生效：calls=%d finalHasTools=%t ans=%+v err=%v", calls, finalStepHasTools, ans, err)
+	if err != nil || isFallback || !finalStepHasTools || finalToolChoice != "none" || !finalSawCloseNotice || ans.Message != "收尾总结完毕。" {
+		t.Fatalf("MaxSteps 终态收口协议未生效：calls=%d finalHasTools=%t choice=%q notice=%t ans=%+v err=%v",
+			calls, finalStepHasTools, finalToolChoice, finalSawCloseNotice, ans, err)
+	}
+}
+
+func TestRuntimeDynamicMaxSteps(t *testing.T) {
+	rt := NewRuntime(knowledge.DefaultMind(), DefaultSkills(true), NewToolRegistry(), retrieval.Inference{Provider: "deepseek", APIKey: "k"})
+	if got := rt.resolveMaxSteps([]Skill{{ID: "methodology-tutor"}}, nil); got != DefaultMaxSteps {
+		t.Fatalf("纯知识库场景应使用默认 10 步护栏，got=%d", got)
+	}
+	if got := rt.resolveMaxSteps([]Skill{{ID: "market-evidence", RequiresMarket: true}}, nil); got != MarketMaxSteps {
+		t.Fatalf("激活行情/外部取证技能后应自动放宽至 20 步，got=%d", got)
+	}
+	if got := rt.resolveMaxSteps([]Skill{{ID: "methodology-tutor"}}, []string{"get_external_market"}); got != MarketMaxSteps {
+		t.Fatalf("动态解锁行情工具后应自动放宽至 20 步，got=%d", got)
+	}
+	rt.MaxSteps = 5
+	if got := rt.resolveMaxSteps([]Skill{{ID: "market-evidence", RequiresMarket: true}}, nil); got != 5 {
+		t.Fatalf("显式自定义 MaxSteps 应优先于动态步数，got=%d", got)
+	}
+}
+
+func TestRuntimeRecoversFromDSMLLeak(t *testing.T) {
+	calls := 0
+	var recoverChoice string
+	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
+		var body struct {
+			ToolChoice string `json:"tool_choice"`
+		}
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		calls++
+		switch calls {
+		case 1:
+			sse := "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"search_knowledge\",\"arguments\":\"{\\\"query\\\":\\\"原油\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\ndata: [DONE]\n\n"
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sse))}, nil
+		case 2:
+			// 复现模型在终态吐出过渡短句 + 原始 DSML 标记的场景。
+			sse := "data: {\"choices\":[{\"delta\":{\"content\":\"搜索词过窄，我换个词再扫一遍。\\n< | | DSML | | calls>< | | DSML | | invoke name=\\\"get_external_market\\\">...</ | | DSML | | calls>\"},\"finish_reason\":\"stop\"}]}\ndata: [DONE]\n\n"
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sse))}, nil
+		case 3:
+			recoverChoice = body.ToolChoice
+			sse := "data: {\"choices\":[{\"delta\":{\"content\":\"基于已有快讯，重点关注油气与黄金题材。\"},\"finish_reason\":\"stop\"}]}\ndata: [DONE]\n\n"
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sse))}, nil
+		default:
+			t.Fatalf("超出预期调用次数: %d", calls)
+			return nil, nil
+		}
+	})})
+	t.Cleanup(restore)
+
+	reg := NewToolRegistry()
+	reg.Register(&stubTool{name: "search_knowledge", run: func(context.Context, json.RawMessage, *RunState) (ToolResult, error) {
+		return ToolResult{Content: "油价异动对应周期题材"}, nil
+	}})
+	rt := NewRuntime(knowledge.DefaultMind(), DefaultSkills(false), reg, retrieval.Inference{Provider: "deepseek", APIKey: "k"})
+	rt.MaxSteps = 2
+
+	var streamed strings.Builder
+	ans, isFallback, err := rt.Run(t.Context(), Request{Question: "原油消息影响哪些题材？"}, func(ev Event) {
+		if ev.Kind == EventDelta {
+			streamed.WriteString(ev.Delta)
+		}
+	})
+	if err != nil || isFallback {
+		t.Fatalf("DSML 兜底恢复失败: err=%v fallback=%t", err, isFallback)
+	}
+	if calls != 3 || recoverChoice != "none" {
+		t.Fatalf("应触发一次 tool_choice=none 的收口补发: calls=%d choice=%q", calls, recoverChoice)
+	}
+	if retrieval.ContainsDSMLMarkup(ans.Message) || retrieval.ContainsDSMLMarkup(streamed.String()) {
+		t.Fatalf("最终输出与流式增量均不应包含 DSML 标记: ans=%q streamed=%q", ans.Message, streamed.String())
+	}
+	if !strings.Contains(ans.Message, "重点关注油气与黄金题材") {
+		t.Fatalf("未收到补发后的完整总结: %q", ans.Message)
+	}
+}
+
+func TestRuntimeNoProgressEarlyFinalize(t *testing.T) {
+	calls := 0
+	var finalChoice string
+	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
+		var body struct {
+			ToolChoice string `json:"tool_choice"`
+		}
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		calls++
+		switch calls {
+		case 1:
+			sse := "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"search_knowledge\",\"arguments\":\"{\\\"query\\\":\\\"词1\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\ndata: [DONE]\n\n"
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sse))}, nil
+		case 2:
+			sse := "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c2\",\"function\":{\"name\":\"search_knowledge\",\"arguments\":\"{\\\"query\\\":\\\"词2\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\ndata: [DONE]\n\n"
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sse))}, nil
+		case 3:
+			finalChoice = body.ToolChoice
+			sse := "data: {\"choices\":[{\"delta\":{\"content\":\"提前收口总结。\"},\"finish_reason\":\"stop\"}]}\ndata: [DONE]\n\n"
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sse))}, nil
+		default:
+			t.Fatalf("连续无进展应在第 3 步提前收口，而非继续循环: calls=%d", calls)
+			return nil, nil
+		}
+	})})
+	t.Cleanup(restore)
+
+	reg := NewToolRegistry()
+	reg.Register(&stubTool{name: "search_knowledge", run: func(context.Context, json.RawMessage, *RunState) (ToolResult, error) {
+		return ToolResult{Content: "未搜到记录", NoProgress: true}, nil
+	}})
+	rt := NewRuntime(knowledge.DefaultMind(), DefaultSkills(false), reg, retrieval.Inference{Provider: "deepseek", APIKey: "k"})
+
+	ans, isFallback, err := rt.Run(t.Context(), Request{Question: "冷门主题"}, nil)
+	if err != nil || isFallback || calls != 3 || finalChoice != "none" || ans.Message != "提前收口总结。" {
+		t.Fatalf("连续无进展提前收口异常: calls=%d choice=%q ans=%+v err=%v", calls, finalChoice, ans, err)
 	}
 }
 
