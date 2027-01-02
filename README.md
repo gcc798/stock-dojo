@@ -51,18 +51,22 @@ make run
 ## 目录速览与文档导航
 
 ```text
-├── main.go / bootstrap*.go / server*.go / *_api.go   # 启动装配与 HTTP 资源入口
+├── main.go / bootstrap*.go / server_lifecycle.go     # 极薄启动入口、配置校验与优雅启停
 ├── internal/
+│   ├── api/         # HTTP 路由、中间件、鉴权、SSE、对话流程与各资源 Handler
 │   ├── agent/       # 单例 Runtime、ToolRegistry、SKILL.md 热加载与会话上下文
-│   ├── market/      # A 股多源行情、统一数据与时间质量层、共享报价与持仓核算
-│   ├── jin10/       # 金十 Streamable HTTP MCP 采集与跨市场快照
-│   ├── radar/       # 实战看板扫描、因子预筛、护栏、大师重评与后验对账
+│   ├── llm/         # 大模型流式推理与 Tool Calling（DeepSeek / Ollama）
+│   ├── market/      # 数据与时间一等公民底座、多源行情编排、情绪池与 ExternalEvidence
+│   │   └── provider/ # 平级外部数据源适配器（fuyao/tdx/tencent/sina/cninfo/jin10/cls/yahoo）
+│   ├── portfolio/   # 实盘账户资金、逐笔买卖流水、税费与 T+1 成本核算
+│   ├── radar/       # 实战看板扫描、因子预筛、护栏、大师重评与后验对账引擎
 │   ├── radarjobs/   # 盘中/盘后调度器、有界补录与飞书待发队列
 │   ├── pools/       # 三日动态票池同步与查询
 │   ├── knowledge/   # 多大师思想总纲、专题与知识库模型
-│   ├── retrieval/   # FTS5 + Jina 混合检索与流式模型推理
+│   ├── retrieval/   # FTS5 + Jina 混合检索与 RRF 排序
 │   ├── store/       # SQLite 存储与 Goose 迁移
-│   └── tsstore/     # DuckDB 时序、决策信号、后验绩效与 LLM Trace
+│   ├── tsstore/     # DuckDB 时序、决策信号、后验绩效与 LLM Trace
+│   └── infra/       # 上海时间、限流并发池、独立熔断器、指标注册表与任务排空
 ├── masters/ / skills/ / web/ / docs/ / scripts/
 ```
 
