@@ -78,7 +78,7 @@ func TestScheduledAndManualShareJobAfterSubscriberCancels(t *testing.T) {
 }
 
 func TestConfiguredSlotsRespectLunchAndDistinctWindows(t *testing.T) {
-	cfg, err := LoadConfig("../../config/radar-jobs.example.json")
+	cfg, err := LoadConfig("../../config/radar-jobs.example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestFeishuCircuitAfterRateLimit(t *testing.T) {
 	}))
 	defer server.Close()
 	n.baseURL = server.URL
-	row := store.RadarNotification{ID: "test", Recipient: "ou_test"}
+	row := store.ProactiveNotification{ID: "test", Recipient: "ou_test", MsgType: "text", Message: "test"}
 	if err := n.send(t.Context(), row); err == nil {
 		t.Fatal("忽略了飞书限流")
 	}

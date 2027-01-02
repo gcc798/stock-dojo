@@ -14,12 +14,12 @@ import (
 
 // Config 配置四批外部行情及事件，不影响 A 股后台采集。
 type Config struct {
-	Enabled          bool     `json:"enabled"`            // 是否启用金十服务
-	QuoteCodes       []string `json:"quote_codes"`        // 定时采集的外部报价品种白名单
-	FastFlashSeconds int      `json:"fast_flash_seconds"` // 观察时段内快讯采集间隔，单位秒
-	SlowFlashSeconds int      `json:"slow_flash_seconds"` // 其他时段快讯采集间隔，单位秒
-	QuoteSeconds     int      `json:"quote_seconds"`      // 报价采集间隔，单位秒
-	CalendarSeconds  int      `json:"calendar_seconds"`   // 财经日历采集间隔，单位秒
+	Enabled          bool     `json:"enabled" yaml:"enabled"`                       // 是否启用金十服务
+	QuoteCodes       []string `json:"quote_codes" yaml:"quote_codes"`               // 定时采集的外部报价品种白名单
+	FastFlashSeconds int      `json:"fast_flash_seconds" yaml:"fast_flash_seconds"` // 观察时段内快讯采集间隔，单位秒
+	SlowFlashSeconds int      `json:"slow_flash_seconds" yaml:"slow_flash_seconds"` // 其他时段快讯采集间隔，单位秒
+	QuoteSeconds     int      `json:"quote_seconds" yaml:"quote_seconds"`           // 报价采集间隔，单位秒
+	CalendarSeconds  int      `json:"calendar_seconds" yaml:"calendar_seconds"`     // 财经日历采集间隔，单位秒
 }
 
 // DefaultConfig 返回独立采集的初始频率。
@@ -105,6 +105,7 @@ type Service struct {
 	queryCache map[string]cachedQuery                                          // 按工具及参数保存的按需结果
 	queryTasks singleflight.Group                                              // 合并相同的在途查询
 	history    func(context.Context, string, time.Time, json.RawMessage) error // 可选的外部报价时序记录回调
+	onPublish  func(context.Context, string, any, time.Time)                   // 可选的增量发布通知回调，供主动哨兵消费
 	client     *Client                                                         // 执行MCP调用和维护额度的客户端
 	store      Store                                                           // 发布和读取各类快照的存储
 	cfg        Config                                                          // 启动时校验后的采集配置

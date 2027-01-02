@@ -758,6 +758,22 @@ function RadarPanelInner({
   const [backgroundNotice, setBackgroundNotice] = useState("");
   const [deliveryStatus, setDeliveryStatus] = useState("");
   const [dependencyStatus, setDependencyStatus] = useState("");
+  const [recentSignals, setRecentSignals] = useState<
+    Array<{
+      id: string;
+      event_type: string;
+      action: string;
+      priority: string;
+      code?: string;
+      name?: string;
+      title: string;
+      summary: string;
+      guard_status?: string;
+      guard_reason?: string;
+      created_ns?: number;
+    }>
+  >([]);
+  const [showSignals, setShowSignals] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -811,6 +827,23 @@ function RadarPanelInner({
             setDeliveryStatus(failed ? `飞书发送异常 · 待发送 ${pending} 条`
               : pending > 0 ? `飞书待发送 ${pending} 条`
               : sentTime ? `飞书最近发送 ${sentTime}` : "");
+            if (Array.isArray(notification.recent_signals)) {
+              setRecentSignals(
+                notification.recent_signals.filter((item): item is {
+                  id: string;
+                  event_type: string;
+                  action: string;
+                  priority: string;
+                  code?: string;
+                  name?: string;
+                  title: string;
+                  summary: string;
+                  guard_status?: string;
+                  guard_reason?: string;
+                  created_ns?: number;
+                } => isObj(item) && typeof item.id === "string" && typeof item.title === "string"),
+              );
+            }
           }
           const marketBlocked = isObj(data.market_breakers)
             ? Object.entries(data.market_breakers)
@@ -2008,10 +2041,43 @@ function RadarPanelInner({
 
       <RadarExternal data={externalMarket} />
 
-      {(backgroundNotice || deliveryStatus || dependencyStatus) && (
-        <div className="radar-notice info" role="status">
+      {(backgroundNotice || deliveryStatus || dependencyStatus || recentSignals.length > 0) && (
+        <div className="radar-notice info" role="status" style={{ flexWrap: "wrap", gap: "8px" }}>
           <Activity size={14} />
-          <span>{[backgroundNotice, dependencyStatus, deliveryStatus].filter(Boolean).join(" · ")}</span>
+          <span>{[backgroundNotice, dependencyStatus, deliveryStatus].filter(Boolean).join(" · ") || "主动哨兵已就绪"}</span>
+          {recentSignals.length > 0 && (
+            <button
+              type="button"
+              className="radar-inline-action"
+              onClick={() => setShowSignals((prev) => !prev)}
+            >
+              {showSignals ? "收起主动信号" : `主动信号（${recentSignals.length}）`}
+            </button>
+          )}
+        </div>
+      )}
+
+      {showSignals && recentSignals.length > 0 && (
+        <div className="radar-notice info" style={{ flexDirection: "column", alignItems: "stretch", gap: "6px" }}>
+          {recentSignals.slice(0, 8).map((sig) => (
+            <div key={sig.id} style={{ display: "flex", justifyContent: "space-between", gap: "12px", fontSize: "12px" }}>
+              <span>
+                <strong>[{sig.priority} · {sig.action}]</strong> {sig.title} — {sig.summary}
+                {sig.guard_status && sig.guard_status !== "passed" && sig.guard_reason ? `（护栏：${sig.guard_reason}）` : ""}
+              </span>
+              {sig.created_ns ? (
+                <span style={{ opacity: 0.7, whiteSpace: "nowrap" }}>
+                  {new Date(sig.created_ns / 1e6).toLocaleString("zh-CN", {
+                    timeZone: "Asia/Shanghai",
+                    month: "2-digit",
+                    day: "2-digit",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              ) : null}
+            </div>
+          ))}
         </div>
       )}
 

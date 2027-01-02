@@ -16,8 +16,8 @@ var ErrCircuitOpen = errors.New("依赖熔断中")
 
 // BreakerConfig 指定连续故障阈值和恢复探测的最短冷却秒数。
 type BreakerConfig struct {
-	Failures        int `json:"failures"`         // 触发冷却所需的连续失败数
-	CooldownSeconds int `json:"cooldown_seconds"` // 熔断后的基础冷却秒数
+	Failures        int `json:"failures" yaml:"failures"`                 // 触发冷却所需的连续失败数
+	CooldownSeconds int `json:"cooldown_seconds" yaml:"cooldown_seconds"` // 熔断后的基础冷却秒数
 }
 
 // Breaker 为一个上游维护失败计数及半开探测，零值可用作禁用熔断。

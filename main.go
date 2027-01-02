@@ -198,12 +198,16 @@ func run() error {
 
 	stopExternal := func() {}
 	if external != nil {
+		jin10Sentinel := radarjobs.NewJin10Sentinel(jobConfig, db, radarSvc, notifier)
+		external.SetOnPublish(jin10Sentinel.HandlePublish)
 		stopExternal = external.Start(workerCtx)
 	}
 	stopNotifier := func() {}
 	if notifier != nil {
 		stopNotifier = notifier.Start(workerCtx)
 	}
+	holdingWatcher := radarjobs.NewHoldingWatcher(jobConfig, db, marketClient, radarSvc, notifier)
+	stopHoldingWatcher := holdingWatcher.Start(workerCtx)
 	stopRadarSchedule := jobs.Start(jobConfig, marketClient, radarjobs.CatchupDeps{
 		LatestRadarDate: func(ctx context.Context, masterID string) string {
 			rec, err := db.LatestRadarReport(ctx, masterID)
@@ -220,8 +224,10 @@ func run() error {
 			return dates[0]
 		},
 		SyncPools: poolService.SyncRecentPools,
+		Notifier:  notifier,
 	})
 	defer func() {
+		stopHoldingWatcher()
 		stopRadarSchedule()
 		jobs.Close()
 		stopNotifier()

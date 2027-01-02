@@ -20,11 +20,12 @@ const (
 	catchupPoolTimeout = 100 * time.Second
 )
 
-// CatchupDeps 提供启动与休眠唤醒补录所需的本地最新日期查询与同步回调。
+// CatchupDeps 提供启动与休眠唤醒补录所需的本地最新日期查询、同步与通知回调。
 type CatchupDeps struct {
 	LatestRadarDate func(ctx context.Context, masterID string) string // 本地最新看板报告交易日（YYYY-MM-DD）
 	LatestPoolDate  func(ctx context.Context) string                  // 本地三日票池最新交易日（YYYY-MM-DD）
 	SyncPools       func(ctx context.Context) error                   // 幂等回溯补齐三日票池的回调
+	Notifier        *FeishuNotifier                                   // 可选的主动信号与飞书推送器
 }
 
 type catchupMarket interface {

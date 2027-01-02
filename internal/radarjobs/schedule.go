@@ -98,7 +98,10 @@ func (m *Manager) schedule(ctx context.Context, cfg Config, client *market.Clien
 		shouldCollect := collect != "" && !seen["collect/"+collect]
 		shouldReview := review != "" && !seen["review/"+review]
 		shouldSyncPool := deps.SyncPools != nil && poolSyncDue(now, cfg.PoolSyncAt, nextPoolAttempt, seen["sync_pool"])
-		if !shouldCollect && !shouldReview && !shouldSyncPool {
+		shouldAuctionBrief := deps.Notifier != nil && briefSlotDue(now, cfg.Proactive.AuctionBriefAt, 6*time.Minute, seen["auction_brief"])
+		poolReadyForClose := deps.SyncPools == nil || seen["sync_pool"] || now.Format("15:04") >= "15:35"
+		shouldCloseReview := deps.Notifier != nil && poolReadyForClose && briefSlotDue(now, cfg.Proactive.CloseReviewAt, 40*time.Minute, seen["close_review"])
+		if !shouldCollect && !shouldReview && !shouldSyncPool && !shouldAuctionBrief && !shouldCloseReview {
 			continue
 		}
 		if confirmedDate != date {
@@ -142,6 +145,16 @@ func (m *Manager) schedule(ctx context.Context, cfg Config, client *market.Clien
 			nextPoolAttempt = market.ShanghaiNow().Add(poolSyncRetry)
 			if err != nil && ctx.Err() == nil {
 				slog.Warn("盘后三日票池同步失败，保留上次成功数据", "error", err)
+			}
+		}
+		if shouldAuctionBrief {
+			if m.runSessionBrief(ctx, cfg, deps.Notifier, "auction", now) {
+				seen["auction_brief"] = true
+			}
+		}
+		if shouldCloseReview {
+			if m.runSessionBrief(ctx, cfg, deps.Notifier, "close", now) {
+				seen["close_review"] = true
 			}
 		}
 	}

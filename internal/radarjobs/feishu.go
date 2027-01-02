@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -31,9 +32,9 @@ const (
 
 // FeishuConfig 控制是否推送、消息链接和通知最长可重试时间。
 type FeishuConfig struct {
-	Enabled            bool   `json:"enabled"`              // 是否启用精选机会私聊
-	DashboardURL       string `json:"dashboard_url"`        // 通知中附带的可访问看板链接
-	RetryWindowSeconds int    `json:"retry_window_seconds"` // 单条通知可重试的最长时间，单位秒
+	Enabled            bool   `json:"enabled" yaml:"enabled"`                           // 是否启用精选机会与主动信号飞书私聊
+	DashboardURL       string `json:"dashboard_url" yaml:"dashboard_url"`               // 通知中附带的可访问看板链接，留空则卡片省略跳转按钮
+	RetryWindowSeconds int    `json:"retry_window_seconds" yaml:"retry_window_seconds"` // 单条通知可重试的最长时间，单位秒
 }
 
 // FeishuNotifier 将大师正式入选结果写入待发队列，并在独立循环内发送。
@@ -51,13 +52,20 @@ type FeishuNotifier struct {
 	lastError                   string           // 供看板查阅的最近推送错误
 }
 
-// NewFeishu 加载私聊发送所需的服务端凭据，启用后缺失凭据会报配置错误。
+// NewFeishu 加载私聊发送所需的服务端凭据；默认开启时若三项凭据均未设置则优雅降级，部分设置或格式无效时返回配置错误。
 func NewFeishu(cfg Config, db *store.Store, appID, secret, recipient string) (*FeishuNotifier, error) {
 	if !cfg.Feishu.Enabled {
 		return nil, nil
 	}
+	appID = strings.TrimSpace(appID)
+	secret = strings.TrimSpace(secret)
+	recipient = strings.TrimSpace(recipient)
+	if appID == "" && secret == "" && recipient == "" {
+		slog.Info("飞书通知已默认开启，但尚未注入 FEISHU_APP_ID / FEISHU_APP_SECRET / FEISHU_RADAR_OPEN_ID，暂仅记录看板主动信号")
+		return nil, nil
+	}
 	if appID == "" || secret == "" || !strings.HasPrefix(recipient, "ou_") || len(recipient) <= 3 {
-		return nil, errors.New("飞书推送需要 FEISHU_APP_ID、FEISHU_APP_SECRET 和 FEISHU_RADAR_OPEN_ID")
+		return nil, errors.New("飞书推送需要完整的 FEISHU_APP_ID、FEISHU_APP_SECRET 和 ou_ 开头的 FEISHU_RADAR_OPEN_ID")
 	}
 	return &FeishuNotifier{
 		now: market.ShanghaiNow, cfg: cfg, db: db, appID: appID, appSecret: secret, recipient: recipient, baseURL: feishuBaseURL,
@@ -95,8 +103,8 @@ func feishuFailure(err error) (bool, time.Duration) {
 	return utils.ClassifyDependencyFailure(err)
 }
 
-// send 按同一个飞书依赖的熔断状态发送消息，租户令牌按有效期缓存在内存。
-func (n *FeishuNotifier) send(ctx context.Context, row store.RadarNotification) (resultErr error) {
+// send 按同一个飞书依赖的熔断状态发送消息，支持交互卡片与纯文本兜底，租户令牌按有效期缓存在内存。
+func (n *FeishuNotifier) send(ctx context.Context, row store.ProactiveNotification) (resultErr error) {
 	finish, err := n.breaker.Begin(time.Now())
 	if err != nil {
 		return err
@@ -120,13 +128,21 @@ func (n *FeishuNotifier) send(ctx context.Context, row store.RadarNotification) 
 		n.accessToken = token.Token
 		n.tokenExpires = time.Now().Add(time.Duration(token.Expire-min(30, token.Expire/2)) * time.Second)
 	}
-	content, err := json.Marshal(map[string]string{"text": row.Message})
-	if err != nil {
-		return err
+	msgType := "text"
+	contentStr := ""
+	if row.MsgType == "interactive" && strings.TrimSpace(row.CardJSON) != "" {
+		msgType = "interactive"
+		contentStr = row.CardJSON
+	} else {
+		content, err := json.Marshal(map[string]string{"text": row.Message})
+		if err != nil {
+			return err
+		}
+		contentStr = string(content)
 	}
 	var response feishuResponse
 	err = n.post(ctx, "/open-apis/im/v1/messages?receive_id_type=open_id", n.accessToken, map[string]string{
-		"receive_id": row.Recipient, "msg_type": "text", "content": string(content), "uuid": row.ID,
+		"receive_id": row.Recipient, "msg_type": msgType, "content": contentStr, "uuid": row.ID,
 	}, &response)
 	var status *utils.HTTPStatusError
 	if errors.Is(err, feishuCodeError(99991663)) || errors.As(err, &status) && status.Status == http.StatusUnauthorized {
@@ -174,9 +190,11 @@ func (c FeishuConfig) validate() error {
 	if !c.Enabled {
 		return nil
 	}
-	link, err := url.Parse(c.DashboardURL)
-	if err != nil || link.Scheme != "https" || link.Host == "" || link.User != nil || link.RawQuery != "" {
-		return errors.New("飞书推送需要不含凭据及查询参数的 HTTPS 看板地址")
+	if strings.TrimSpace(c.DashboardURL) != "" {
+		link, err := url.Parse(c.DashboardURL)
+		if err != nil || link.Scheme != "https" || link.Host == "" || link.User != nil || link.RawQuery != "" {
+			return errors.New("飞书推送看板地址需为不含凭据及查询参数的 HTTPS 链接")
+		}
 	}
 	if c.RetryWindowSeconds < 10 || c.RetryWindowSeconds > 900 {
 		return errors.New("飞书推送重试时限应为 10 至 900 秒")

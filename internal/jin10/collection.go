@@ -55,16 +55,47 @@ func (s *Service) Start(ctx context.Context) func() {
 	}
 }
 
+// SetOnPublish 注册金十增量发布回调，在快讯、日历或外围报价成功落库后触发主动哨兵初筛。
+func (s *Service) SetOnPublish(fn func(context.Context, string, any, time.Time)) {
+	if s != nil {
+		s.onPublish = fn
+	}
+}
+
 func (s *Service) refresh(ctx context.Context, kind string, now time.Time) {
 	var rows any
+	var notifyPayload any
 	var err error
 	switch kind {
 	case "flash":
-		rows, err = s.collectFlash(ctx)
+		var all, fresh []Story
+		all, fresh, err = s.collectFlash(ctx)
+		rows = all
+		if len(fresh) > 0 {
+			notifyPayload = fresh
+		}
 	case "quotes":
-		rows, err = s.collectQuotes(ctx, now)
+		var quotes []Quote
+		quotes, err = s.collectQuotes(ctx, now)
+		rows = quotes
+		if len(quotes) > 0 {
+			notifyPayload = quotes
+		}
 	case "calendar":
-		rows, err = s.client.call(ctx, "list_calendar", map[string]any{}, true)
+		var rawCal json.RawMessage
+		rawCal, err = s.client.call(ctx, "list_calendar", map[string]any{}, true)
+		rows = rawCal
+		if err == nil {
+			var page Page[Event]
+			if json.Unmarshal(rawCal, &page) == nil && len(page.Items) > 0 {
+				notifyPayload = page.Items
+			} else {
+				var list []Event
+				if json.Unmarshal(rawCal, &list) == nil && len(list) > 0 {
+					notifyPayload = list
+				}
+			}
+		}
 	}
 	if err == nil {
 		var raw []byte
@@ -73,20 +104,23 @@ func (s *Service) refresh(ctx context.Context, kind string, now time.Time) {
 			err = s.store.SaveExternalSnapshot(ctx, kind, raw, now.UnixNano())
 		}
 	}
+	if err == nil && notifyPayload != nil && s.onPublish != nil {
+		s.onPublish(ctx, kind, notifyPayload, now)
+	}
 	if err != nil && ctx.Err() == nil {
 		slog.Warn("更新金十数据失败，保留上次快照", "kind", kind, "error", err)
 	}
 }
 
-func (s *Service) collectFlash(ctx context.Context) ([]Story, error) {
+func (s *Service) collectFlash(ctx context.Context) ([]Story, []Story, error) {
 	var previous []Story
 	raw, _, err := s.store.ReadExternalSnapshot(ctx, "flash")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &previous); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	known := make(map[string]bool)
@@ -102,11 +136,11 @@ func (s *Service) collectFlash(ctx context.Context) ([]Story, error) {
 		}
 		data, err := s.client.call(ctx, "list_flash", args, true)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		var page Page[Story]
 		if err := json.Unmarshal(data, &page); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		overlap := false
 		for _, item := range page.Items {
@@ -127,7 +161,7 @@ func (s *Service) collectFlash(ctx context.Context) ([]Story, error) {
 		cursor = page.NextCursor
 	}
 	all := append(fresh, previous...)
-	return all[:min(100, len(all))], nil
+	return all[:min(100, len(all))], fresh, nil
 }
 
 func (s *Service) collectQuotes(ctx context.Context, now time.Time) ([]Quote, error) {
