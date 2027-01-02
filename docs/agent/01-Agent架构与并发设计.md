@@ -6,7 +6,7 @@
 
 ## 1. 设计目标与核心抽象
 
-整套 Agent 核心引擎集中在 [`internal/agent/`](../internal/agent/)，围绕 **清晰边界、完全可控、单二进制交付** 组织，核心由 4 个职责明确的机制构成：
+整套 Agent 核心引擎集中在 [`internal/agent/`](../../internal/agent)，围绕 **清晰边界、完全可控、单二进制交付** 组织，核心由 4 个职责明确的机制构成：
 - **意图与领域路由（Skill）**：按场景加载对应的分析规范与工具白名单；
 - **标准工具协议（Tool JSON Schema）**：每个外部能力封装为无状态、可独立测试的原子工具；
 - **自主决策循环（Runtime Loop）**：流式 Function Calling + 并发工具执行 + 步数护栏与降级兜底；
@@ -36,14 +36,14 @@ flowchart LR
 
 | 模块 | 文件 | 核心职责 |
 | :--- | :--- | :--- |
-| **启动装配** | [`main.go`](../main.go)、[`server_lifecycle.go`](../server_lifecycle.go) | 校验配置、构造依赖、绑定端口并管理服务启停 |
-| **资产与日志** | [`bootstrap_knowledge.go`](../bootstrap_knowledge.go)、[`bootstrap_logging.go`](../bootstrap_logging.go) | 知识资产核验和中文 `log/slog` 配置 |
-| **HTTP 路由** | [`server.go`](../server.go)、[`history_api.go`](../history_api.go)、[`memory_api.go`](../memory_api.go)、[`catalog_api.go`](../catalog_api.go) | 挂载安全中间件及会话、长期记忆、知识目录接口 |
-| **对话入口** | [`chat_api.go`](../chat_api.go)、[`chat.go`](../chat.go) | HTTP 入口校验参数并输出 JSON 或 SSE。两种传输共用会话上下文、Agent 执行和回复持久化 |
-| **Agent 协议与状态** | [`internal/agent/types.go`](../internal/agent/types.go) | `Tool` 接口、`Skill` / `Request` / `Event`、单轮并发安全 `RunState` |
-| **注册表** | [`internal/agent/registry.go`](../internal/agent/registry.go) | `ToolRegistry`（工具查找与按白名单导出协议）与 `SkillRegistry`（路由与按需缓存） |
-| **原子工具集** | [`tool_registration.go`](../internal/agent/tool_registration.go) | 统一装配同包的 `tool_<工具名>.go` 实现 |
-| **运行时引擎** | [`internal/agent/runtime.go`](../internal/agent/runtime.go) | 核心循环：路由 Skill → 多步流式 Tool Calling → 并发执行工具 → 步数护栏 → 离线兜底 |
+| **启动装配** | [`main.go`](../../main.go)、[`server_lifecycle.go`](../../server_lifecycle.go) | 校验配置、构造依赖、绑定端口并管理服务启停 |
+| **资产与日志** | [`bootstrap_knowledge.go`](../../bootstrap_knowledge.go)、[`bootstrap_logging.go`](../../bootstrap_logging.go) | 知识资产核验和中文 `log/slog` 配置 |
+| **HTTP 路由** | [`server.go`](../../server.go)、[`history_api.go`](../../history_api.go)、[`memory_api.go`](../../memory_api.go)、[`catalog_api.go`](../../catalog_api.go) | 挂载安全中间件及会话、长期记忆、知识目录接口 |
+| **对话入口** | [`chat_api.go`](../../chat_api.go)、[`chat.go`](../../chat.go) | HTTP 入口校验参数并输出 JSON 或 SSE。两种传输共用会话上下文、Agent 执行和回复持久化 |
+| **Agent 协议与状态** | [`internal/agent/types.go`](../../internal/agent/types.go) | `Tool` 接口、`Skill` / `Request` / `Event`、单轮并发安全 `RunState` |
+| **注册表** | [`internal/agent/registry.go`](../../internal/agent/registry.go) | `ToolRegistry`（工具查找与按白名单导出协议）与 `SkillRegistry`（路由与按需缓存） |
+| **原子工具集** | [`tool_registration.go`](../../internal/agent/tool_registration.go) | 统一装配同包的 `tool_<工具名>.go` 实现 |
+| **运行时引擎** | [`internal/agent/runtime.go`](../../internal/agent/runtime.go) | 核心循环：路由 Skill → 多步流式 Tool Calling → 并发执行工具 → 步数护栏 → 离线兜底 |
 
 端口绑定成功后才启动后台任务。服务退出时先停止接收 HTTP 请求并排空在途处理，再停止调度和后台任务，最后关闭客户端及存储。
 
@@ -74,14 +74,14 @@ flowchart LR
 ### 工程实现铁律（反例与正解）
 - **反例（会导致并发串台）**：把本轮私有的 `Observe` Token 统计回调直接写进 `rt.Inference.Observe = ...`。两个并发请求同时进来会互相覆盖，产生 Data Race。
 - **本项目的正解**：
-  1. `Observe` 挂在每轮入参 `agent.Request.Observe` 中（[`types.go`](../internal/agent/types.go)）。
-  2. 在 `Runtime.Run()` 函数栈内按值拷贝一份局部配置：`inference := rt.Inference; inference.Observe = req.Observe`（[`runtime.go`](../internal/agent/runtime.go)）。
+  1. `Observe` 挂在每轮入参 `agent.Request.Observe` 中（[`types.go`](../../internal/agent/types.go)）。
+  2. 在 `Runtime.Run()` 函数栈内按值拷贝一份局部配置：`inference := rt.Inference; inference.Observe = req.Observe`（[`runtime.go`](../../internal/agent/runtime.go)）。
   3. 底层共享基础设施均自带并发保护：
      - `MarketClient` 内存缓存使用 `sync.Mutex`；
      - `SkillRegistry` 磁盘正文缓存使用 `sync.RWMutex`；
      - SQLite `Store` 使用 `MaxOpenConns(1)` 串行写入；
      - 本地 Python 向量 `Encoder` 使用 `TryLock`，忙时优雅降级关键词检索。
-- **并发验证**：[`agent_test.go`](../internal/agent/agent_test.go) 中的 `TestRuntimeSingletonConcurrentRequestsDoNotCrossTalk` 使用 8 个并发 Goroutine 同时调用同一个单例 `Runtime`，并通过 `go test -tags sqlite_fts5 -race ./...` 验证零竞态、零串台。
+- **并发验证**：[`agent_test.go`](../../internal/agent/agent_test.go) 中的 `TestRuntimeSingletonConcurrentRequestsDoNotCrossTalk` 使用 8 个并发 Goroutine 同时调用同一个单例 `Runtime`，并通过 `go test -tags sqlite_fts5 -race ./...` 验证零竞态、零串台。
 
 ---
 
@@ -104,7 +104,7 @@ flowchart LR
 
 ## 5. 如何新增一个原子 Tool？
 
-所有工具都实现 [`types.go`](../internal/agent/types.go) 中的极简接口：
+所有工具都实现 [`types.go`](../../internal/agent/types.go) 中的极简接口：
 
 ```go
 type Tool interface {
@@ -116,5 +116,5 @@ type Tool interface {
 ```
 
 只需两步即可扩展新能力（无需修改 `Runtime` 或 HTTP 路由）：
-1. 在 `internal/agent/tool_<工具名>.go` 实现上述 4 个方法，并在 [工具注册入口](../internal/agent/tool_registration.go) 装配；
+1. 在 `internal/agent/tool_<工具名>.go` 实现上述 4 个方法，并在 [工具注册入口](../../internal/agent/tool_registration.go) 装配；
 2. 在 `RegisterDefaultTools` 中注册，并在对应 `skills/*/SKILL.md` 的 `tools:` 白名单里加上该工具名。

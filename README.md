@@ -1,165 +1,78 @@
-# 股道研习室（`stock-dojo`）· 多大师股票知识库与分析 Agent 平台
+# 股道研习室（`stock-dojo`）
 
-一个**开箱可用**的本机多大师个人股票知识库与拟人化分析平台（内置首位大师「来去由心」，支持按目录无限扩展更多流派大师）。
+面向 A 股的多大师私域知识库、盘中实战看板与策略后验验证 Agent 平台。采用 **Go 单二进制（内嵌 React 19 前端）+ SQLite + DuckDB** 架构，零外部中间件即可本机或轻量服务器运行。
 
-> **声明**：本项目为个人学习整理与开源工程实践项目，非任何机构或个人官方出品；行情数据与推演分析仅供学习交流参考，不构成任何投资建议或收益保证。
-
-- **实用价值**：融合多来源交易知识库（逐字稿 + 外部文章/复盘/笔记扩展）与多源 A 股盘中和盘后行情，以第一人称自然中文陪你系统学战法、拆解个股涨跌原因、推演大盘与持仓，并自动沉淀本地股票码表、会话历史与个人长期记忆。
-- **工程与学习价值**：代码结构清晰精简，完整实现了 **全局只读单例 `Runtime`、`ToolRegistry`、磁盘 `skills/*/SKILL.md` 三层渐进式按需加载与热更新、热窗口 + 惰性滚动摘要压缩、跨会话长期记忆、混合检索与结构化运行日志**，既可直接日常使用，也适合系统学习垂直领域 Agent 工程实现。
+> **声明**：本项目为个人学习整理与开源工程实践，非任何机构或个人官方出品；行情与分析结果仅供学习交流，不构成任何投资建议。
 
 ---
 
-## 一、核心能力一览
+## 核心能力
 
-| 能力模块 | 说明 |
-| :--- | :--- |
-| **第一人称自然对话（SSE 流式）** | 融合 [`masters/laiquyouxin/mind.json`](masters/laiquyouxin/mind.json) 六层思想总纲、[`topics.json`](masters/laiquyouxin/topics.json) 12 个跨来源专题与全文/语义混合检索，自然对话而非机械拼接原文；标题旁折叠展示「盘面快照」与「参考依据」 |
-| **盘中实时 / 盘后个股涨跌归因** | 问“300059 / 东财 / 宁王今天为什么跌”时，Agent 自主核验代码 → 按需读取盘面数据（实时价、分时节奏、近 20 日 K、宽基指数、涨停炸板情绪池、所属板块、龙虎榜、公告新闻）→ 联动知识库按四层大局观拆解 |
-| **静态数据自沉淀（越用越快）** | 首次识别的新股票代码、俗称别名（如“宁王→300750”）、行业概念、主营画像与已收盘日 K 线永久落库 SQLite，下次 0ms 命中不再问模型 |
-| **磁盘 `SKILL.md` 按需加载与热更新** | [`skills/`](skills/) 目录存放标准 `SKILL.md`；启动仅扫元数据索引，命中时按需加载正文，直接编辑 Markdown 下一轮即生效，无需重编译 |
-| **会话持久化 + 滚动摘要压缩** | 每轮问答自动存入 SQLite；超过热窗口（4 轮）且攒满批次（4 轮）后自动滚动压缩历史纪要，既防长对话遗忘关键持仓成本，又保护 DeepSeek 前缀缓存命中率 |
-| **跨会话长期记忆（透明可控）** | 支持对话自动沉淀及左侧栏「长期记忆」面板手动增删你的交易风格、盯盘条件、关注方向与风控纪律 |
-| **多大师独立知识库 + 换位大师看这轮** | 按 [`masters/<id>/`](masters/README.md) 目录隔离每位大师的思想总纲、专题与知识库（防不同流派串味）；会话按大师独立绑定，股票码表与长期记忆全局共享，支持一键将纯客观盘面转给另一位大师独立点评 |
-| **实战看板与三日票池** | 查看后台采集发布的行情、涨停、炸板、断板与动态留存池。启用调度和飞书后，大师重评的新入选机会可通过飞书私聊送达 |
-| **运行日志** | 中文事件、英文级别和字段名。按 `文件路径:行号` 定位调用点，按 `[r-0001]` 串联一次请求的决策、工具耗时和 Token 用量 |
+- **数据与时间底座（一等公民）**：严格区分上游源时间（`AsOf`）与本地接收时间（`ReceivedAt`），绑定权威交易日与交易时段，覆盖沪深主板、创业板、科创板、北交所全市场实时报价、五档盘口、1m/5m 分时与前复权日/周/月 K；配置扶摇时由扶摇主供，纯免费链路与缺项由通达信 TCP、腾讯、新浪、巨潮+沪深交易所、财联社与 Yahoo Finance 补齐，外围与快讯优先金十 MCP。
+- **多大师知识库与对话 Agent（SSE 流式）**：按 `masters/<id>/` 隔离各流派思想总纲、专题与全文/语义混合检索（SQLite FTS5 + 可选本机 Jina 向量），支持磁盘 `skills/*/SKILL.md` 热更新、热窗口滚动摘要压缩、跨会话长期记忆及「换位大师看这轮」。
+- **实战看板、三日票池与飞书推送**：后台统一采集与大师重评，支持三日动态留存池（默认沪深主板、排除 ST），精选信号经 SQLite 事务队列幂等送达飞书私聊。
+- **策略验证闭环与持仓风控**：选股解释区分 `WhySelected / WhyNow` 与 `observed / inferred`，重评经交易时段与数据质量护栏校验并沉淀至 DuckDB，盘后自动执行 `T+1 / T+3 / T+5` 后验对账；持仓账本支持单票/单板块集中度风险旗标，并对缺失数据诚实降级。
+- **原生 LLM 可观测性**：DuckDB 记录两层 `Trace → Observation`（TTFT、前缀缓存命中、费用估算与人工复盘评分），配合按 `[r-0001]` 串联的中文结构化日志。
 
 ---
 
-## 二、5 分钟快速启动
+## 快速启动
 
-### 1. 环境准备
+### 1. 环境要求
 
-| 依赖 | 要求 | 用途 |
-| :--- | :--- | :--- |
-| **Go** | `1.27.4`（含 CGO 与 C 编译器，macOS 需 Xcode CLT） | 编译 Go 后端与 SQLite FTS5 |
-| **Node.js / npm** | Node 20+ | 构建嵌入式 React 前端（`web/dist`） |
-| **Python**（可选） | Python 3.12+ | 构建语料审计、外部文档导入及本机 Jina 向量索引（不建向量也可直接走 FTS5 全文检索启动） |
+- **Go** `1.27.4`（需 CGO 与 C 编译器，用于 SQLite FTS5 与 DuckDB）
+- **Node.js** `20+`（构建嵌入式前端 `web/dist`）
+- **Python** `3.12+`（可选，仅在构建语料审计与本机 Jina 向量索引时需要；不建向量默认走 FTS5 启动）
 
-### 2. 安装前端依赖、配置密钥并启动
+### 2. 安装、配置与运行
 
 ```sh
-# 1. 安装前端锁定依赖
 make deps
-
-# 2. 初始化本机环境变量文件
-cp -n .env.example .env
-chmod 600 .env
-# 用编辑器打开 .env，填入你的 DEEPSEEK_API_KEY（或改为 INFERENCE_PROVIDER=ollama 使用本机模型）
-
-# 3. 打包前端、编译并启动服务
+cp -n .env.example .env && chmod 600 .env
+# 编辑 .env，填入 DEEPSEEK_API_KEY（或设置 INFERENCE_PROVIDER=ollama 使用本机模型）
 make run
 ```
 
-浏览器打开 **`http://127.0.0.1:8787`** 即可开始对话。
-
-服务器运行请参阅 [服务器部署与验收](docs/09-服务器部署与验收.md)。
-
-> **零素材开箱即跑**：刚 `git clone` 下来没有本机全量逐字稿语料时，程序会自动从 `masters/` 下的思想总纲与专题目录生成内置种子知识库并自动创建 `data/` 目录，填好 API Key 后可直接聊天、查 A 股实时/盘后行情、体验完整多步 Agent 与记忆系统；后续可随时用 `scripts/ingest_knowledge.py` 导入你自己的 Markdown/TXT 文档扩充知识库。
-
-### 3. 环境变量配置一览（`.env` 或进程环境变量）
-
-显式进程环境变量优先级高于 `.env`，修改 `.env` 后重启服务生效：
+浏览器访问 `http://127.0.0.1:8787`。常用环境变量见 [.env.example](.env.example)，核心变量如下：
 
 | 变量名 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `INFERENCE_PROVIDER` | `deepseek`（无配置时回退 `ollama`） | 推理供应商：`deepseek`（推荐，支持完整流式 Tool Calling）或 `ollama`（本机离线） |
-| `DEEPSEEK_API_KEY` | 无 | DeepSeek API 密钥（仅后端读取，绝不打印到日志或发往前端） |
-| `DEEPSEEK_MODEL` | `deepseek-flash` | DeepSeek 模型名 |
-| `DEEPSEEK_THINKING` | `true` | 是否开启思考链（摘要压缩与摘录校验自动关闭思考以提速降本） |
-| `OLLAMA_MODEL` | `qwen3.5:9b-q4_K_M` | 本地 Ollama 模型名 |
-| `LOG_LEVEL` | `info` | 运行日志级别：`debug` / `info` / `warn` / `error` |
-| `GPJJ_ADDR` | `127.0.0.1:8787` | 服务监听地址（端口被占用时可临时改如 `GPJJ_ADDR=127.0.0.1:18787 make run`） |
-| `GPJJ_CORPUS_DIR` | 自动优先 `full-v1`，其次 `v1` | 手动指定启动加载的语料版本目录 |
-| `GPJJ_PYTHON` | `.agents.work/tasks/model-eval/venv/bin/python` | 本地 Jina 向量编码器 Python 解释器路径 |
+| `INFERENCE_PROVIDER` | `deepseek`（无 Key 回退 `ollama`） | 推理供应商：`deepseek` 或 `ollama` |
+| `DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` | 无 / `deepseek-flash` | DeepSeek 密钥与模型 |
+| `STOCK_DOJO_ADDR` | `127.0.0.1:8787` | 回环监听地址 |
+| `STOCK_DOJO_PUBLIC_ORIGIN` / `STOCK_DOJO_ACCESS_PASSWORD` | 无 | 公网 HTTPS 反向代理来源与访问密码 |
+| `STOCK_DOJO_CORPUS_DIR` / `STOCK_DOJO_PYTHON` | 自动发现 | 指定语料目录与本机 Jina Python 路径 |
+| `FUYAO_API_KEY` / `JIN10_MCP_TOKEN` | 无 | 可选：扶摇主源与金十 MCP 凭据 |
+| `RADAR_JOBS_CONFIG` | 无 | 可选：后台调度与飞书推送 YAML 配置路径 |
+| `LOG_LEVEL` | `info` | 日志级别：`debug` / `info` / `warn` / `error` |
 
 ---
 
-## 三、准备与扩展知识库数据
-
-### 1. 从本地逐字稿构建全量语料与向量索引
-
-原始逐字稿由本机保管在 `素材/逐课语料/`（已 `.gitignore`，不入 Git）：
-
-```sh
-# 生成审计后的结构化全量语料
-python3 -B scripts/audit_corpus.py --full --output data/corpus-audit/full-v1
-
-# 构建本机 Jina 语义向量索引（首次需按 evaluation/requirements-macos-arm64.txt 准备 Python 离线环境与权重）
-make index
-
-# 校验思想总纲与跨来源专题引文完整性
-python3 -B scripts/build_topics.py
-```
-
-### 2. 导入其他来源的知识（文章 / 复盘 / 笔记 / 研报）
-
-支持将任意 Markdown / 纯文本导入本机多来源扩展库（`--type` 支持 `article` / `note` / `review` / `report` / `transcript`）：
-
-```sh
-python3 -B scripts/ingest_knowledge.py --master laiquyouxin --input <文件或目录> --type review --tags 复盘,主线
-make index   # 若已启用向量索引则同步更新；未建向量也会自动走 FTS5 检索
-make run
-```
-
-接入第二位大师（如趋势派、价值派）的完整 3 步说明见 [`masters/README.md`](masters/README.md)。
-
-### 3. 备份本地数据
-
-```sh
-# 在线备份 SQLite（含全部历史会话、滚动摘要、长期记忆与股票码表，不覆盖同名文件）
-python3 -B scripts/backup.py my-backup-01
-```
-
----
-
-## 四、项目文档
-
-- [Agent 架构](docs/01-Agent架构与并发设计.md) 与 [Skill 加载和会话记忆](docs/02-Skill加载与上下文记忆策略.md)
-- [知识库与行情数据](docs/03-知识库与行情数据设计.md)、[行情来源和金十](docs/06-共享行情与金十.md) 与 [第三方数据能力](docs/07-第三方数据能力.md)
-- [实战看板与飞书推送](docs/05-实战看板后台采集与飞书推送设计.md) 和 [LLM 调用追踪](docs/04-LLM可观测性与调用追踪设计.md)
-- [服务器部署与验收](docs/09-服务器部署与验收.md)
-
-工程开发约束和验证命令见 [AGENTS.md](AGENTS.md)。
-
----
-
-## 五、目录结构速查
+## 目录速览与文档导航
 
 ```text
-.
-├── main.go / bootstrap.go / server.go / *_api.go / chat.go  # 启动装配、HTTP 资源入口与共用对话流程
+├── main.go / bootstrap*.go / server*.go / *_api.go   # 启动装配与 HTTP 资源入口
 ├── internal/
-│   ├── agent/          # Agent 运行时引擎（Runtime、Tools、SkillRegistry、SKILL.md 加载器、ContextManager）
-│   ├── knowledge/      # 知识库模型、思想总纲、专题匹配、条件对照
-│   ├── market/         # A 股行情选源、共享报价和分时
-│   ├── jin10/          # 金十 MCP、快讯、财经日历和跨市场报价
-│   ├── radarjobs/      # 看板任务调度与飞书通知
-│   ├── retrieval/      # FTS5 + Jina 混合检索、DeepSeek/Ollama 流式推理与 Tool Calling
-│   └── store/          # SQLite 存储与 Goose 迁移（索引、会话、摘要、长期记忆、股票码表/日K）
-├── masters/            # 多大师配置目录（按 masters/<id>/ 隔离 mind.json 与 topics.json，扩展指南见 masters/README.md）
-├── skills/             # 磁盘领域技能目录（SKILL.md，按需加载 + 修改即热更新）
-├── knowledge/          # 可选人工核验教学卡与修订清单（cards.json、review.json）
-├── web/                # React 19 + TypeScript + Vite 前端源码（构建后嵌入 Go 二进制）
-├── docs/               # 正式工程架构与原理解析指南（推荐首先阅读）
-├── scripts/            # Python 离线数据脚本（语料审计、外部知识导入、专题校验、在线备份）
-├── evaluation/         # 本机 Jina 向量服务（semantic.py）与开发样例集
-├── tests/              # Python 脚本单元测试
-├── data/               # [本机私有，不入 Git] SQLite 数据库、语料审计、向量矩阵与扩展知识库
-└── 素材/               # [本机私有，不入 Git] 原始逐字稿素材
+│   ├── agent/       # 单例 Runtime、ToolRegistry、SKILL.md 热加载与会话上下文
+│   ├── market/      # A 股多源行情、统一数据与时间质量层、共享报价与持仓核算
+│   ├── jin10/       # 金十 Streamable HTTP MCP 采集与跨市场快照
+│   ├── radar/       # 实战看板扫描、因子预筛、护栏、大师重评与后验对账
+│   ├── radarjobs/   # 盘中/盘后调度器、有界补录与飞书待发队列
+│   ├── pools/       # 三日动态票池同步与查询
+│   ├── knowledge/   # 多大师思想总纲、专题与知识库模型
+│   ├── retrieval/   # FTS5 + Jina 混合检索与流式模型推理
+│   ├── store/       # SQLite 存储与 Goose 迁移
+│   └── tsstore/     # DuckDB 时序、决策信号、后验绩效与 LLM Trace
+├── masters/ / skills/ / web/ / docs/ / scripts/
 ```
 
----
+完整架构设计、部署验收与开发约束请查阅 **[文档总索引](docs/README.md)** 与 **[开发约束](AGENTS.md)**：
 
-## 六、常见排障 FAQ
+- **数据架构层**：[共享行情与数据时间底座](docs/data/01-共享行情与数据时间底座.md) · [第三方数据能力](docs/data/02-第三方数据能力.md)
+- **策略体系层**：[实战看板与飞书推送](docs/strategy/01-实战看板后台采集与飞书推送设计.md) · [策略体系与后验验证闭环](docs/strategy/02-策略体系与后验验证闭环设计.md)
+- **Agent 实现层**：[Agent 架构](docs/agent/01-Agent架构与并发设计.md) · [Skill 与记忆](docs/agent/02-Skill加载与上下文记忆策略.md) · [知识库与检索](docs/agent/03-知识库与行情数据设计.md) · [LLM 可观测性](docs/agent/04-LLM可观测性与调用追踪设计.md)
+- **工程与运维**：[后台开发约束](docs/engineering/01-后台开发约束.md) · [服务器部署与验收](docs/engineering/02-服务器部署与验收.md) · [开发难点与解决方案](docs/engineering/03-Agent开发难点与解决方案.md) · [Git 提交规范](docs/engineering/04-Git提交规范.md)
 
-- **端口 8787 已被占用**：用 `GPJJ_ADDR=127.0.0.1:18787 make run` 切换端口启动，或先停掉旧进程再启动。
-- **修改了 `skills/*/SKILL.md` 后需要重启吗？**：不需要！下一轮对话命中该技能时自动按文件修改时间热更新，终端会打印 `技能热加载`。
-- **没有构建 Python 向量索引能跑吗？**：能跑。系统会自动降级为 SQLite FTS5 全文关键词检索，并在日志打印 `[warn] … 向量检索降级为关键词检索`。
-- **想看行情子接口、日 K 缓存等更细的执行过程？**：使用 `LOG_LEVEL=debug make run` 打开调试级中文日志。
-- **忘记填 `DEEPSEEK_API_KEY` 会白屏吗？**：不会。模型调用失败时会自动降级为基于本地知识库专题与原文的离线可读答复。
+## 开源协议
 
----
-
-## 七、开源协议
-
-本项目基于 [MIT License](LICENSE) 开源，欢迎学习、交流与基于本架构扩展自己的多大师知识库。
+基于 [MIT License](LICENSE) 开源。

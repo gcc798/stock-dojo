@@ -25,8 +25,8 @@
    - 连续 2 步全部无进展（报错、窗口内重复调用或空搜索）时提前触发终态收口，避免 20 步护栏引发长耗时或烧光外部额度。
 
 ### 关键文件与回归测试
-- 实现：[stream_tools.go](../internal/retrieval/stream_tools.go)、[runtime.go](../internal/agent/runtime.go)
-- 测试：[inference_contract_test.go](../internal/retrieval/inference_contract_test.go)（`TestCloudToolStreamChoiceNoneAndDSMLFilter`）、[agent_test.go](../internal/agent/agent_test.go)（`TestRuntimeEnforcesMaxStepsGuardrail`、`TestRuntimeDynamicMaxSteps`、`TestRuntimeRecoversFromDSMLLeak`、`TestRuntimeNoProgressEarlyFinalize`）
+- 实现：[stream_tools.go](../../internal/retrieval/stream_tools.go)、[runtime.go](../../internal/agent/runtime.go)
+- 测试：[inference_contract_test.go](../../internal/retrieval/inference_contract_test.go)（`TestCloudToolStreamChoiceNoneAndDSMLFilter`）、[agent_test.go](../../internal/agent/agent_test.go)（`TestRuntimeEnforcesMaxStepsGuardrail`、`TestRuntimeDynamicMaxSteps`、`TestRuntimeRecoversFromDSMLLeak`、`TestRuntimeNoProgressEarlyFinalize`）
 
 ---
 
@@ -46,8 +46,8 @@
 - 命中去重窗口时短路返回提示并标记 `NoProgress: true`，配合连续无进展熔断防止空转。
 
 ### 关键文件与回归测试
-- 实现：[tool_executor.go](../internal/agent/tool_executor.go)、[types.go](../internal/agent/types.go)
-- 测试：[tool_executor_test.go](../internal/agent/tool_executor_test.go)（`TestToolDedupRespectsRealtimeAndCachePolicy`）
+- 实现：[tool_executor.go](../../internal/agent/tool_executor.go)、[types.go](../../internal/agent/types.go)
+- 测试：[tool_executor_test.go](../../internal/agent/tool_executor_test.go)（`TestToolDedupRespectsRealtimeAndCachePolicy`）
 
 ---
 
@@ -64,7 +64,7 @@
 2. 当 `search_flash`/`search_news` 返回空列表时，工具主动返回可行动的纠错提示（检测含空格时直接指出勿空格拼接多词），并置 `NoProgress: true` 供无进展熔断感知。
 
 ### 关键文件
-- [tool_get_external_market.go](../internal/agent/tool_get_external_market.go)、[market-evidence/SKILL.md](../skills/market-evidence/SKILL.md)
+- [tool_get_external_market.go](../../internal/agent/tool_get_external_market.go)、[market-evidence/SKILL.md](../../skills/market-evidence/SKILL.md)
 
 ---
 
@@ -91,8 +91,8 @@
 4. **系统提示词硬注入时间头**：每轮在系统提示词顶部注入权威时间、市场状态、数据归属交易日与下一交易日，并立下严格区分盘面交易日与外部快讯时间的铁律。
 
 ### 关键文件与回归测试
-- 实现：[calendar.go](../internal/market/calendar.go)、[fuyao_quotes.go](../internal/market/fuyao_quotes.go)、[quotes.go](../internal/market/quotes.go)、[snapshot.go](../internal/market/snapshot.go)、[collect.go](../internal/radar/collect.go)、[chat_portfolio.go](../chat_portfolio.go)、[tool_get_my_portfolio.go](../internal/agent/tool_get_my_portfolio.go)、[tool_get_radar_snapshot.go](../internal/agent/tool_get_radar_snapshot.go)、[runtime.go](../internal/agent/runtime.go)、[chat.go](../chat.go)
-- 测试：[calendar_test.go](../internal/market/calendar_test.go)、[portfolio_tools_test.go](../internal/agent/portfolio_tools_test.go)
+- 实现：[calendar.go](../../internal/market/calendar.go)、[fuyao_quotes.go](../../internal/market/fuyao_quotes.go)、[quotes.go](../../internal/market/quotes.go)、[snapshot.go](../../internal/market/snapshot.go)、[collect.go](../../internal/radar/collect.go)、[chat_portfolio.go](../../chat_portfolio.go)、[tool_get_my_portfolio.go](../../internal/agent/tool_get_my_portfolio.go)、[tool_get_radar_snapshot.go](../../internal/agent/tool_get_radar_snapshot.go)、[runtime.go](../../internal/agent/runtime.go)、[chat.go](../../chat.go)
+- 测试：[calendar_test.go](../../internal/market/calendar_test.go)、[portfolio_tools_test.go](../../internal/agent/portfolio_tools_test.go)
 
 ---
 
@@ -111,6 +111,6 @@
 - 采用的工程方案、关键权衡及防复发护栏。
 
 ### 关键文件与回归测试
-- 实现：[file.go](../path/to/file.go)
-- 测试：[file_test.go](../path/to/file_test.go)（`TestName`）
+- 实现：[file.go](../../path/to/file.go)
+- 测试：[file_test.go](../../path/to/file_test.go)（`TestName`）
 ```
