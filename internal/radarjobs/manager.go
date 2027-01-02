@@ -10,18 +10,20 @@ import (
 
 // Manager 串行运行看板任务，并将兼容的手动和定时请求合并。
 type Manager struct {
-	ctx           context.Context    // 全部任务共享的生命周期上下文
-	cancel        context.CancelFunc // 停止该管理器接收和执行任务
-	svc           *radar.Service     // 执行客观采集和大师重评的看板服务
-	mu            sync.Mutex         // 保护活动任务、合并标记和状态
-	active        *Job               // 唯一占用看板采集入口的任务
-	nextID        uint64             // 当前进程的递增任务编号
-	config        Config             // 启动时读取的调度配置
-	lastError     map[string]string  // 按大师记录的最近任务失败提示
-	calendar      string             // 交易日历确认状态
-	candidateDate string             // 重评去重新鲜候选的交易日
-	reviewedCodes []string           // 最近成功重评覆盖的候选代码
-	reviewAt      time.Time          // 上一次重评尝试的时刻
+	ctx             context.Context    // 全部任务共享的生命周期上下文
+	cancel          context.CancelFunc // 停止该管理器接收和执行任务
+	svc             *radar.Service     // 执行客观采集和大师重评的看板服务
+	mu              sync.Mutex         // 保护活动任务、合并标记和状态
+	active          *Job               // 唯一占用看板采集入口的任务
+	nextID          uint64             // 当前进程的递增任务编号
+	config          Config             // 启动时读取的调度配置
+	lastError       map[string]string  // 按大师记录的最近任务失败提示
+	calendar        string             // 交易日历确认状态
+	catchupRunning  bool               // 是否正在执行启动或休眠唤醒的有界补录
+	lastCatchupDate string             // 最近一次有界补录对齐的目标交易日
+	candidateDate   string             // 重评去重新鲜候选的交易日
+	reviewedCodes   []string           // 最近成功重评覆盖的候选代码
+	reviewAt        time.Time          // 上一次重评尝试的时刻
 }
 
 // New 为任务创建独立于 HTTP 请求的生命周期。

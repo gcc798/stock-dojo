@@ -15,7 +15,19 @@ const (
 	incrementalBarDays    = 5  // 增量拉取最近交易日的 K 线天数
 )
 
-// fetchDailyBars 结合本地 SQLite 历史收盘缓存增量拉取近期日 K 线；远端失败时退回本地已有缓存。
+// HasFreshDailyCache 判断本地已收盘日 K 缓存是否已满足当前交易日与盘中/盘后新鲜度要求。
+func HasFreshDailyCache(cached []DailyBar, todayStr string, isClosed bool) bool {
+	if len(cached) < minCachedBarThreshold {
+		return false
+	}
+	lastDate := cached[len(cached)-1].TradeDate
+	if !isClosed {
+		return lastDate >= previousWeekdayDate(todayStr)
+	}
+	return lastDate >= todayStr
+}
+
+// fetchDailyBars 结合本地 SQLite 历史收盘缓存增量拉取近期日 K 线；已配置扶摇时仅走扶摇且不回退东财，远端失败时退回本地已有缓存。
 func (c *Client) fetchDailyBars(ctx context.Context, stock StockInfo, store RegistryStore, todayStr string, isClosed bool) ([]DailyBar, error) {
 	var cached []DailyBar
 	if store != nil {
@@ -25,12 +37,30 @@ func (c *Client) fetchDailyBars(ctx context.Context, stock StockInfo, store Regi
 			slog.Debug("读取本地日K缓存失败", "code", stock.Code, "error", cacheErr)
 		}
 	}
-	limit := defaultRecentBarDays
-	// 本地已缓存足够历史收盘日 K 时，只增量拉取最近 5 天，减少网络负载。
-	if len(cached) >= minCachedBarThreshold {
-		limit = incrementalBarDays
+	var (
+		fresh []DailyBar
+		err   error
+	)
+	if c.FuyaoConfigured() {
+		if c.HasFuyao() {
+			now := ShanghaiNow()
+			series, fuyaoErr := c.fuyaoHistoricalBars(ctx, []StockInfo{stock}, now.AddDate(0, 0, -fuyaoRecentCalendarDays).UnixMilli(), now.UnixMilli())
+			if fuyaoErr != nil {
+				err = fuyaoErr
+			} else if len(series) > 0 {
+				fresh = series[0].bars
+			}
+		} else {
+			err = fmt.Errorf("扶摇日 K 暂不可用，跳过东财回退")
+		}
+	} else {
+		limit := defaultRecentBarDays
+		// 本地已缓存足够历史收盘日 K 时，只增量拉取最近 5 天，减少网络负载。
+		if len(cached) >= minCachedBarThreshold {
+			limit = incrementalBarDays
+		}
+		fresh, err = c.fetchEMKlines(ctx, stock, limit)
 	}
-	fresh, err := c.fetchEMKlines(ctx, stock, limit)
 	if err != nil || len(fresh) == 0 {
 		if len(cached) > 0 {
 			return cached, nil
@@ -74,27 +104,14 @@ func (c *Client) fetchDailyBars(ctx context.Context, stock StockInfo, store Regi
 func (c *Client) FetchDailyBarsCached(ctx context.Context, stock StockInfo, store RegistryStore, todayStr string, isClosed bool) ([]DailyBar, bool, error) {
 	if store != nil {
 		cached, err := store.GetRecentBars(ctx, stock.Code, defaultRecentBarDays)
-		if err == nil && len(cached) >= minCachedBarThreshold {
-			lastDate := cached[len(cached)-1].TradeDate
-			// 盘中只要本地缓存已覆盖昨日或更近收盘日，则直接零网络返回，今日数据由实时行情拼装。
-			if !isClosed && lastDate >= previousWeekdayDate(todayStr) {
-				c.metrics.Observe(ctx, utils.CallObservation{
-					Provider: "sqlite",
-					Endpoint: "daily_kline_cache",
-					Target:   stock.Code,
-					Cached:   true,
-				})
-				return cached, true, nil
-			}
-			if isClosed && lastDate >= todayStr {
-				c.metrics.Observe(ctx, utils.CallObservation{
-					Provider: "sqlite",
-					Endpoint: "daily_kline_cache",
-					Target:   stock.Code,
-					Cached:   true,
-				})
-				return cached, true, nil
-			}
+		if err == nil && HasFreshDailyCache(cached, todayStr, isClosed) {
+			c.metrics.Observe(ctx, utils.CallObservation{
+				Provider: "sqlite",
+				Endpoint: "daily_kline_cache",
+				Target:   stock.Code,
+				Cached:   true,
+			})
+			return cached, true, nil
 		}
 	}
 	bars, err := c.fetchDailyBars(ctx, stock, store, todayStr, isClosed)

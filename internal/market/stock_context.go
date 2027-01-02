@@ -7,19 +7,21 @@ import (
 )
 
 func (c *Client) fetchDragonTiger(ctx context.Context, code string) ([]DragonTigerItem, error) {
-	if c.HasFuyao() {
-		if items, err := c.fuyaoFetchDragonTiger(ctx, code); err == nil {
-			return items, nil
+	if c.FuyaoConfigured() {
+		if !c.HasFuyao() {
+			return nil, nil
 		}
+		return c.fuyaoFetchDragonTiger(ctx, code)
 	}
 	return c.fetchEMDragonTiger(ctx, code)
 }
 
 func (c *Client) fetchNews(ctx context.Context, stock StockInfo) ([]NewsItem, error) {
-	if c.HasFuyao() {
-		if items, err := c.fuyaoFetchNews(ctx, stock); err == nil && len(items) > 0 {
-			return items, nil
+	if c.FuyaoConfigured() {
+		if !c.HasFuyao() {
+			return nil, nil
 		}
+		return c.fuyaoFetchNews(ctx, stock)
 	}
 	return c.fetchEMNews(ctx, stock)
 }

@@ -26,7 +26,7 @@ type cachedBreadth struct {
 	expiresAt time.Time      // 缓存过期时间
 }
 
-// fetchMarketBreadth 优先从同花顺扶摇拉取官方涨停统计，未启用或失败时回退东方财富涨停/炸板/跌停池并短周期缓存。
+// fetchMarketBreadth 已配置扶摇时仅从扶摇拉取官方涨停统计，未配置时回退东方财富涨停/炸板/跌停池并短周期缓存。
 func (c *Client) fetchMarketBreadth(ctx context.Context, tradeDate string, indices []IndexQuote) (*MarketBreadth, error) {
 	dateCompact := strings.ReplaceAll(tradeDate, "-", "")
 	now := ShanghaiNow()
@@ -38,13 +38,21 @@ func (c *Client) fetchMarketBreadth(ctx context.Context, tradeDate string, indic
 	}
 	c.mu.Unlock()
 
-	if c.HasFuyao() {
-		if bundle, err := c.fuyaoFetchTopicPools(ctx, tradeDate, indices); err == nil && bundle.Breadth != nil {
-			c.mu.Lock()
-			c.breadCache[dateCompact] = cachedBreadth{breadth: bundle.Breadth, expiresAt: now.Add(60 * time.Second)}
-			c.mu.Unlock()
-			return bundle.Breadth, nil
+	if c.FuyaoConfigured() {
+		if !c.HasFuyao() {
+			return nil, errors.New("扶摇涨停统计暂不可用")
 		}
+		bundle, err := c.fuyaoFetchTopicPools(ctx, tradeDate, indices)
+		if err != nil {
+			return nil, err
+		}
+		if bundle == nil || bundle.Breadth == nil {
+			return nil, errors.New("扶摇涨停统计数据为空")
+		}
+		c.mu.Lock()
+		c.breadCache[dateCompact] = cachedBreadth{breadth: bundle.Breadth, expiresAt: now.Add(60 * time.Second)}
+		c.mu.Unlock()
+		return bundle.Breadth, nil
 	}
 
 	b, err := c.fetchEMMarketBreadth(ctx, dateCompact, tradeDate, indices)
@@ -65,12 +73,20 @@ type TopicPoolBundle struct {
 	StrongStocks  []PoolStock    // 当日强势股/近期连板活跃池标的列表
 }
 
-// FetchTopicPools 优先调用同花顺扶摇官方涨停/炸板/跌停与统计接口（含涨停原因与权威封板率），不可用时自动降级东财公开专题池。
+// FetchTopicPools 已配置扶摇时仅调用同花顺扶摇官方涨停/炸板/跌停与统计接口，未配置时使用东财公开专题池。
 func (c *Client) FetchTopicPools(ctx context.Context, tradeDate string, indices []IndexQuote) (*TopicPoolBundle, error) {
-	if c.HasFuyao() {
-		if bundle, err := c.fuyaoFetchTopicPools(ctx, tradeDate, indices); err == nil && bundle != nil && bundle.Breadth != nil {
-			return bundle, nil
+	if c.FuyaoConfigured() {
+		if !c.HasFuyao() {
+			return nil, errors.New("扶摇涨停情绪池暂不可用")
 		}
+		bundle, err := c.fuyaoFetchTopicPools(ctx, tradeDate, indices)
+		if err != nil {
+			return nil, err
+		}
+		if bundle == nil || bundle.Breadth == nil {
+			return nil, errors.New("扶摇涨停情绪池数据为空")
+		}
+		return bundle, nil
 	}
 	return c.fetchEMTopicPools(ctx, tradeDate, indices)
 }
@@ -107,17 +123,18 @@ func (c *Client) FetchTopicPoolByDate(ctx context.Context, date, kind string) ([
 	}
 
 	var items []PoolStock
-	var loaded bool
-	if c.HasFuyao() {
+	if c.FuyaoConfigured() {
+		if !c.HasFuyao() {
+			return nil, fmt.Errorf("%s %s 名单暂不可用", date, kind)
+		}
 		items, err = c.fuyaoDatedTopicPool(ctx, day, kind)
-		loaded = err == nil
-	}
-	if !loaded || (kind == "zt" && len(items) == 0) {
-		fallback, fallbackErr := c.fetchEMDatedTopicPool(ctx, day, kind)
-		if fallbackErr == nil {
-			items = fallback
-		} else if !loaded {
+		if err != nil {
 			// 上游错误正文可能含诊断数据；仅保留日期和池类型。
+			return nil, fmt.Errorf("%s %s 名单暂不可用", date, kind)
+		}
+	} else {
+		items, err = c.fetchEMDatedTopicPool(ctx, day, kind)
+		if err != nil {
 			return nil, fmt.Errorf("%s %s 名单暂不可用", date, kind)
 		}
 	}

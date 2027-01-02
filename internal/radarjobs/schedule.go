@@ -24,16 +24,16 @@ const (
 	poolSyncWindow = 30 * time.Minute
 )
 
-// Start 根据交易日及配置提交后台任务；返回停止并等待调度循环的函数。
-func (m *Manager) Start(cfg Config, marketClient *market.Client, poolSync func(context.Context) error) func() {
-	if !cfg.Enabled {
+// Start 根据交易日及配置提交后台任务与启动/唤醒有界补录；返回停止并等待调度循环的函数。
+func (m *Manager) Start(cfg Config, marketClient *market.Client, deps CatchupDeps) func() {
+	if !cfg.Enabled && !cfg.CatchupOnStart {
 		return func() {}
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		m.schedule(ctx, cfg, marketClient, poolSync)
+		m.schedule(ctx, cfg, marketClient, deps)
 	}()
 	return func() {
 		cancel()
@@ -41,35 +41,63 @@ func (m *Manager) Start(cfg Config, marketClient *market.Client, poolSync func(c
 	}
 }
 
-// schedule 在每个有效时间片最多提交一次，休市和未确认交易日均跳过。
-func (m *Manager) schedule(ctx context.Context, cfg Config, client *market.Client, poolSync func(context.Context) error) {
+// schedule 在每个有效时间片最多提交一次，休市和未确认交易日均跳过，并在启动与休眠唤醒时执行有界补录。
+func (m *Manager) schedule(ctx context.Context, cfg Config, client *market.Client, deps CatchupDeps) {
+	var catchupCheckedDate string
+	if cfg.CatchupOnStart {
+		timer := time.NewTimer(startupCatchupDelay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		catchupCheckedDate = m.runCatchup(ctx, cfg, client, deps, market.ShanghaiNow())
+	}
+
 	ticker := time.NewTicker(scheduleResolution)
 	defer ticker.Stop()
 	var confirmedDate, activeDate string
 	seen := make(map[string]bool)
 	var nextCalendarCheck, nextPoolAttempt time.Time
+	lastTick := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
+		wallNow := time.Now()
+		wokeFromSleep := wallNow.Sub(lastTick) > wakeJumpThreshold
+		lastTick = wallNow
+
 		now := market.ShanghaiNow()
-		if now.Weekday() == time.Saturday || now.Weekday() == time.Sunday {
-			continue
-		}
 		date := now.Format(time.DateOnly)
+		rolledDay := activeDate != "" && activeDate != date
 		if activeDate != date {
 			clear(seen)
 			nextPoolAttempt = time.Time{}
 			activeDate = date
+		}
+		if cfg.CatchupOnStart && (wokeFromSleep || (rolledDay && catchupCheckedDate < date)) {
+			if aligned := m.runCatchup(ctx, cfg, client, deps, now); aligned != "" {
+				catchupCheckedDate = aligned
+			}
+			// 补录耗时不计入休眠跳变阈值，避免刚补完又被误判为休眠唤醒。
+			lastTick = time.Now()
+		}
+		if !cfg.Enabled {
+			continue
+		}
+		if now.Weekday() == time.Saturday || now.Weekday() == time.Sunday {
+			continue
 		}
 		collectInterval := time.Duration(cfg.CollectIntervalSeconds) * time.Second
 		collect := dueSlot(now, cfg.CollectAt, cfg.CollectWindows, collectInterval)
 		review := dueSlot(now, cfg.ReviewAt, []Window{{Start: "09:30", End: "11:30"}, {Start: "13:00", End: "15:00"}}, time.Duration(cfg.ReviewIntervalMinutes)*time.Minute)
 		shouldCollect := collect != "" && !seen["collect/"+collect]
 		shouldReview := review != "" && !seen["review/"+review]
-		shouldSyncPool := poolSync != nil && poolSyncDue(now, cfg.PoolSyncAt, nextPoolAttempt, seen["sync_pool"])
+		shouldSyncPool := deps.SyncPools != nil && poolSyncDue(now, cfg.PoolSyncAt, nextPoolAttempt, seen["sync_pool"])
 		if !shouldCollect && !shouldReview && !shouldSyncPool {
 			continue
 		}
@@ -108,7 +136,7 @@ func (m *Manager) schedule(ctx context.Context, cfg Config, client *market.Clien
 		}
 		if shouldSyncPool {
 			syncCtx, cancel := context.WithTimeout(ctx, 100*time.Second)
-			err := poolSync(syncCtx)
+			err := deps.SyncPools(syncCtx)
 			cancel()
 			seen["sync_pool"] = err == nil
 			nextPoolAttempt = market.ShanghaiNow().Add(poolSyncRetry)

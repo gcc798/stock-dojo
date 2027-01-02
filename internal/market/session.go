@@ -51,12 +51,13 @@ func formatCompactDate(raw string) string {
 	return raw
 }
 
-// FetchPoolTradingDates 优先读取扶摇交易所日历，未配置时以指数日 K 日期作为备源。
+// FetchPoolTradingDates 已配置扶摇时仅读取扶摇交易所日历，未配置时以东财指数日 K 日期作为备源。
 func (c *Client) FetchPoolTradingDates(ctx context.Context) []string {
-	if c.HasFuyao() {
-		if dates := c.fuyaoTradingDates(ctx); len(dates) > 0 {
-			return dates
+	if c.FuyaoConfigured() {
+		if !c.HasFuyao() {
+			return nil
 		}
+		return c.fuyaoTradingDates(ctx)
 	}
 	bars, err := c.fetchEMKlines(ctx, StockInfo{Code: "000001", Market: "sh"}, 120)
 	if err != nil {

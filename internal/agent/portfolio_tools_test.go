@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
@@ -132,5 +133,37 @@ func TestPortfolioAndRadarSnapshotTools(t *testing.T) {
 		if !strings.Contains(rRes.Content, want) {
 			t.Fatalf("看板快照工具输出缺少关键事实 %q:\n%s", want, rRes.Content)
 		}
+	}
+}
+
+func TestSnapshotStaleGuardrail(t *testing.T) {
+	loc := time.FixedZone("Asia/Shanghai", 8*3600)
+	// 1：周六看周五快照不应误报过期。
+	if warn := snapshotStaleWarning("2027-01-01", time.Date(2027, 1, 2, 11, 0, 0, 0, loc)); warn != "" {
+		t.Fatalf("周末查看最近交易日快照不应报警: %q", warn)
+	}
+	// 2：工作日盘中查看昨日快照应提示过期。
+	if warn := snapshotStaleWarning("2027-01-04", time.Date(2027, 1, 5, 10, 0, 0, 0, loc)); !strings.Contains(warn, "get_stock_quote") {
+		t.Fatalf("工作日盘中旧快照应给出时效提示: %q", warn)
+	}
+	// 3：离线超过 3 个自然日的旧快照应提示过期。
+	rTool := &RadarSnapshotTool{
+		store: &stubRadarStore{
+			rec: knowledge.RadarReportRecord{
+				MasterID:   "laiquyouxin",
+				TradeDate:  "2026-12-20",
+				ReportJSON: `{"trade_date":"2026-12-20","captured_at":"2026-12-20 15:00:00","session_state":"盘后收盘"}`,
+			},
+		},
+		now: func() time.Time { return time.Date(2027, 1, 2, 11, 0, 0, 0, loc) },
+	}
+	res, err := rTool.Execute(t.Context(), json.RawMessage(`{}`), NewRunState(Request{MasterID: "laiquyouxin"}))
+	if err != nil || !strings.Contains(res.Content, "时效提示") {
+		t.Fatalf("陈旧看板快照应包含时效提示: err=%v content=%s", err, res.Content)
+	}
+	// 4：三日票池结果在数据滞后时应包含 latest_trade_date 与 stale_warning。
+	poolRes, err := poolResult([]string{"sample"}, 1, "2026-12-20", time.Date(2027, 1, 2, 11, 0, 0, 0, loc))
+	if err != nil || !strings.Contains(poolRes.Content, `"latest_trade_date":"2026-12-20"`) || !strings.Contains(poolRes.Content, `"stale_warning"`) {
+		t.Fatalf("陈旧三日票池结果应包含时效元字段: err=%v content=%s", err, poolRes.Content)
 	}
 }

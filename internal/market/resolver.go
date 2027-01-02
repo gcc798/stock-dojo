@@ -21,17 +21,17 @@ func MarketPrefix(code string) string {
 	}
 }
 
-// SearchStock 优先通过同花顺扶摇（若已配置），否则通过东方财富公开建议接口按代码或名称反查真实 A 股信息。
-// SearchStock 按代码或简称查找 A 股标的，扶摇无有效结果时查询东财。
+// SearchStock 已配置扶摇时仅通过扶摇按代码或简称查找 A 股标的；未配置时通过东方财富公开建议接口反查。
 func (c *Client) SearchStock(ctx context.Context, keyword string) ([]StockInfo, error) {
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
 		return nil, nil
 	}
-	if c.HasFuyao() {
-		if hits, err := c.fuyaoSearchStock(ctx, keyword); err == nil && len(hits) > 0 {
-			return hits, nil
+	if c.FuyaoConfigured() {
+		if !c.HasFuyao() {
+			return nil, errors.New("扶摇标的搜索暂不可用")
 		}
+		return c.fuyaoSearchStock(ctx, keyword)
 	}
 	return c.fetchEMStockMatches(ctx, keyword)
 }

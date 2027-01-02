@@ -1,5 +1,6 @@
 {
   "enabled": false,
+  "catchup_on_start": true,
   "master_id": "laiquyouxin",
   "collect_interval_seconds": 180,
   "collect_windows": [

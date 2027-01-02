@@ -32,6 +32,7 @@ type Config struct {
 	FeishuBreaker         utils.BreakerConfig `json:"feishu_breaker"`           // 飞书推送熔断阈值和持续时间
 
 	Enabled                bool     `json:"enabled"`                  // 是否运行后台交易日任务
+	CatchupOnStart         bool     `json:"catchup_on_start"`         // 服务启动或休眠唤醒时是否自动执行有界数据补录
 	MasterID               string   `json:"master_id"`                // 接受定时采集和大师重评的主大师
 	CollectIntervalSeconds int      `json:"collect_interval_seconds"` // 采集窗口内的固定间隔，单位秒
 	CollectWindows         []Window `json:"collect_windows"`          // 允许周期性采集的上海时段
@@ -54,6 +55,7 @@ func LoadConfig(path string) (Config, error) {
 		ModelBreaker:          utils.BreakerConfig{Failures: 2, CooldownSeconds: 300},
 		FeishuBreaker:         utils.BreakerConfig{Failures: 3, CooldownSeconds: 60},
 
+		CatchupOnStart:         true,
 		CollectIntervalSeconds: 180,
 		CollectWindows:         []Window{{Start: "09:30", End: "11:30"}, {Start: "13:00", End: "15:00"}},
 		CollectAt:              []string{"09:26", "15:05"},

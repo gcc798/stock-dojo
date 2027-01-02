@@ -69,7 +69,7 @@ func (s *Service) runWave2Enrich(
 		for _, t := range targets {
 			info := market.StockInfo{Code: t.stock.Code, Market: t.stock.Market, Name: t.stock.Name}
 			if s.Registry != nil {
-				if cached, err := s.Registry.GetRecentBars(ctx, info.Code, 20); err == nil && len(cached) >= 15 {
+				if cached, err := s.Registry.GetRecentBars(ctx, info.Code, 20); err == nil && market.HasFreshDailyCache(cached, tradeDate, isClosed) {
 					continue
 				}
 			}

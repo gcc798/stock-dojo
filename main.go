@@ -86,7 +86,7 @@ func run() error {
 	}
 	if mktCfg.Provider != "free" && mktCfg.FuyaoAPIKey != "" {
 		marketClient.SetFuyaoAPIKey(mktCfg.FuyaoAPIKey)
-		slog.Info("已启用同花顺扶摇官方行情主源", "fallback", "eastmoney+tencent")
+		slog.Info("已启用同花顺扶摇官方行情主源", "quote_fallback", "tencent")
 	}
 	radarSvc := &radar.Service{
 		Masters:       ka.Masters,
@@ -204,7 +204,23 @@ func run() error {
 	if notifier != nil {
 		stopNotifier = notifier.Start(workerCtx)
 	}
-	stopRadarSchedule := jobs.Start(jobConfig, marketClient, poolService.SyncRecentPools)
+	stopRadarSchedule := jobs.Start(jobConfig, marketClient, radarjobs.CatchupDeps{
+		LatestRadarDate: func(ctx context.Context, masterID string) string {
+			rec, err := db.LatestRadarReport(ctx, masterID)
+			if err != nil {
+				return ""
+			}
+			return rec.TradeDate
+		},
+		LatestPoolDate: func(ctx context.Context) string {
+			dates, _, err := db.PoolDates(ctx)
+			if err != nil || len(dates) == 0 {
+				return ""
+			}
+			return dates[0]
+		},
+		SyncPools: poolService.SyncRecentPools,
+	})
 	defer func() {
 		stopRadarSchedule()
 		jobs.Close()

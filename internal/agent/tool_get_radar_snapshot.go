@@ -9,11 +9,13 @@ import (
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
 	"strings"
+	"time"
 )
 
 // RadarSnapshotTool 读取本机 SQLite 中当前大师最新一次实战看板快照（0ms，零外部网络请求），为对话提供全市场大局观上下文。
 type RadarSnapshotTool struct {
 	store knowledge.RadarStore // 已发布看板报告的只读存储接口
+	now   func() time.Time     // 可选上海时钟注入，默认使用当前上海时间
 }
 
 // Name 返回实战看板快照读取工具名称。
@@ -82,6 +84,13 @@ func (t *RadarSnapshotTool) Execute(ctx context.Context, _ json.RawMessage, stat
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "【最新实战看板全景快照（交易日 %s · 采集 %s · %s）】\n", snap.TradeDate, snap.CapturedAt, snap.SessionState)
+	now := market.ShanghaiNow()
+	if t.now != nil {
+		now = t.now()
+	}
+	if warn := snapshotStaleWarning(snap.TradeDate, now); warn != "" {
+		fmt.Fprintf(&b, "时效提示：%s\n", warn)
+	}
 	if len(snap.Indices) > 0 {
 		var parts []string
 		for _, idx := range snap.Indices {
@@ -137,4 +146,26 @@ func (t *RadarSnapshotTool) Execute(ctx context.Context, _ json.RawMessage, stat
 	}
 
 	return ToolResult{Content: b.String()}, nil
+}
+
+// snapshotStaleWarning 判断本地快照交易日是否可能落后于当前时点，并给出防误判提示。
+func snapshotStaleWarning(tradeDate string, now time.Time) string {
+	snapDay, err := time.ParseInLocation(time.DateOnly, strings.TrimSpace(tradeDate), now.Location())
+	if err != nil {
+		return ""
+	}
+	today := now.Format(time.DateOnly)
+	if tradeDate >= today {
+		return ""
+	}
+	todayDay, _ := time.ParseInLocation(time.DateOnly, today, now.Location())
+	calendarGap := int(todayDay.Sub(snapDay).Hours() / 24)
+	isWeekday := now.Weekday() != time.Saturday && now.Weekday() != time.Sunday
+	if isWeekday && now.Format("15:04") >= "09:30" {
+		return fmt.Sprintf("当前数据所属交易日为 %s（早于今日 %s）。若今日已开市，严禁将其当作今日实时盘面下结论；涉及具体个股现价请调用 get_stock_quote 定向核实。", tradeDate, today)
+	}
+	if calendarGap > 3 {
+		return fmt.Sprintf("当前数据所属交易日为 %s（距今已超过 %d 个自然日），可能已滞后于最新交易日，严禁直接当作最新盘面下结论；涉及具体个股现价请调用 get_stock_quote 定向核实。", tradeDate, calendarGap)
+	}
+	return ""
 }

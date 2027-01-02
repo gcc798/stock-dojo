@@ -156,7 +156,7 @@ func (c *Client) fuyaoGet(ctx context.Context, endpointTag, target, pathWithQuer
 			c.mu.Lock()
 			c.fuyaoDailyLimitedDate = today
 			c.mu.Unlock()
-			slog.Warn("同花顺扶摇触发今日额度上限，今日剩余请求自动切回东财/腾讯备源", "req_id", utils.RequestID(ctx))
+			slog.Warn("同花顺扶摇触发今日额度上限，今日剩余扶摇请求已暂停（不回退东财）", "req_id", utils.RequestID(ctx))
 		}
 		limitErr := fmt.Errorf("扶摇限流(HTTP %d code=%d msg=%s)", res.StatusCode, env.Code, msg)
 		c.metrics.Observe(ctx, utils.CallObservation{

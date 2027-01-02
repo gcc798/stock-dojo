@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"stock-dojo/internal/market"
 	"stock-dojo/internal/pools"
 	"stock-dojo/internal/store"
+	"time"
 )
 
 // poolReadTool 读取既有三日票池，查询不会触发同步或外部行情。
 type poolReadTool struct {
-	service *pools.Service // 用于查询三日票池的业务服务
+	service *pools.Service   // 用于查询三日票池的业务服务
+	now     func() time.Time // 可选上海时钟注入，默认使用当前上海时间
 }
 
 func (*poolReadTool) Name() string { return "get_three_day_pool" }
@@ -45,16 +48,24 @@ func (t *poolReadTool) Execute(ctx context.Context, raw json.RawMessage, _ *RunS
 	if args.Board != pools.MainBoards && args.Board != pools.AllBoards {
 		return ToolResult{}, errors.New("板块范围无效")
 	}
+	now := market.ShanghaiNow()
+	if t.now != nil {
+		now = t.now()
+	}
 	options := pools.ReadOptions{Board: args.Board, IncludeST: args.IncludeST}
 	if args.Kind == "" || args.Kind == "overview" || args.Kind == "rolling" {
 		view, err := t.service.ReadOverview(ctx, args.Kind != "rolling", options)
 		if err != nil {
 			return ToolResult{}, err
 		}
+		latestDate := ""
+		if len(view.Dates) > 0 {
+			latestDate = view.Dates[0]
+		}
 		view.Rolling = slices.DeleteFunc(view.Rolling, func(row pools.RollingView) bool { return row.Status != store.PoolActive })
 		total := len(view.Rolling)
 		view.Rolling = view.Rolling[:min(total, 20)]
-		return poolResult(view, total)
+		return poolResult(view, total, latestDate, now)
 	}
 	if args.Date == "" {
 		args.Date = "all"
@@ -66,11 +77,22 @@ func (t *poolReadTool) Execute(ctx context.Context, raw json.RawMessage, _ *RunS
 	if err != nil {
 		return ToolResult{}, err
 	}
-	return poolResult(list[:min(len(list), 20)], len(list))
+	latestDate := ""
+	if len(list) > 0 {
+		latestDate = list[0].TradeDate
+	}
+	return poolResult(list[:min(len(list), 20)], len(list), latestDate, now)
 }
 
-func poolResult(value any, total int) (ToolResult, error) {
-	raw, err := json.Marshal(map[string]any{"items": value, "total_rows": total, "limit": 20})
+func poolResult(value any, total int, latestDate string, now time.Time) (ToolResult, error) {
+	payload := map[string]any{"items": value, "total_rows": total, "limit": 20}
+	if latestDate != "" {
+		payload["latest_trade_date"] = latestDate
+		if warn := snapshotStaleWarning(latestDate, now); warn != "" {
+			payload["stale_warning"] = warn
+		}
+	}
+	raw, err := json.Marshal(payload)
 	if err != nil {
 		return ToolResult{}, err
 	}

@@ -165,18 +165,66 @@ func TestDatedTopicPoolPaginationAndFallback(t *testing.T) {
 		}),
 	})
 	defer restore()
-	result, err := client.FetchTopicPoolsByDate(t.Context(), date)
+
+	ztItems, err := client.FetchTopicPoolByDate(t.Context(), date, "zt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.LimitUpStocks) != 2 || result.LimitUpStocks[0].TopicReason != "题材甲+题材乙" ||
-		len(result.BrokenStocks) != 1 || result.BrokenStocks[0].Turnover != 12.5 || result.BrokenStocks[0].Price != 12.76 {
-		t.Fatalf("分页或备源映射错误: %+v", result)
+	if len(ztItems) != 2 || ztItems[0].TopicReason != "题材甲+题材乙" {
+		t.Fatalf("扶摇历史涨停池分页映射错误: %+v", ztItems)
+	}
+	if _, err := client.FetchTopicPoolByDate(t.Context(), date, "zb"); err == nil {
+		t.Fatal("已配置扶摇时炸板池失败不应回退东财")
 	}
 
 	free := NewClient()
 	free.SetHTTPClientForTest(client.httpClient)
+	zbItems, err := free.FetchTopicPoolByDate(t.Context(), date, "zb")
+	if err != nil || len(zbItems) != 1 || zbItems[0].Turnover != 12.5 || zbItems[0].Price != 12.76 {
+		t.Fatalf("未配置扶摇时东财炸板池映射错误: items=%+v err=%v", zbItems, err)
+	}
 	if _, err := free.FetchTopicPoolByDate(t.Context(), date, "zt"); err == nil {
 		t.Fatal("备源返回错日名单应报错")
+	}
+}
+
+func TestFuyaoConfiguredNeverCallsEastmoneyForSupportedData(t *testing.T) {
+	c := NewClient()
+	c.SetFuyaoAPIKey("test-key")
+	restore := c.SetHTTPClientForTest(&http.Client{
+		Transport: mockRoundTripper(func(req *http.Request) (*http.Response, error) {
+			if strings.Contains(req.URL.Host, "eastmoney.com") {
+				t.Errorf("已配置扶摇时禁止访问东财接口: %s", req.URL)
+				return nil, fmt.Errorf("禁止访问东财: %s", req.URL)
+			}
+			switch req.URL.Path {
+			case "/api/a-share/prices/historical-batch":
+				return jsonResponse(`{"code":0,"data":{"item":[{"thscode":"000795.SZ","item":[{"date_ms":1798646400000,"open_price":10,"high_price":10.5,"low_price":9.8,"close_price":10.2,"volume":10000,"turnover":10200000}]}]}}`), nil
+			case "/api/news/notice/list", "/api/news/stock/timeline-list":
+				return jsonResponse(`{"code":0,"data":{"items":[]}}`), nil
+			default:
+				return &http.Response{StatusCode: http.StatusInternalServerError, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("{}"))}, nil
+			}
+		}),
+	})
+	defer restore()
+
+	stock := StockInfo{Code: "000795", Market: "sz", Name: "英洛华"}
+	bars, hit, err := c.FetchDailyBarsCached(t.Context(), stock, nil, "2027-01-02", true)
+	if err != nil || hit || len(bars) != 1 || bars[0].Close != 10.2 {
+		t.Fatalf("已配置扶摇时单股日 K 应通过扶摇获取: bars=%+v hit=%v err=%v", bars, hit, err)
+	}
+	if _, err := c.FetchTopicPools(t.Context(), "2027-01-02", nil); err == nil {
+		t.Fatalf("扶摇专题池失败时应直接报错而不回退东财")
+	}
+	if _, err := c.SearchStock(t.Context(), "英洛华"); err == nil {
+		t.Fatalf("扶摇标的搜索失败时应直接报错而不回退东财")
+	}
+	if dates := c.FetchPoolTradingDates(t.Context()); len(dates) != 0 {
+		t.Fatalf("扶摇交易日历失败时应返回空而不回退东财: %+v", dates)
+	}
+	lhb, news := c.FetchAuxContext(t.Context(), stock)
+	if len(lhb) != 0 || len(news) != 0 {
+		t.Fatalf("扶摇龙虎榜失败或资讯为空时不应回退东财: lhb=%+v news=%+v", lhb, news)
 	}
 }

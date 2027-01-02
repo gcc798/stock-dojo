@@ -121,11 +121,7 @@ func (c *Client) quoteChunk(ctx context.Context, codes []string, enrich bool) ([
 			}
 		}
 	}
-	// 3：已配置扶摇时由东财补齐腾讯仍未返回的价格。
-	if preferTencent {
-		missing = slices.DeleteFunc(missing, func(code string) bool { return quotes[code].Price > 0 })
-		c.addEMQuotes(ctx, missing, quotes)
-	}
+	// 3：已配置扶摇时仅允许扶摇与腾讯补齐，不再回退不稳定的东财批量报价。
 	if len(quotes) == 0 {
 		return nil, errors.New("未获取有效批量报价")
 	}
