@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ShieldCheck } from "lucide-react";
-import { Response, validAnswer, record, type Answer } from "./response";
+import { Response, validAnswer, record, type Answer } from "./ResponseView";
 
 type Strategy = {
   id: string;

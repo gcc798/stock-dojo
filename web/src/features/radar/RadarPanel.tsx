@@ -1745,7 +1745,7 @@ function RadarPanelInner({
                   </p>
                 )}
                 {c.verdict.guardrail_reason && (
-                  <p className="radar-verdict-risk" style={{ color: "var(--warn, #d97706)" }}>
+                  <p className="radar-verdict-risk radar-guardrail-warn">
                     护栏修正：{c.verdict.guardrail_reason}
                   </p>
                 )}
@@ -1755,22 +1755,22 @@ function RadarPanelInner({
               </div>
             )}
             {c.explanations && ((c.explanations.why_selected?.length ?? 0) > 0 || (c.explanations.why_now?.length ?? 0) > 0) && (
-              <div style={{ marginTop: "8px", padding: "8px 10px", borderRadius: "6px", background: "var(--panel-subtle, rgba(148,163,184,0.08))", fontSize: "12px", display: "flex", flexDirection: "column", gap: "4px" }}>
+              <div className="radar-explanations-box">
                 {c.explanations.why_selected && c.explanations.why_selected.length > 0 && (
-                  <div>
-                    <strong style={{ marginRight: "6px" }}>入选依据：</strong>
+                  <div className="radar-explanation-row">
+                    <strong>入选依据：</strong>
                     {c.explanations.why_selected.slice(0, 2).map((item, idx) => (
-                      <span key={idx} style={{ marginRight: "8px" }}>
+                      <span key={idx} className="radar-explanation-item">
                         [{item.quality === "observed" ? "客观" : "推演"}] {item.text}
                       </span>
                     ))}
                   </div>
                 )}
                 {c.explanations.why_now && c.explanations.why_now.length > 0 && (
-                  <div>
-                    <strong style={{ marginRight: "6px" }}>当下催化：</strong>
+                  <div className="radar-explanation-row">
+                    <strong>当下催化：</strong>
                     {c.explanations.why_now.slice(0, 2).map((item, idx) => (
-                      <span key={idx} style={{ marginRight: "8px" }}>
+                      <span key={idx} className="radar-explanation-item">
                         [{item.quality === "observed" ? "客观" : item.quality === "inferred" ? "推演" : "待证"}] {item.text}
                       </span>
                     ))}

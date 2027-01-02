@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MarketHealthPanel, OutcomesPanel } from "./OutcomesAndHealth";
+import { MarketHealthPanel } from "./MarketHealthPanel";
+import { OutcomesPanel } from "./OutcomesPanel";
 import {
   Activity,
   AlertTriangle,

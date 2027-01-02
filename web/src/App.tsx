@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createRoot } from "react-dom/client";
 import {
   Activity,
   ArrowLeft,
@@ -26,15 +25,15 @@ import {
   Users,
   X,
 } from "lucide-react";
-import "./style.css";
 
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import {
   RadarPanel,
   type LinkedStockSession,
   type RadarDiscussPayload,
-} from "./Radar";
-import { ObservabilityPanel } from "./Observability";
-import { ThreeDayPoolPanel, loadPoolCount, type PoolBoardScope } from "./ThreeDayPool";
+} from "./features/radar/RadarPanel";
+import { ObservabilityPanel } from "./features/observability/ObservabilityPanel";
+import { ThreeDayPoolPanel, loadPoolCount, type PoolBoardScope } from "./features/pools/ThreeDayPoolPanel";
 
 import {
   Response,
@@ -46,7 +45,7 @@ import {
   type Answer,
   type MarketSnapshot,
   type Source,
-} from "./response";
+} from "./features/chat/ResponseView";
 
 type Turn = { question: string; answer: Answer };
 type MasterInfo = {
@@ -223,7 +222,7 @@ function buildObjectiveHandover(market: MarketSnapshot | null | undefined): stri
   return parts.join("\n");
 }
 
-function App() {
+export function App() {
   const [masters, setMasters] = useState<MasterInfo[]>([]);
   const [activeMaster, setActiveMaster] = useState(() => {
     try {
@@ -278,6 +277,44 @@ function App() {
     return () => controller.abort();
   }, [poolBoardScope]);
   const [showObs, setShowObs] = useState(false);
+
+  // 轻量 URL Hash 路由同步：刷新自动保持当前视图模块（#/radar / #/pools / #/observability / #/memory / #/library / #/chat）。
+  useEffect(() => {
+    const syncFromHash = () => {
+      const h = window.location.hash.replace(/^#\/?/, "").toLowerCase();
+      if (h === "radar") {
+        setShowRadar(true); setShowPools(false); setShowObs(false); setShowMemory(false); setLibrary(false);
+      } else if (h === "pools") {
+        setShowRadar(false); setShowPools(true); setShowObs(false); setShowMemory(false); setLibrary(false);
+      } else if (h === "observability" || h === "obs") {
+        setShowRadar(false); setShowPools(false); setShowObs(true); setShowMemory(false); setLibrary(false);
+      } else if (h === "memory") {
+        setShowRadar(false); setShowPools(false); setShowObs(false); setShowMemory(true); setLibrary(false);
+      } else if (h === "library") {
+        setShowRadar(false); setShowPools(false); setShowObs(false); setShowMemory(false); setLibrary(true);
+      }
+    };
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+  }, []);
+
+  useEffect(() => {
+    const target = showRadar
+      ? "#/radar"
+      : showPools
+        ? "#/pools"
+        : showObs
+          ? "#/observability"
+          : showMemory
+            ? "#/memory"
+            : library
+              ? "#/library"
+              : "#/chat";
+    if (window.location.hash !== target) {
+      window.history.replaceState(null, "", target);
+    }
+  }, [showRadar, showPools, showObs, showMemory, library]);
   const [obsBadge, setObsBadge] = useState<{ today: number; errors: number }>({
     today: 0,
     errors: 0,
@@ -1650,34 +1687,40 @@ function App() {
         <div className="scroll" ref={scrollRef} onScroll={handleScroll}>
           <div className={`page ${showRadar || showPools ? "radar-wide" : ""} ${showObs ? "obs-wide" : ""}`}>
             {showRadar ? (
-              <RadarPanel
-                masterId={currentMaster.id}
-                masterName={currentMaster.name}
-                linkedSessions={linkedSessionsByStock}
-                focusStock={radarFocus}
-                onDiscussStock={openStockFromRadar}
-              />
+              <ErrorBoundary label="实战看板">
+                <RadarPanel
+                  masterId={currentMaster.id}
+                  masterName={currentMaster.name}
+                  linkedSessions={linkedSessionsByStock}
+                  focusStock={radarFocus}
+                  onDiscussStock={openStockFromRadar}
+                />
+              </ErrorBoundary>
             ) : showPools ? (
-              <ThreeDayPoolPanel
-                masterId={currentMaster.id}
-                boardScope={poolBoardScope}
-                onBoardScopeChange={changePoolBoardScope}
-                onDiscussStock={openStockFromRadar}
-                onActiveCount={setPoolCount}
-              />
+              <ErrorBoundary label="三日票池">
+                <ThreeDayPoolPanel
+                  masterId={currentMaster.id}
+                  boardScope={poolBoardScope}
+                  onBoardScopeChange={changePoolBoardScope}
+                  onDiscussStock={openStockFromRadar}
+                  onActiveCount={setPoolCount}
+                />
+              </ErrorBoundary>
             ) : showObs ? (
-              <ObservabilityPanel
-                masterId={currentMaster.id}
-                masterName={currentMaster.name}
-                onOpenChat={(chatId) => switchChat(chatId, false, false, false, false)}
-                onStatsUpdated={(today, errors) =>
-                  setObsBadge((prev) =>
-                    prev.today === today && prev.errors === errors
-                      ? prev
-                      : { today, errors },
-                  )
-                }
-              />
+              <ErrorBoundary label="系统观测台">
+                <ObservabilityPanel
+                  masterId={currentMaster.id}
+                  masterName={currentMaster.name}
+                  onOpenChat={(chatId) => switchChat(chatId, false, false, false, false)}
+                  onStatsUpdated={(today, errors) =>
+                    setObsBadge((prev) =>
+                      prev.today === today && prev.errors === errors
+                        ? prev
+                        : { today, errors },
+                    )
+                  }
+                />
+              </ErrorBoundary>
             ) : showMemory ? (
               <section className="library memory-panel">
                 <h1>跨会话长期记忆</h1>
@@ -2124,6 +2167,3 @@ function App() {
     </div>
   );
 }
-
-const root = document.getElementById("root");
-if (root) createRoot(root).render(<App />);

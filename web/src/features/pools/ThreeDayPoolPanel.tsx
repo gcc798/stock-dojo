@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Info, Layers, RefreshCw, Search, Sparkles, X } from "lucide-react";
-import type { RadarDiscussPayload } from "./Radar";
-import { record } from "./response";
+import type { RadarDiscussPayload } from "../radar/RadarPanel";
+import { record } from "../chat/ResponseView";
 
 const poolLabels = { zt: "涨停", zb: "炸板", db: "断板" } as const;
 const aiLabels = { keep: "保留", watch: "待确认", eliminate: "建议淘汰" } as const;
