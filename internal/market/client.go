@@ -2,6 +2,8 @@ package market
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"sync"
 
@@ -38,6 +40,7 @@ type Client struct {
 	anomalyCache          map[string]cachedAnomaly                                             // 股票代码 -> 当日异动解读短周期缓存（45 秒）
 	intradayCache         map[string]cachedIntraday                                            // 股票代码 -> 当日分时短周期缓存（55 秒，防止高频自刷触发反爬）
 	tradingDates          *cachedTradingDates                                                  // 交易所交易日历内存缓存（6 小时）
+	tdx                   *tdxClient                                                           // 通达信 TCP 免费行情客户端（按需初始化）
 }
 
 // NewClient 创建带超时控制、内存缓存、并发池与耗时可观测能力的行情客户端。
@@ -68,9 +71,23 @@ func (c *Client) HTTPPool() *utils.Pool {
 	return c.httpPool
 }
 
-// SetHTTPClientForTest 允许跨包单元测试注入自定义 HTTP 客户端，并返回恢复函数。
+// SetHTTPClientForTest 允许跨包单元测试注入自定义 HTTP 客户端，同时隔离通达信真实 TCP 外呼，并返回恢复函数。
 func (c *Client) SetHTTPClientForTest(client *http.Client) func() {
 	prev := c.httpClient
 	c.httpClient = client
-	return func() { c.httpClient = prev }
+	c.mu.Lock()
+	prevTDX := c.tdx
+	c.tdx = &tdxClient{
+		hosts: []string{"test-offline"},
+		dial: func(context.Context, string) (net.Conn, error) {
+			return nil, errors.New("测试模式已隔离通达信外网 TCP")
+		},
+	}
+	c.mu.Unlock()
+	return func() {
+		c.httpClient = prev
+		c.mu.Lock()
+		c.tdx = prevTDX
+		c.mu.Unlock()
+	}
 }

@@ -189,6 +189,41 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 		}
 	}
 
+	provenance := map[string]DataProvenance{
+		"quote": {
+			Source:       quote.Source,
+			Quality:      QualityOK,
+			AsOf:         quote.SourceAt,
+			ReceivedAt:   quote.ReceivedAt,
+			TradeDate:    quote.TradeDate,
+			SessionPhase: state,
+		},
+	}
+	if intraday != nil {
+		provenance["intraday"] = DataProvenance{
+			Source:       intraday.Source,
+			Quality:      QualityOK,
+			ReceivedAt:   now,
+			TradeDate:    intraday.TradeDate,
+			SessionPhase: state,
+			Granularity:  fmt.Sprintf("%dm", intraday.IntervalMinutes),
+		}
+	}
+	if len(bars) > 0 {
+		barSource := "tencent"
+		if c.FuyaoConfigured() {
+			barSource = "fuyao"
+		}
+		provenance["daily_bars"] = DataProvenance{
+			Source:       barSource,
+			Quality:      QualityOK,
+			ReceivedAt:   now,
+			TradeDate:    bars[len(bars)-1].TradeDate,
+			SessionPhase: state,
+			Granularity:  "1d",
+		}
+	}
+
 	snap := &StockSnapshot{
 		CapturedAt:   now.Format("2006-01-02 15:04"),
 		SessionState: state,
@@ -202,7 +237,8 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 		DragonTiger:  lhb,
 		News:         news,
 		Missing:      missing,
-		SourceNote:   "东方财富/腾讯免费公开行情（本地短缓存，不构成投资建议）",
+		Provenance:   provenance,
+		SourceNote:   "多源实时/公开行情（扶摇/通达信/腾讯/新浪/巨潮，本地短缓存，不构成投资建议）",
 	}
 	snap.Features = ExtractFeatures(snap)
 

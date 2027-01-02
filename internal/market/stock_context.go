@@ -13,7 +13,7 @@ func (c *Client) fetchDragonTiger(ctx context.Context, code string) ([]DragonTig
 		}
 		return c.fuyaoFetchDragonTiger(ctx, code)
 	}
-	return c.fetchEMDragonTiger(ctx, code)
+	return nil, nil
 }
 
 func (c *Client) fetchNews(ctx context.Context, stock StockInfo) ([]NewsItem, error) {
@@ -23,7 +23,7 @@ func (c *Client) fetchNews(ctx context.Context, stock StockInfo) ([]NewsItem, er
 		}
 		return c.fuyaoFetchNews(ctx, stock)
 	}
-	return c.fetchEMNews(ctx, stock)
+	return c.fetchCninfoNotices(ctx, stock)
 }
 
 // FetchAuxContext 为大师深度研判并发补拉单只股票的近期龙虎榜与公告资讯（允许部分缺失）。

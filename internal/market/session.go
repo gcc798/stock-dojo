@@ -51,7 +51,7 @@ func formatCompactDate(raw string) string {
 	return raw
 }
 
-// FetchPoolTradingDates 已配置扶摇时仅读取扶摇交易所日历，未配置时以东财指数日 K 日期作为备源。
+// FetchPoolTradingDates 已配置扶摇时读取扶摇交易所日历，未配置时以腾讯上证指数前复权日 K 日期序列作为权威免费备源。
 func (c *Client) FetchPoolTradingDates(ctx context.Context) []string {
 	if c.FuyaoConfigured() {
 		if !c.HasFuyao() {
@@ -59,7 +59,7 @@ func (c *Client) FetchPoolTradingDates(ctx context.Context) []string {
 		}
 		return c.fuyaoTradingDates(ctx)
 	}
-	bars, err := c.fetchEMKlines(ctx, StockInfo{Code: "000001", Market: "sh"}, 120)
+	bars, err := c.FetchTencentKlines(ctx, StockInfo{Code: "000001", Market: "sh"}, PeriodDay, 120)
 	if err != nil {
 		return nil
 	}

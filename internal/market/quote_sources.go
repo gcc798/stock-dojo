@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"stock-dojo/internal/utils"
@@ -12,13 +11,10 @@ import (
 
 const batchQuoteChunkSize = 50 // 单次批量报价接口最多合并的股票数量
 
-// fetchSnapshotQuote 保留个股快照在仅使用免费源时的东财单股兜底。
+// fetchSnapshotQuote 复用共享报价链路，全面去东财后由扶摇、腾讯、新浪快照按分工提供。
 func (c *Client) fetchSnapshotQuote(ctx context.Context, stock StockInfo) (LiveQuote, string, error) {
 	quotes, err := c.QueryQuotes(ctx, []string{stock.Code}, true)
 	quote := quotes[stock.Code]
-	if quote.Price <= 0 && !c.FuyaoConfigured() {
-		return c.fetchEMQuote(ctx, stock)
-	}
 	return quote.LiveQuote(), quote.Industry, err
 }
 
@@ -72,11 +68,10 @@ func (c *Client) fetchBatchQuotes(ctx context.Context, codes []string, enrich bo
 	return out, nil
 }
 
-// quoteChunk 按标的选择报价来源，必要时用同日腾讯行情补齐指标。
+// quoteChunk 按标的选择报价来源：扶摇优先，纯免费模式下由腾讯与新浪快照双活，并同日补齐换手/量比/PE/市值与五档盘口。
 func (c *Client) quoteChunk(ctx context.Context, codes []string, enrich bool) ([]PoolStock, error) {
 	quotes := make(map[string]PoolStock, len(codes))
 	// 1：扶摇可用时优先使用其批量快照，剔除明显过期或超前的报价。
-	preferTencent := c.FuyaoConfigured()
 	if c.HasFuyao() {
 		if primary, err := c.fuyaoFetchBatchQuotes(ctx, codes); err == nil {
 			quotes = primary
@@ -89,21 +84,14 @@ func (c *Client) quoteChunk(ctx context.Context, codes []string, enrich bool) ([
 			}
 		}
 	}
-	// 2：根据缺失标的和指标确定备源；未配置扶摇时保持东财优先。
+
+	// 2：用腾讯批量接口补齐缺失标的以及换手/量比/PE/市值。
 	var tencentCodes []string
-	var missing []string
 	for _, code := range codes {
 		q, ok := quotes[code]
-		if !ok {
-			missing = append(missing, code)
-		}
 		if !ok || enrich && (q.Turnover == 0 || q.VolumeRatio == 0 || q.PE == 0 || q.MarketCapYi == 0) {
 			tencentCodes = append(tencentCodes, code)
 		}
-	}
-	if !preferTencent && len(missing) > 0 {
-		c.addEMQuotes(ctx, missing, quotes)
-		tencentCodes = slices.DeleteFunc(tencentCodes, func(code string) bool { return quotes[code].Price > 0 })
 	}
 	if len(tencentCodes) > 0 {
 		if items, err := c.fetchTencentBatchQuotes(ctx, tencentCodes); err == nil {
@@ -121,7 +109,24 @@ func (c *Client) quoteChunk(ctx context.Context, codes []string, enrich bool) ([
 			}
 		}
 	}
-	// 3：已配置扶摇时仅允许扶摇与腾讯补齐，不再回退不稳定的东财批量报价。
+
+	// 3：若仍有缺失标的，使用新浪批量快照双活兜底（并带五档委比/封单额）。
+	var sinaCodes []string
+	for _, code := range codes {
+		if q, ok := quotes[code]; !ok || q.Price <= 0 {
+			sinaCodes = append(sinaCodes, code)
+		}
+	}
+	if len(sinaCodes) > 0 {
+		if items, err := c.fetchSinaBatchQuotes(ctx, sinaCodes); err == nil {
+			for _, item := range items {
+				if _, ok := quotes[item.Code]; !ok || quotes[item.Code].Price <= 0 {
+					quotes[item.Code] = item
+				}
+			}
+		}
+	}
+
 	if len(quotes) == 0 {
 		return nil, errors.New("未获取有效批量报价")
 	}
@@ -133,17 +138,6 @@ func (c *Client) quoteChunk(ctx context.Context, codes []string, enrich bool) ([
 		out = append(out, q)
 	}
 	return out, nil
-}
-
-func (c *Client) addEMQuotes(ctx context.Context, codes []string, out map[string]PoolStock) {
-	if len(codes) == 0 {
-		return
-	}
-	if items, err := c.fetchEMBatchQuotes(ctx, codes); err == nil {
-		for _, item := range items {
-			out[item.Code] = item
-		}
-	}
 }
 
 func fillQuoteMetrics(q *PoolStock, aux PoolStock) {

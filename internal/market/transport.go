@@ -28,8 +28,12 @@ func inferProvider(rawURL string) string {
 		return "tencent"
 	case strings.Contains(rawURL, "sina.cn") || strings.Contains(rawURL, "sinajs.cn"):
 		return "sina"
-	case strings.Contains(rawURL, "eastmoney.com"):
-		return "eastmoney"
+	case strings.Contains(rawURL, "cninfo.com.cn"):
+		return "cninfo"
+	case strings.Contains(rawURL, "cls.cn"):
+		return "cls"
+	case strings.Contains(rawURL, "yahoo.com"):
+		return "yahoo"
 	default:
 		return "external"
 	}
@@ -38,7 +42,7 @@ func inferProvider(rawURL string) string {
 // SetPublicSourceLimits 在服务启动时为公开备源设置独立的请求节奏。
 func (c *Client) SetPublicSourceLimits(workers int, gap time.Duration) {
 	c.publicSourcePools = make(map[string]*utils.Pool)
-	for _, source := range []string{"tencent", "eastmoney", "sina"} {
+	for _, source := range []string{"tencent", "sina", "cninfo", "cls", "yahoo"} {
 		c.publicSourcePools[source] = utils.NewRateLimitedPool(workers, gap)
 	}
 }
@@ -77,12 +81,11 @@ func (c *Client) observedGet(ctx context.Context, provider, endpoint, target, ra
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36")
-	if strings.Contains(rawURL, "eastmoney.com") {
-		req.Header.Set("Referer", "https://quote.eastmoney.com/")
+	if strings.Contains(rawURL, "sinajs.cn") || strings.Contains(rawURL, "sina.cn") {
+		req.Header.Set("Referer", "https://finance.sina.com.cn/")
 	}
-	// 东财历史/分时节点（push2his）对长连接复用风控严格，关闭 Keep-Alive 降低 EOF 概率。
-	if strings.Contains(rawURL, "push2his.eastmoney.com") {
-		req.Close = true
+	if strings.Contains(rawURL, "cninfo.com.cn") {
+		req.Header.Set("Referer", "https://www.cninfo.com.cn/")
 	}
 
 	finish, err := c.breakers[provider].Begin(time.Now())
@@ -133,7 +136,7 @@ func (c *Client) observedGet(ctx context.Context, provider, endpoint, target, ra
 // SetBreakerConfig 在服务启动阶段按行情源配置独立熔断器。
 func (c *Client) SetBreakerConfig(config utils.BreakerConfig) {
 	c.breakers = make(map[string]*utils.Breaker)
-	for _, provider := range []string{"fuyao", "eastmoney", "tencent", "sina"} {
+	for _, provider := range []string{"fuyao", "tdx", "tencent", "sina", "cninfo", "cls", "yahoo"} {
 		c.breakers[provider] = &utils.Breaker{Config: config}
 	}
 }

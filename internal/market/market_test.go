@@ -66,12 +66,10 @@ func TestScannerBatchQuotesSectorsAndIntradayVWAP(t *testing.T) {
 		Transport: mockRoundTripper(func(req *http.Request) (*http.Response, error) {
 			u := req.URL.String()
 			switch {
-			case strings.Contains(u, "ulist.np/get"):
-				return jsonResponse(`{"data":{"diff":[{"f2":25.5,"f3":5.2,"f6":1250000000,"f8":6.8,"f9":28.4,"f10":1.8,"f12":"300059","f13":0,"f14":"东方财富","f15":26.1,"f16":24.3,"f17":24.5,"f18":24.24,"f21":320000000000,"f62":150000000,"f100":"证券"}]}}`), nil
-			case strings.Contains(u, "clist/get") && strings.Contains(u, "m:90+t:3"):
-				return jsonResponse(`{"data":{"diff":[{"f12":"BK001","f14":"昨日涨停","f3":4.5,"f62":100000000,"f128":"干扰股","f140":"000001","f136":10.0},{"f12":"BK002","f14":"人形机器人","f3":3.8,"f62":3500000000,"f128":"中大力德","f140":"002896","f136":10.01}]}}`), nil
-			case strings.Contains(u, "trends2/get"):
-				return jsonResponse(`{"data":{"preClose":10.0,"trends":["2026-12-29 09:30,10.2,10.3,10.35,10.15,1000,1030000,10.25","2026-12-29 09:31,10.3,10.6,10.65,10.3,1500,1580000,10.40"]}}`), nil
+			case strings.Contains(u, "qt.gtimg.cn/q=sz300059"):
+				return jsonResponse(`v_sz300059="51~东方财富~300059~25.5~24.24~24.5~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~20261229150000~0~5.2~26.1~24.3~0~0~125000~6.8~28.4~0~0~0~0~320.0~0~0~0~0~1.8";`), nil
+			case strings.Contains(u, "web.ifzq.gtimg.cn/appstock/app/minute/query"):
+				return jsonResponse(`{"code":0,"data":{"sz002896":{"data":{"date":"20261229","data":["0930 10.30 1000 1025000.00","0931 10.60 2500 2600000.00"]},"qt":{"sz002896":["51","中大力德","002896","10.60","10.00"]}}}}`), nil
 			default:
 				return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(""))}, nil
 			}
@@ -81,13 +79,8 @@ func TestScannerBatchQuotesSectorsAndIntradayVWAP(t *testing.T) {
 
 	ctx := utils.WithRequestID(t.Context(), "r-mkt")
 	quotes, err := c.FetchBatchQuotes(ctx, []string{"300059"})
-	if err != nil || len(quotes) != 1 || quotes["300059"].AmountYi != 12.5 || quotes["300059"].MainFlowWan != 15000 {
+	if err != nil || len(quotes) != 1 || quotes["300059"].AmountYi != 12.5 {
 		t.Fatalf("批量报价解析异常: quotes=%+v err=%v", quotes, err)
-	}
-
-	sectors, err := c.FetchHotSectors(ctx, "concept", 5)
-	if err != nil || len(sectors) != 1 || sectors[0].Name != "人形机器人" {
-		t.Fatalf("热门板块过滤或解析异常: sectors=%+v err=%v", sectors, err)
 	}
 
 	summary, points, err := c.FetchIntradaySeries(ctx, StockInfo{Code: "002896", Market: "sz", Name: "中大力德"}, 10.0, 2.0)
@@ -96,7 +89,7 @@ func TestScannerBatchQuotesSectorsAndIntradayVWAP(t *testing.T) {
 	}
 
 	metrics := c.Metrics().Snapshot()
-	if len(metrics) < 3 {
+	if len(metrics) < 2 {
 		t.Fatalf("第三方接口耗时观测未记录全部接口: %+v", metrics)
 	}
 }
@@ -111,18 +104,8 @@ func TestTopicPoolsNumericFBTAndTencentGBKFallback(t *testing.T) {
 			switch {
 			case strings.Contains(u, "sh000001"):
 				return jsonResponse(`v_sh000001="1~index~000001~3562.50~3553.60~3555.00~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~20260420150000~0~0.25~3570~3540~0~0~52820000~0~0~0~0~0~0~0~0~0~0~0~1.0";`), nil
-			case strings.Contains(u, "ulist.np/get"):
-				return &http.Response{StatusCode: http.StatusTooManyRequests, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(""))}, nil
 			case strings.Contains(u, "qt.gtimg.cn/q=sz000521"):
 				return jsonResponse(gbkLine), nil
-			case strings.Contains(u, "getTopicZTPool"):
-				return jsonResponse(`{"data":{"tc":62,"pool":[{"c":"002212","m":0,"n":"天融信","p":10250,"zdp":9.98,"amount":2280000000,"ltsz":11000000000,"turnoverratio":19.8,"fund":150000000,"fbt":93512,"lbc":2,"zbc":0,"hybk":"软件开发"}]}}`), nil
-			case strings.Contains(u, "getTopicZBPool"):
-				return jsonResponse(`{"data":{"tc":11,"pool":[{"c":"300546","m":0,"n":"雄帝科技","p":18810,"zdp":7.92,"amount":560000000,"ltsz":3000000000,"turnoverratio":22.1,"fund":"-","fbt":130210,"lbc":0,"zbc":2,"hybk":"计算机设备"}]}}`), nil
-			case strings.Contains(u, "getTopicDTPool"):
-				return jsonResponse(`{"data":{"tc":4}}`), nil
-			case strings.Contains(u, "getTopicQSPool"):
-				return jsonResponse(`{"data":{"pool":[]}}`), nil
 			default:
 				return jsonResponse(`{}`), nil
 			}
@@ -138,11 +121,6 @@ func TestTopicPoolsNumericFBTAndTencentGBKFallback(t *testing.T) {
 	quotes, err := c.FetchBatchQuotes(t.Context(), []string{"000521"})
 	if err != nil || len(quotes) != 1 || quotes["000521"].Price != 4.42 || quotes["000521"].Name != "" {
 		t.Fatalf("腾讯备源 GBK 名称未正确过滤防乱码: quotes=%+v err=%v", quotes, err)
-	}
-
-	pools, err := c.FetchTopicPools(t.Context(), realDate, nil)
-	if err != nil || pools.Breadth == nil || pools.Breadth.LimitUpCount != 62 || pools.Breadth.BrokenBoardCount != 11 || pools.LimitUpStocks[0].FirstSealTime != "09:35:12" {
-		t.Fatalf("涨停/炸板池数字型 fbt 解析异常: pools=%+v err=%v", pools, err)
 	}
 }
 

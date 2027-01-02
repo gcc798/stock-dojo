@@ -55,14 +55,17 @@ func (c *Client) fetchMarketBreadth(ctx context.Context, tradeDate string, indic
 		return bundle.Breadth, nil
 	}
 
-	b, err := c.fetchEMMarketBreadth(ctx, dateCompact, tradeDate, indices)
+	bundle, err := c.tdxFetchAllMarketTopicPools(ctx, tradeDate, indices)
 	if err != nil {
 		return nil, err
 	}
+	if bundle == nil || bundle.Breadth == nil {
+		return nil, errors.New("纯免费模式全市场情绪统计为空")
+	}
 	c.mu.Lock()
-	c.breadCache[dateCompact] = cachedBreadth{breadth: b, expiresAt: now.Add(60 * time.Second)}
+	c.breadCache[dateCompact] = cachedBreadth{breadth: bundle.Breadth, expiresAt: now.Add(60 * time.Second)}
 	c.mu.Unlock()
-	return b, nil
+	return bundle.Breadth, nil
 }
 
 // TopicPoolBundle 聚合当日全市场情绪统计以及涨停、炸板、强势股完整名单，供看板初筛复用。
@@ -73,7 +76,7 @@ type TopicPoolBundle struct {
 	StrongStocks  []PoolStock    // 当日强势股/近期连板活跃池标的列表
 }
 
-// FetchTopicPools 已配置扶摇时仅调用同花顺扶摇官方涨停/炸板/跌停与统计接口，未配置时使用东财公开专题池。
+// FetchTopicPools 配置扶摇时调用扶摇官方涨停/炸板/跌停与统计接口；纯免费模式由通达信 TCP 全市场快照精准自算。
 func (c *Client) FetchTopicPools(ctx context.Context, tradeDate string, indices []IndexQuote) (*TopicPoolBundle, error) {
 	if c.FuyaoConfigured() {
 		if !c.HasFuyao() {
@@ -88,7 +91,7 @@ func (c *Client) FetchTopicPools(ctx context.Context, tradeDate string, indices 
 		}
 		return bundle, nil
 	}
-	return c.fetchEMTopicPools(ctx, tradeDate, indices)
+	return c.tdxFetchAllMarketTopicPools(ctx, tradeDate, indices)
 }
 
 // FetchTopicPoolsByDate 并行查询指定交易日的完整涨停池和炸板池，任一名单失败则返回错误。
@@ -133,10 +136,7 @@ func (c *Client) FetchTopicPoolByDate(ctx context.Context, date, kind string) ([
 			return nil, fmt.Errorf("%s %s 名单暂不可用", date, kind)
 		}
 	} else {
-		items, err = c.fetchEMDatedTopicPool(ctx, day, kind)
-		if err != nil {
-			return nil, fmt.Errorf("%s %s 名单暂不可用", date, kind)
-		}
+		return nil, fmt.Errorf("%s %s 名单需配置扶摇或全市场收盘快照", date, kind)
 	}
 	ttl := 25 * time.Second
 	c.mu.Lock()

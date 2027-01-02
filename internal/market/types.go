@@ -126,20 +126,21 @@ type NewsItem struct {
 
 // StockSnapshot 是完整的多维盘面快照，用于知识库联动、第一人称推演和前端折叠核验。
 type StockSnapshot struct {
-	CapturedAt   string            `json:"captured_at"`            // 快照采集时间（上海时间 YYYY-MM-DD HH:MM）
-	SessionState string            `json:"session_state"`          // 交易时段状态：集合竞价 / 盘中实时 / 午间休市 / 盘后收盘
-	Stock        StockInfo         `json:"stock"`                  // 个股基础代码与静态画像
-	Quote        LiveQuote         `json:"quote"`                  // 个股当日实时或收盘行情
-	Intraday     *IntradaySummary  `json:"intraday,omitempty"`     // 当日分时节奏摘要（可选）
-	RecentBars   []DailyBar        `json:"recent_bars,omitempty"`  // 近 20 个交易日 K 线序列
-	Indices      []IndexQuote      `json:"indices,omitempty"`      // 主要宽基指数当日表现
-	Breadth      *MarketBreadth    `json:"breadth,omitempty"`      // 全市场涨停/炸板/连板情绪池（可选）
-	Sectors      []SectorQuote     `json:"sectors,omitempty"`      // 所属行业与概念板块当日表现
-	DragonTiger  []DragonTigerItem `json:"dragon_tiger,omitempty"` // 近期龙虎榜记录
-	News         []NewsItem        `json:"news,omitempty"`         // 近期公告与资讯催化
-	Features     []string          `json:"features,omitempty"`     // 自动提炼的盘面特征标签（供联动检索知识库）
-	Missing      []string          `json:"missing,omitempty"`      // 本次拉取缺失的数据维度清单（严禁模型编造）
-	SourceNote   string            `json:"source_note"`            // 行情数据来源与免责声明
+	CapturedAt   string                    `json:"captured_at"`            // 快照采集时间（上海时间 YYYY-MM-DD HH:MM）
+	SessionState string                    `json:"session_state"`          // 交易时段状态：集合竞价 / 盘中实时 / 午间休市 / 盘后收盘
+	Stock        StockInfo                 `json:"stock"`                  // 个股基础代码与静态画像
+	Quote        LiveQuote                 `json:"quote"`                  // 个股当日实时或收盘行情
+	Intraday     *IntradaySummary          `json:"intraday,omitempty"`     // 当日分时节奏摘要（可选）
+	RecentBars   []DailyBar                `json:"recent_bars,omitempty"`  // 近 20 个交易日 K 线序列
+	Indices      []IndexQuote              `json:"indices,omitempty"`      // 主要宽基指数当日表现
+	Breadth      *MarketBreadth            `json:"breadth,omitempty"`      // 全市场涨停/炸板/连板情绪池（可选）
+	Sectors      []SectorQuote             `json:"sectors,omitempty"`      // 所属行业与概念板块当日表现
+	DragonTiger  []DragonTigerItem         `json:"dragon_tiger,omitempty"` // 近期龙虎榜记录
+	News         []NewsItem                `json:"news,omitempty"`         // 近期公告与资讯催化
+	Features     []string                  `json:"features,omitempty"`     // 自动提炼的盘面特征标签（供联动检索知识库）
+	Missing      []string                  `json:"missing,omitempty"`      // 本次拉取缺失的数据维度清单（严禁模型编造）
+	Provenance   map[string]DataProvenance `json:"provenance,omitempty"`   // 各核心数据块的来源、时间与质量溯源元数据
+	SourceNote   string                    `json:"source_note"`            // 行情数据来源与免责声明
 }
 
 // PoolStock 描述从市场级榜单、涨停池或板块前排中召回的单只候选标的实时客观字段。
@@ -152,34 +153,35 @@ type PoolStock struct {
 	BatchTime     bool      `json:"batch_time,omitempty"`     // 源时刻是否为批次时间而非单股成交时点
 	TradeDate     string    `json:"trade_date,omitempty"`     // 经交易日历校准后的行情归属交易日（YYYY-MM-DD）
 
-	Code              string   `json:"code"`                         // 6 位 A 股代码
-	Market            string   `json:"market"`                       // 交易所前缀：sh / sz / bj
-	Name              string   `json:"name"`                         // 股票简称
-	Price             float64  `json:"price"`                        // 最新价（元）
-	PrevClose         float64  `json:"prev_close"`                   // 昨收价（元）
-	Open              float64  `json:"open"`                         // 今开价（元）
-	High              float64  `json:"high"`                         // 日内最高价（元）
-	Low               float64  `json:"low"`                          // 日内最低价（元）
-	PctChg            float64  `json:"pct_chg"`                      // 当日涨跌幅（%）
-	OpenPct           float64  `json:"open_pct"`                     // 开盘涨跌幅（%）
-	Turnover          float64  `json:"turnover"`                     // 当日换手率（%）
-	VolumeRatio       float64  `json:"volume_ratio"`                 // 当日量比
-	AmountYi          float64  `json:"amount_yi"`                    // 当日成交额（亿元）
-	MarketCapYi       float64  `json:"market_cap_yi,omitempty"`      // 流通市值（亿元）
-	PE                float64  `json:"pe,omitempty"`                 // 动态市盈率
-	MainFlowWan       float64  `json:"main_flow_wan,omitempty"`      // 当日主力资金净流入（万元）
-	Industry          string   `json:"industry,omitempty"`           // 所属行业名称
-	SectorName        string   `json:"sector_name,omitempty"`        // 命中的最强题材或行业板块名
-	TopicReason       string   `json:"topic_reason,omitempty"`       // 涨停池提供的完整题材原因
-	ConsecutiveBoards int      `json:"consecutive_boards,omitempty"` // 当前连续涨停板数
-	SealAmountYi      float64  `json:"seal_amount_yi,omitempty"`     // 涨停封板资金（亿元）
-	FirstSealTime     string   `json:"first_seal_time,omitempty"`    // 首次封板时间（HH:MM:SS）
-	BrokenCount       int      `json:"broken_count,omitempty"`       // 当日炸板次数
-	IsST              bool     `json:"is_st,omitempty"`              // 行情源明确标记为风险警示
-	IsLimitUp         bool     `json:"is_limit_up,omitempty"`        // 当前是否封住涨停
-	IsBrokenBoard     bool     `json:"is_broken_board,omitempty"`    // 当前是否处于炸板状态
-	YesterdayLimitUp  bool     `json:"yesterday_limit_up,omitempty"` // 昨日是否涨停（用于接力与溢价观察）
-	Sources           []string `json:"sources,omitempty"`            // 召回来源池标签（如 zt_pool / hot_sectors / watchlist）
+	Code              string   `json:"code"`                          // 6 位 A 股代码
+	Market            string   `json:"market"`                        // 交易所前缀：sh / sz / bj
+	Name              string   `json:"name"`                          // 股票简称
+	Price             float64  `json:"price"`                         // 最新价（元）
+	PrevClose         float64  `json:"prev_close"`                    // 昨收价（元）
+	Open              float64  `json:"open"`                          // 今开价（元）
+	High              float64  `json:"high"`                          // 日内最高价（元）
+	Low               float64  `json:"low"`                           // 日内最低价（元）
+	PctChg            float64  `json:"pct_chg"`                       // 当日涨跌幅（%）
+	OpenPct           float64  `json:"open_pct"`                      // 开盘涨跌幅（%）
+	Turnover          float64  `json:"turnover"`                      // 当日换手率（%）
+	VolumeRatio       float64  `json:"volume_ratio"`                  // 当日量比
+	AmountYi          float64  `json:"amount_yi"`                     // 当日成交额（亿元）
+	MarketCapYi       float64  `json:"market_cap_yi,omitempty"`       // 流通市值（亿元）
+	PE                float64  `json:"pe,omitempty"`                  // 动态市盈率
+	MainFlowWan       float64  `json:"main_flow_wan,omitempty"`       // 当日主力资金净流入（万元）
+	Industry          string   `json:"industry,omitempty"`            // 所属行业名称
+	SectorName        string   `json:"sector_name,omitempty"`         // 命中的最强题材或行业板块名
+	TopicReason       string   `json:"topic_reason,omitempty"`        // 涨停池提供的完整题材原因
+	ConsecutiveBoards int      `json:"consecutive_boards,omitempty"`  // 当前连续涨停板数
+	SealAmountYi      float64  `json:"seal_amount_yi,omitempty"`      // 涨停封板资金（亿元）
+	OrderImbalancePct float64  `json:"order_imbalance_pct,omitempty"` // 五档买卖盘口委比（%，正值代表买盘占优）
+	FirstSealTime     string   `json:"first_seal_time,omitempty"`     // 首次封板时间（HH:MM:SS）
+	BrokenCount       int      `json:"broken_count,omitempty"`        // 当日炸板次数
+	IsST              bool     `json:"is_st,omitempty"`               // 行情源明确标记为风险警示
+	IsLimitUp         bool     `json:"is_limit_up,omitempty"`         // 当前是否封住涨停
+	IsBrokenBoard     bool     `json:"is_broken_board,omitempty"`     // 当前是否处于炸板状态
+	YesterdayLimitUp  bool     `json:"yesterday_limit_up,omitempty"`  // 昨日是否涨停（用于接力与溢价观察）
+	Sources           []string `json:"sources,omitempty"`             // 召回来源池标签（如 zt_pool / hot_sectors / watchlist）
 }
 
 // HasRiskWarning 识别行情源风险标记及股票简称的 ST、*ST、退市整理标记。

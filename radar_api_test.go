@@ -44,24 +44,16 @@ func TestRadarAndWatchlistRoutes(t *testing.T) {
 			u := req.URL.String()
 			body := `{}`
 			switch {
-			case strings.Contains(u, "searchapi.eastmoney.com"):
-				body = `{"QuotationCodeTable":{"Data":[{"Code":"300059","Name":"东方财富","Classify":"AStock","MarketType":"2"}]}}`
-			case strings.Contains(u, "qt.gtimg.cn"):
-				body = `v_sh000001="1~上证指数~000001~3400~3380~3385~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0.59~3410~3375~0~0~50000000~0~0~0~0~0~0~0~0~0~0~0~1.0";`
-			case strings.Contains(u, "getTopicZTPool"):
-				body = `{"data":{"tc":35,"pool":[{"c":"002896","m":0,"n":"中大力德","p":42000,"zdp":10.0,"amount":850000000,"ltsz":6000000000,"turnoverratio":11.2,"fund":110000000,"fbt":"093600","lbc":2,"zbc":0,"hybk":"机器人"}]}}`
-			case strings.Contains(u, "getTopicZBPool"):
-				body = `{"data":{"tc":6,"pool":[]}}`
-			case strings.Contains(u, "getTopicDTPool"):
-				body = `{"data":{"tc":2}}`
-			case strings.Contains(u, "m:90+t:3") || strings.Contains(u, "m:90+t:2"):
-				body = `{"data":{"diff":[{"f12":"BK100","f14":"机器人","f3":4.1,"f62":1800000000,"f128":"中大力德","f140":"002896","f136":10.0}]}}`
-			case strings.Contains(u, "ulist.np/get") || strings.Contains(u, "clist/get"):
-				body = `{"data":{"diff":[{"f2":22.0,"f3":3.0,"f6":3600000000,"f8":4.5,"f9":30.0,"f10":1.5,"f12":"300059","f13":0,"f14":"东方财富","f15":22.3,"f16":21.2,"f17":21.4,"f18":21.36,"f21":300000000000,"f62":180000000,"f100":"证券"}]}}`
-			case strings.Contains(u, "trends2/get"):
-				body = `{"data":{"preClose":21.36,"trends":["2026-12-29 09:30,21.4,21.6,21.7,21.3,1000,2160000,21.5"]}}`
-			case strings.Contains(u, "kline/get"):
-				body = `{"data":{"klines":["2026-12-26,21.0,21.36,21.5,20.9,1400,2800000000,2.5,1.5,0.32,4.0"]}}`
+			case strings.Contains(u, "smartbox.gtimg.cn"):
+				body = `v_hint="sz~300059~\u4e1c\u65b9\u8d22\u5bcc~dfcf~GP-A"`
+			case strings.Contains(u, "qt.gtimg.cn/q=sh000001"):
+				body = `v_sh000001="1~上证指数~000001~3400~3380~3385~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~20261229150000~0~0.59~3410~3375~0~0~50000000~0~0~0~0~0~0~0~0~0~0~0~1.0";`
+			case strings.Contains(u, "qt.gtimg.cn/q=sz300059"):
+				body = `v_sz300059="51~东方财富~300059~22.0~21.36~21.4~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~20261229150000~0~3.0~22.3~21.2~0~0~360000~4.5~30.0~0~0~0~0~300.0~0~0~0~0~1.5";`
+			case strings.Contains(u, "fqkline/get"):
+				body = `{"code":0,"data":{"sz300059":{"qfqday":[["2026-12-26","21.0","21.36","21.5","20.9","1400"]]}}}`
+			case strings.Contains(u, "minute/query"):
+				body = `{"code":0,"data":{"sz300059":{"data":{"date":"20261229","data":["0930 21.60 1000 2160000.00"]},"qt":{"sz300059":["51","东方财富","300059","21.60","21.36"]}}}}`
 			}
 			return &http.Response{
 				StatusCode: http.StatusOK,
@@ -133,7 +125,7 @@ func TestRadarAndWatchlistRoutes(t *testing.T) {
 
 	metricsRes := httptest.NewRecorder()
 	handler.ServeHTTP(metricsRes, httptest.NewRequest(http.MethodGet, "/api/metrics/market", nil))
-	if metricsRes.Code != http.StatusOK || !strings.Contains(metricsRes.Body.String(), "eastmoney") {
+	if metricsRes.Code != http.StatusOK || !strings.Contains(metricsRes.Body.String(), "tencent") {
 		t.Fatalf("读取接口耗时监控失败: code=%d body=%s", metricsRes.Code, metricsRes.Body.String())
 	}
 

@@ -179,12 +179,8 @@ func TestDatedTopicPoolPaginationAndFallback(t *testing.T) {
 
 	free := NewClient()
 	free.SetHTTPClientForTest(client.httpClient)
-	zbItems, err := free.FetchTopicPoolByDate(t.Context(), date, "zb")
-	if err != nil || len(zbItems) != 1 || zbItems[0].Turnover != 12.5 || zbItems[0].Price != 12.76 {
-		t.Fatalf("未配置扶摇时东财炸板池映射错误: items=%+v err=%v", zbItems, err)
-	}
-	if _, err := free.FetchTopicPoolByDate(t.Context(), date, "zt"); err == nil {
-		t.Fatal("备源返回错日名单应报错")
+	if _, err := free.FetchTopicPoolByDate(t.Context(), date, "zb"); err == nil {
+		t.Fatal("纯免费去东财模式下，无收盘全市场快照时应诚实返回错误而非请求东财")
 	}
 }
 

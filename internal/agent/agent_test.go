@@ -361,7 +361,7 @@ func TestResolveStockToolLearnsAliasOnceThenReusesLocally(t *testing.T) {
 	remoteCalls := 0
 	restore := client.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(*http.Request) (*http.Response, error) {
 		remoteCalls++
-		body := `{"QuotationCodeTable":{"Data":[{"Code":"300750","Name":"宁德时代","Classify":"AStock","MarketType":"2"}]}}`
+		body := `v_hint="sz~300750~\u5b81\u5fb7\u65f6\u4ee3~ndsd~GP-A"`
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})})
 	t.Cleanup(restore)

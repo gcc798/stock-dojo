@@ -10,6 +10,19 @@ import (
 
 func marketMetricsRoutes(r *gin.Engine, deps serverDeps) {
 	r.GET("/api/metrics/market", marketMetricsHandler(deps))
+	r.GET("/api/market/health", marketHealthHandler(deps))
+}
+
+func marketHealthHandler(deps serverDeps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if deps.MarketClient == nil {
+			c.JSON(http.StatusOK, gin.H{"providers": []any{}})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"providers": deps.MarketClient.HealthSummary(),
+		})
+	}
 }
 
 func marketMetricsHandler(deps serverDeps) gin.HandlerFunc {

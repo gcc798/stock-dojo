@@ -87,9 +87,9 @@ func TestStaleQuoteReadAndTargetedProviderFallback(t *testing.T) {
 				t.Errorf("腾讯应只补查扶摇缺失的标的: %s", req.URL.Path)
 			}
 			return &http.Response{StatusCode: http.StatusTooManyRequests, Header: make(http.Header), Body: http.NoBody}, nil
-		case "push2.eastmoney.com":
-			t.Errorf("已配置扶摇时不应回退东财批量报价: %s", req.URL)
-			return nil, fmt.Errorf("禁止回退东财: %s", req.URL.Host)
+		case "hq.sinajs.cn":
+			providers = append(providers, "sina")
+			return &http.Response{StatusCode: http.StatusTooManyRequests, Header: make(http.Header), Body: http.NoBody}, nil
 		default:
 			return nil, fmt.Errorf("意外行情请求: %s", req.URL.Host)
 		}
@@ -101,17 +101,17 @@ func TestStaleQuoteReadAndTargetedProviderFallback(t *testing.T) {
 		t.Fatalf("只读查询应返回本地结果且零外呼: quotes=%+v providers=%v err=%v", local, providers, err)
 	}
 	result, err := c.QueryQuotes(t.Context(), codes, false)
-	if err != nil || !slices.Equal(providers, []string{"fuyao", "tencent"}) {
-		t.Fatalf("过期报价应仅按扶摇与腾讯降级，不得回退东财: providers=%v err=%v", providers, err)
+	if err != nil || !slices.Equal(providers, []string{"fuyao", "tencent", "sina"}) {
+		t.Fatalf("过期报价应按扶摇 -> 腾讯 -> 新浪快照降级，且不访问东财: providers=%v err=%v", providers, err)
 	}
 	if primary := result["600000"]; primary.QuoteSource != "fuyao" || primary.Price != 10 || primary.PrevClose != 9.8 {
 		t.Fatalf("主源报价或价格口径错误: %+v", result)
 	}
 	if _, ok := result["000521"]; ok {
-		t.Fatalf("扶摇与腾讯均缺失时不应由东财补齐: %+v", result["000521"])
+		t.Fatalf("扶摇、腾讯与新浪均缺失时不应返回伪造数据: %+v", result["000521"])
 	}
 	local, err = c.LatestQuotes(t.Context(), codes)
-	if err != nil || local["600000"].Price != 10 || len(providers) != 2 {
+	if err != nil || local["600000"].Price != 10 || len(providers) != 3 {
 		t.Fatalf("回源后应可直接读取已保存报价: quotes=%+v providers=%v err=%v", local, providers, err)
 	}
 }

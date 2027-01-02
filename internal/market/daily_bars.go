@@ -59,7 +59,10 @@ func (c *Client) fetchDailyBars(ctx context.Context, stock StockInfo, store Regi
 		if len(cached) >= minCachedBarThreshold {
 			limit = incrementalBarDays
 		}
-		fresh, err = c.fetchEMKlines(ctx, stock, limit)
+		fresh, err = c.FetchTencentKlines(ctx, stock, PeriodDay, limit)
+		if err != nil || len(fresh) == 0 {
+			fresh, err = c.FetchTDXKlines(ctx, stock, PeriodDay, limit)
+		}
 	}
 	if err != nil || len(fresh) == 0 {
 		if len(cached) > 0 {

@@ -21,7 +21,7 @@ func MarketPrefix(code string) string {
 	}
 }
 
-// SearchStock 已配置扶摇时仅通过扶摇按代码或简称查找 A 股标的；未配置时通过东方财富公开建议接口反查。
+// SearchStock 已配置扶摇时通过扶摇按代码或简称查找 A 股标的；未配置时通过腾讯公开联想接口反查。
 func (c *Client) SearchStock(ctx context.Context, keyword string) ([]StockInfo, error) {
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
@@ -33,7 +33,7 @@ func (c *Client) SearchStock(ctx context.Context, keyword string) ([]StockInfo, 
 		}
 		return c.fuyaoSearchStock(ctx, keyword)
 	}
-	return c.fetchEMStockMatches(ctx, keyword)
+	return c.fetchTencentStockMatches(ctx, keyword)
 }
 
 // ResolveStockQuick 优先查询本地码表，未命中则查询行情源并回写辨认出的标的。

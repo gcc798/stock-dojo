@@ -85,7 +85,7 @@ func (c *Client) fetchIntradaySeries(ctx context.Context, stock StockInfo, prevC
 		name  string // 供应商或任务的内部来源标识
 		fetch source // 从一个行情源拉取分时的函数
 	}{
-		{"sina", c.fetchSinaIntraday}, {"tencent", c.fetchTencentIntraday}, {"eastmoney", c.fetchEMIntraday},
+		{"sina", c.fetchSinaIntraday}, {"tencent", c.fetchTencentIntraday},
 	} {
 		summary, points, err := provider.fetch(ctx, stock, prevClose, openPct)
 		if err != nil {
@@ -109,7 +109,7 @@ func IntradayIntervalMinutes(source string) int {
 	switch source {
 	case "sina":
 		return 5
-	case "tencent", "eastmoney":
+	case "tencent", "tdx":
 		return 1
 	default:
 		return 0
