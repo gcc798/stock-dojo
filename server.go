@@ -76,6 +76,7 @@ func newRouter(deps serverDeps) http.Handler {
 	watchlistRoutes(r, deps)
 	portfolioRoutes(r, deps)
 	marketMetricsRoutes(r, deps)
+	outcomeRoutes(r, deps)
 	poolRoutes(r, deps)
 	traceRoutes(r, deps)
 	r.GET("/favicon.ico", func(c *gin.Context) { c.Status(http.StatusNoContent) })

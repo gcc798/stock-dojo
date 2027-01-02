@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MarketHealthPanel, OutcomesPanel } from "./OutcomesAndHealth";
 import {
   Activity,
   AlertTriangle,
@@ -131,6 +132,7 @@ type TraceDetail = {
 };
 
 type ObsTab = "chat" | "radar_ai" | "pool_ai" | "aux";
+type ObsSection = "ai" | "outcomes" | "health";
 
 const TURN_PAGE_SIZE = 5;
 
@@ -576,6 +578,7 @@ export function ObservabilityPanel({
   onOpenChat,
   onStatsUpdated,
 }: ObservabilityProps) {
+  const [section, setSection] = useState<ObsSection>("ai");
   const [tab, setTab] = useState<ObsTab>("chat");
   const [days, setDays] = useState<number>(7);
   const [statusFilter, setStatusFilter] = useState<"" | "issue">("");
@@ -664,6 +667,7 @@ export function ObservabilityPanel({
 
   // 1：独立拉取大盘 KPI。
   useEffect(() => {
+    if (section !== "ai") return;
     const controller = new AbortController();
     setStatsLoading(true);
     const statsQs = new URLSearchParams();
@@ -692,6 +696,7 @@ export function ObservabilityPanel({
 
   // 2：拉取当前 Tab 下的会话列表或扁平 Trace 列表。
   useEffect(() => {
+    if (section !== "ai") return;
     const controller = new AbortController();
     setListLoading(true);
     setListError("");
@@ -999,12 +1004,17 @@ export function ObservabilityPanel({
         <div className="radar-header-title">
           <h1>
             <Activity size={18} />
-            AI 调用观测台
+            系统观测台
           </h1>
           <p className="radar-subtitle">
-            当前大师「{masterName}」· 对话 Agent、大师重评、三日票池复核与后台辅助的 Prompt、Skill、Tool、Token 与耗时沉淀在本地 DuckDB。
+            {section === "ai"
+              ? `当前大师「${masterName}」· 对话 Agent、大师重评、三日票池复核与后台辅助的 Prompt、Skill、Tool、Token 与耗时沉淀在本地 DuckDB。`
+              : section === "outcomes"
+                ? `当前大师「${masterName}」· 决策信号 T+1/T+3/T+5 盘后自动对账、胜率归因与校准闭环。`
+                : "统一数据与时间底座各数据源的实时健康状态、熔断冷却与接口延迟监控。"}
           </p>
         </div>
+        {section === "ai" && (
         <div className="radar-actions">
           <div className="obs-seg" role="group" aria-label="统计周期">
             {[
@@ -1105,7 +1115,46 @@ export function ObservabilityPanel({
             )}
           </div>
         </div>
+        )}
       </header>
+
+      {/* 顶层一级视图切换：AI 观测 / 后验绩效 / 数据源健康 */}
+      <div className="radar-track-tabs obs-tabs" role="tablist" style={{ marginBottom: "12px" }}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === "ai"}
+          className={section === "ai" ? "active" : ""}
+          onClick={() => setSection("ai")}
+        >
+          AI 观测 <small>{stats?.total_traces ?? 0}</small>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === "outcomes"}
+          className={section === "outcomes" ? "active" : ""}
+          onClick={() => setSection("outcomes")}
+        >
+          后验绩效 <small>T+1/3/5</small>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={section === "health"}
+          className={section === "health" ? "active" : ""}
+          onClick={() => setSection("health")}
+        >
+          数据源健康
+        </button>
+      </div>
+
+      {section === "outcomes" ? (
+        <OutcomesPanel masterId={masterId} />
+      ) : section === "health" ? (
+        <MarketHealthPanel />
+      ) : (
+      <>
 
       {cleanupMsg && (
         <div className="radar-notice info pool-notice-dismiss" role="status">
@@ -1254,7 +1303,7 @@ export function ObservabilityPanel({
         </div>
       </div>
 
-      {/* 主体：统一两栏布局（左侧会话树/记录列表 + 右侧全链路检视器） */}
+      {/* 主体：两栏 Trace 检视器 */}
       <div className="obs-body">
         {tab === "chat" ? (
           <div className="obs-col obs-sessions">
@@ -1532,6 +1581,8 @@ export function ObservabilityPanel({
           )}
         </div>
       </div>
+      </>
+      )}
     </section>
   );
 }

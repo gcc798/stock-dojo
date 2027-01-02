@@ -207,6 +207,7 @@ func ComputeAccountOverview(profile market.AccountProfile, watchCards []Candidat
 			ov.Overweight = true
 		}
 	}
+	ov.RiskFlags = ComputePortfolioRiskFlags(ov.TotalCapital, watchCards)
 	return ov
 }
 

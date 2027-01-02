@@ -152,6 +152,9 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 		totalMV      float64
 		totalToday   float64
 		totalDiluted float64
+		topHoldName  string
+		topHoldMV    float64
+		missingPrice int
 		holdingLines []string
 		watchLines   []string
 	)
@@ -181,6 +184,12 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 				mv := sum.MarketValue
 				if mv == 0 {
 					mv = sum.CostAmount
+				}
+				if q.Price <= 0 {
+					missingPrice++
+				} else if mv > topHoldMV {
+					topHoldMV = mv
+					topHoldName = fmt.Sprintf("%s(%s)", name, code)
 				}
 				totalMV += mv
 				totalDiluted += sum.TotalPnL
@@ -221,6 +230,28 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 	}
 	fmt.Fprintf(&b, "账户费率：双向佣金万%.1f（最低%.0f元）+ 卖出印花税千%.1f\n",
 		prof.CommissionRate*10000, prof.MinCommission, prof.StampDutyRate*1000)
+
+	// 诚实披露账户单票集中度风险旗标（任一持仓缺价时不伪装正常）。
+	if len(holdingLines) > 0 {
+		if missingPrice > 0 {
+			fmt.Fprintf(&b, "风控集中度旗标：存在 %d 只持仓缺少有效实时价，单票/板块集中度暂不可用（严禁按0元估算）\n", missingPrice)
+		} else {
+			denom := prof.TotalCapital
+			if denom <= 0 {
+				denom = totalMV
+			}
+			if denom > 0 && topHoldMV > 0 {
+				topPct := topHoldMV / denom * 100
+				level := "正常"
+				if topPct >= 40 {
+					level = "红灯超限（>40%）"
+				} else if topPct >= 30 {
+					level = "黄灯警戒（>30%）"
+				}
+				fmt.Fprintf(&b, "风控集中度旗标：单票最大仓位 %s 占比 %.1f%%（%s）\n", topHoldName, topPct, level)
+			}
+		}
+	}
 
 	if len(holdingLines) > 0 {
 		b.WriteString("\n【当前持仓】\n")

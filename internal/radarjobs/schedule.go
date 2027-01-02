@@ -145,6 +145,15 @@ func (m *Manager) schedule(ctx context.Context, cfg Config, client *market.Clien
 			nextPoolAttempt = market.ShanghaiNow().Add(poolSyncRetry)
 			if err != nil && ctx.Err() == nil {
 				slog.Warn("盘后三日票池同步失败，保留上次成功数据", "error", err)
+			} else if err == nil && m.svc != nil {
+				evalCtx, evalCancel := context.WithTimeout(ctx, 30*time.Second)
+				completed, unable, evalErr := m.svc.EvaluatePendingOutcomes(evalCtx)
+				evalCancel()
+				if evalErr != nil {
+					slog.Warn("盘后决策信号后验对账失败", "error", evalErr)
+				} else if completed > 0 || unable > 0 {
+					slog.Info("盘后决策信号后验对账完成", "completed", completed, "unable", unable)
+				}
 			}
 		}
 		if shouldAuctionBrief {

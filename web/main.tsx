@@ -88,9 +88,9 @@ type CatalogCategory = { category: string; items: CatalogItem[] };
 type FrameworkLayer = { layer: string; summary: string };
 
 const MAX_QUESTION_CHARS = 4000;
-const ACTIVE_CHAT_KEY = "gpjj:activeChat";
-const ACTIVE_MASTER_KEY = "gpjj:activeMaster";
-const POOL_BOARD_SCOPE_KEY = "gpjj:poolBoardScope";
+const ACTIVE_CHAT_KEY = "stock-dojo:activeChat";
+const ACTIVE_MASTER_KEY = "stock-dojo:activeMaster";
+const POOL_BOARD_SCOPE_KEY = "stock-dojo:poolBoardScope";
 const DEFAULT_MASTER_ID = "laiquyouxin";
 
 const questions = [
@@ -1355,9 +1355,9 @@ function App() {
             onClick={() => switchChat(active, false, false, false, !showObs)}
           >
             <Activity size={15} />
-            AI 观测{" "}
+            系统观测{" "}
             <small className={obsBadge.errors > 0 ? "obs-nav-err" : ""}>
-              {obsBadge.today > 0 ? `${obsBadge.today}` : "追踪"}
+              {obsBadge.today > 0 ? `${obsBadge.today}` : "面板"}
             </small>
           </button>
         </div>
@@ -1562,7 +1562,7 @@ function App() {
               : showPools
                 ? "三日票池"
                 : showObs
-                ? "AI 观测"
+                ? "系统观测"
                 : showMemory
                   ? "长期记忆"
                   : library

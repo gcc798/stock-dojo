@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"stock-dojo/internal/jin10"
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/utils"
@@ -66,9 +67,9 @@ func (s *Service) enrichReviewContext(ctx context.Context, report *Report) {
 // reviewReport 研判一个已有版本并回写对应的 DuckDB 候选结论。
 func (s *Service) reviewReport(ctx context.Context, master knowledge.Master, profile Profile, report *Report, accountProfile market.AccountProfile, emit func(StreamEvent)) {
 	emit(StreamEvent{Kind: "status", Stage: "ai", Label: fmt.Sprintf("「%s」正在结合思想体系研判大盘、持仓剧本与新机会…", master.Name)})
+	report.ExternalEvidence = nil
+	report.ExternalVersions = nil
 	if s.External != nil {
-		report.ExternalEvidence = nil
-		report.ExternalVersions = nil
 		if snapshot, err := s.External.Snapshot(ctx); err == nil {
 			sectors := make([]string, 0, 6)
 			for _, sector := range report.HotSectors[:min(len(report.HotSectors), 6)] {
@@ -80,10 +81,49 @@ func (s *Service) reviewReport(ctx context.Context, master knowledge.Master, pro
 			}
 		}
 	}
+	// 无金十配置或金十快照为空时，自动降级使用财联社免费电报与 Yahoo 外围 5 指标补充外部证据。
+	if len(report.ExternalEvidence) == 0 && s.MarketClient != nil {
+		fallbackCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		if items, _, err := s.MarketClient.FetchCLSTelegraph(fallbackCtx, 3); err == nil {
+			for idx, it := range items {
+				if idx >= 3 {
+					break
+				}
+				at, _ := time.ParseInLocation("2006-01-02 15:04:05", it.PublishedAt, s.shanghaiNow().Location())
+				text := strings.TrimSpace(it.Title)
+				if text == "" {
+					text = strings.TrimSpace(it.Content)
+				}
+				if text != "" {
+					report.ExternalEvidence = append(report.ExternalEvidence, jin10.Evidence{
+						Kind: "快讯",
+						ID:   fmt.Sprintf("cls-%d", idx+1),
+						Text: "[财联社] " + text,
+						At:   at,
+					})
+				}
+			}
+		}
+		if macros, _, err := s.MarketClient.FetchYahooMacroFallback(fallbackCtx); err == nil && len(macros) > 0 {
+			parts := make([]string, 0, len(macros))
+			for _, m := range macros {
+				parts = append(parts, fmt.Sprintf("%s %.2f(%+.2f%%)", m.Name, m.Price, m.PctChg))
+			}
+			report.ExternalEvidence = append(report.ExternalEvidence, jin10.Evidence{
+				Kind: "报价",
+				ID:   "yahoo-macro",
+				Text: "[外围参考] " + strings.Join(parts, "；"),
+				At:   s.shanghaiNow(),
+			})
+		}
+		cancel()
+	}
 	aiStart := time.Now()
 	aiCtx, aiCancel := context.WithTimeout(ctx, aiJudgeTimeout)
 	s.runMasterEvaluation(aiCtx, master, profile, report)
 	aiCancel()
+	// 先执行交易时段与数据质量护栏并生成选股解释分层，再筛选精选集合。
+	ApplyDecisionGuardrails(report)
 	// 统一复核宁缺毋滥焦点集合、避坑预警与账户建议仓位红绿灯。
 	focusCodes, noBuy, noBuyReason := SelectFocusCandidates(report)
 	report.FocusCodes = focusCodes
@@ -106,4 +146,9 @@ func (s *Service) reviewReport(ctx context.Context, master knowledge.Master, pro
 	report.APIMetrics = s.MarketClient.Metrics().Snapshot()
 
 	s.recordReviewedVerdicts(ctx, report)
+	if s.TSStore != nil {
+		if signals := BuildDecisionSignals(report, ""); len(signals) > 0 {
+			_ = s.TSStore.SaveDecisionSignals(ctx, signals)
+		}
+	}
 }

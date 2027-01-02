@@ -131,6 +131,45 @@ func (s *Store) initSchema(ctx context.Context) error {
 			output_text VARCHAR NOT NULL,
 			truncated BOOLEAN NOT NULL
 		)`,
+		`CREATE TABLE IF NOT EXISTS decision_signals (
+			signal_id VARCHAR NOT NULL,
+			run_id VARCHAR NOT NULL,
+			trace_id VARCHAR NOT NULL,
+			trade_date VARCHAR NOT NULL,
+			captured_at VARCHAR NOT NULL,
+			master_id VARCHAR NOT NULL,
+			code VARCHAR NOT NULL,
+			name VARCHAR NOT NULL,
+			sector_name VARCHAR NOT NULL,
+			session_phase VARCHAR NOT NULL,
+			cycle_stage VARCHAR NOT NULL,
+			is_focus BOOLEAN NOT NULL,
+			is_watchlist BOOLEAN NOT NULL,
+			data_quality VARCHAR NOT NULL,
+			raw_verdict VARCHAR NOT NULL,
+			final_verdict VARCHAR NOT NULL,
+			guardrail_reason VARCHAR NOT NULL,
+			strategy_tag VARCHAR NOT NULL,
+			objective_score DOUBLE NOT NULL,
+			anchor_price DOUBLE NOT NULL,
+			invalid_signal VARCHAR NOT NULL,
+			status VARCHAR NOT NULL,
+			created_ns BIGINT NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS signal_outcomes (
+			signal_id VARCHAR NOT NULL,
+			horizon_days INTEGER NOT NULL,
+			eval_status VARCHAR NOT NULL,
+			unable_reason VARCHAR NOT NULL,
+			outcome VARCHAR NOT NULL,
+			close_return_pct DOUBLE NOT NULL,
+			max_favorable_pct DOUBLE NOT NULL,
+			max_adverse_pct DOUBLE NOT NULL,
+			first_hit VARCHAR NOT NULL,
+			first_hit_days INTEGER NOT NULL,
+			end_trade_date VARCHAR NOT NULL,
+			evaluated_at VARCHAR NOT NULL
+		)`,
 	}
 	for _, stmt := range stmts {
 		if _, err := s.db.ExecContext(ctx, stmt); err != nil {

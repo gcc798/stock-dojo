@@ -157,6 +157,21 @@ type AccountProfile = AccountFeeConfig & {
   updated_ns?: number;
 };
 
+type ConcentrationRisk = {
+  status: "ok" | "warn" | "alert" | "unavailable" | string;
+  top_name?: string;
+  top_weight_pct: number;
+  threshold_pct?: number;
+  reason?: string;
+};
+
+type PortfolioRiskFlags = {
+  single_stock: ConcentrationRisk;
+  single_sector: ConcentrationRisk;
+  missing_price_count?: number;
+  unclassified_count?: number;
+};
+
 type AccountOverview = {
   total_capital: number;
   total_market_value: number;
@@ -170,6 +185,7 @@ type AccountOverview = {
   total_realized_pnl: number;
   total_fees: number;
   holding_count: number;
+  risk_flags?: PortfolioRiskFlags;
 };
 
 /** 大师对当前市场周期与主线的综合定调。 */
@@ -197,6 +213,22 @@ type MasterVerdict = {
   trim_signal?: string;
   invalid_signal: string;
   risk_note: string;
+  raw_verdict?: string;
+  guardrail_reason?: string;
+};
+
+/** 单条结构化选股解释（区分客观观测 observed 与模型推演 inferred）。 */
+type ExplanationItem = {
+  code: string;
+  text: string;
+  source: string;
+  quality: "observed" | "inferred" | "unknown" | string;
+  value?: number;
+};
+
+type CardExplanations = {
+  why_selected?: ExplanationItem[];
+  why_now?: ExplanationItem[];
 };
 
 /** 看板使用的三日票池徽章。 */
@@ -275,6 +307,8 @@ export type RadarCandidate = {
   factors?: FactorScore[];
   tags?: string[];
   sources?: string[];
+  data_quality?: string;
+  explanations?: CardExplanations;
   verdict?: MasterVerdict;
 };
 
@@ -1710,8 +1744,37 @@ function RadarPanelInner({
                     {c.verdict.trim_signal}
                   </p>
                 )}
+                {c.verdict.guardrail_reason && (
+                  <p className="radar-verdict-risk" style={{ color: "var(--warn, #d97706)" }}>
+                    护栏修正：{c.verdict.guardrail_reason}
+                  </p>
+                )}
                 {c.verdict.risk_note && (
                   <p className="radar-verdict-risk">风险：{c.verdict.risk_note}</p>
+                )}
+              </div>
+            )}
+            {c.explanations && ((c.explanations.why_selected?.length ?? 0) > 0 || (c.explanations.why_now?.length ?? 0) > 0) && (
+              <div style={{ marginTop: "8px", padding: "8px 10px", borderRadius: "6px", background: "var(--panel-subtle, rgba(148,163,184,0.08))", fontSize: "12px", display: "flex", flexDirection: "column", gap: "4px" }}>
+                {c.explanations.why_selected && c.explanations.why_selected.length > 0 && (
+                  <div>
+                    <strong style={{ marginRight: "6px" }}>入选依据：</strong>
+                    {c.explanations.why_selected.slice(0, 2).map((item, idx) => (
+                      <span key={idx} style={{ marginRight: "8px" }}>
+                        [{item.quality === "observed" ? "客观" : "推演"}] {item.text}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {c.explanations.why_now && c.explanations.why_now.length > 0 && (
+                  <div>
+                    <strong style={{ marginRight: "6px" }}>当下催化：</strong>
+                    {c.explanations.why_now.slice(0, 2).map((item, idx) => (
+                      <span key={idx} style={{ marginRight: "8px" }}>
+                        [{item.quality === "observed" ? "客观" : item.quality === "inferred" ? "推演" : "待证"}] {item.text}
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
@@ -2000,6 +2063,32 @@ function RadarPanelInner({
               <AlertTriangle size={12} />
               仓位超上限，优先做减法
             </span>
+          )}
+          {report?.account?.risk_flags && (
+            <>
+              {report.account.risk_flags.single_stock.status !== "ok" && (
+                <span
+                  className="radar-overweight-pill"
+                  title={report.account.risk_flags.single_stock.reason || "单票集中度提醒"}
+                >
+                  <AlertTriangle size={12} />
+                  {report.account.risk_flags.single_stock.status === "unavailable"
+                    ? "单票集中度：缺价不可用"
+                    : `单票重仓 ${report.account.risk_flags.single_stock.top_name || ""} ${report.account.risk_flags.single_stock.top_weight_pct.toFixed(1)}%`}
+                </span>
+              )}
+              {report.account.risk_flags.single_sector.status !== "ok" && (
+                <span
+                  className="radar-overweight-pill"
+                  title={report.account.risk_flags.single_sector.reason || "单板块集中度提醒"}
+                >
+                  <AlertTriangle size={12} />
+                  {report.account.risk_flags.single_sector.status === "unavailable"
+                    ? "板块集中度：分类/报价不全"
+                    : `单板块集中 ${report.account.risk_flags.single_sector.top_name || ""} ${report.account.risk_flags.single_sector.top_weight_pct.toFixed(1)}%`}
+                </span>
+              )}
+            </>
           )}
         </div>
 

@@ -130,34 +130,34 @@ func TestRadarRefreshTwoStageAndWatchlistWithDuckDB(t *testing.T) {
 	defer ts.Close()
 
 	mc := market.NewClient()
+	mc.SetFuyaoAPIKey("test-fuyao-key")
 	var scanCalls atomic.Int32
 	restore := mc.SetHTTPClientForTest(&http.Client{
 		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			u := req.URL.String()
 			switch {
-			case strings.Contains(u, "qt.gtimg.cn"):
-				return okJSON(`v_sh000001="1~上证指数~000001~3400.00~3380.00~3385.00~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0.59~3410~3375~0~0~52000000~0~0~0~0~0~0~0~0~0~0~0~1.0";`), nil
-			case strings.Contains(u, "getTopicZTPool"):
+			case strings.Contains(u, "/api/a-share-index/prices/snapshot"):
+				return okJSON(`{"code":0,"data":{"item":[{"thscode":"000001.SH","ticker":"000001","name":"上证指数","last_price":3400,"prev_price":3380,"change_rate":0.59,"amount":520000000000,"time":"2026-12-29 14:00:00"}]}}`), nil
+			case strings.Contains(u, "/api/a-share/special-data/limit-up-statistics"):
+				return okJSON(`{"code":0,"data":{"trade_date":"2026-12-29","limit_up_stock_count":48,"open_stock_count":8,"seal_rate":0.85,"exact_boards":[{"board_num":3,"stock_count":2}]}}`), nil
+			case strings.Contains(u, "/api/a-share/special-data/limit-up-pool"):
 				scanCalls.Add(1)
-				return okJSON(`{"data":{"tc":48,"pool":[{"c":"002896","m":0,"n":"中大力德","p":42000,"zdp":10.0,"amount":950000000,"ltsz":6000000000,"turnoverratio":12.5,"fund":120000000,"fbt":"093512","lbc":3,"zbc":0,"hybk":"机器人"}]}}`), nil
-			case strings.Contains(u, "getTopicZBPool"):
-				return okJSON(`{"data":{"tc":8,"pool":[]}}`), nil
-			case strings.Contains(u, "getTopicDTPool"):
-				return okJSON(`{"data":{"tc":3}}`), nil
-			case strings.Contains(u, "getTopicQSPool"):
-				return okJSON(`{"data":{"pool":[]}}`), nil
-			case strings.Contains(u, "m:90+t:3") || strings.Contains(u, "m:90+t:2"):
-				return okJSON(`{"data":{"diff":[{"f12":"BK100","f14":"机器人","f3":4.5,"f62":2500000000,"f128":"中大力德","f140":"002896","f136":10.0}]}}`), nil
-			case strings.Contains(u, "fs=b:BK100") || strings.Contains(u, "fid=f6"):
-				return okJSON(`{"data":{"diff":[{"f2":42.0,"f3":10.0,"f6":950000000,"f8":12.5,"f9":65.0,"f10":2.1,"f12":"002896","f13":0,"f14":"中大力德","f15":42.0,"f16":39.5,"f17":39.8,"f18":38.18,"f21":6000000000,"f62":160000000,"f100":"机器人"}]}}`), nil
-			case strings.Contains(u, "ulist.np/get"):
-				return okJSON(`{"data":{"diff":[{"f2":22.0,"f3":3.2,"f6":4200000000,"f8":4.5,"f9":32.0,"f10":1.4,"f12":"300059","f13":0,"f14":"东方财富","f15":22.4,"f16":21.2,"f17":21.4,"f18":21.32,"f21":300000000000,"f62":210000000,"f100":"证券"}]}}`), nil
-			case strings.Contains(u, "trends2/get"):
-				return okJSON(`{"data":{"preClose":21.32,"trends":["2026-12-29 09:30,21.4,21.5,21.6,21.3,1000,2150000,21.45","2026-12-29 09:31,21.5,22.0,22.1,21.5,1500,3200000,21.70"]}}`), nil
-			case strings.Contains(u, "kline/get"):
-				return okJSON(`{"data":{"klines":["2026-12-22,19.0,19.5,19.6,18.9,1000,2000000000,2.5,2.6,0.5,3.2","2026-12-23,19.5,20.0,20.2,19.4,1100,2200000000,2.5,2.6,0.5,3.4","2026-12-24,20.0,20.5,20.6,19.9,1200,2400000000,2.5,2.5,0.5,3.6","2026-12-25,20.5,21.0,21.2,20.4,1300,2600000000,2.5,2.4,0.5,3.8","2026-12-26,21.0,21.32,21.5,20.9,1400,2800000000,2.5,1.5,0.32,4.0"]}}`), nil
+				return okJSON(`{"code":0,"data":{"pagination":{"total":1},"item":[{"ticker":"002896","name":"中大力德","last_price":42.0,"price_change_ratio_pct":10.0,"continue_day_cnt":3,"limit_up_time":"2026-12-29 09:35:12","limit_up_reason":"机器人"}]}}`), nil
+			case strings.Contains(u, "/api/a-share/special-data/limit-break-pool"), strings.Contains(u, "/api/a-share/special-data/limit-down-pool"):
+				return okJSON(`{"code":0,"data":{"pagination":{"total":0},"item":[]}}`), nil
+			case strings.Contains(u, "/api/a-share/prices/snapshot"):
+				return okJSON(`{"code":0,"data":{"timestamp":1766988000,"item":[{"ticker":"300059","name":"东方财富","last_price":22.0,"prev_price":21.32,"open_price":21.4,"high_price":22.4,"low_price":21.2,"price_change_ratio_pct":3.2,"turnover":4200000000},{"ticker":"002896","name":"中大力德","last_price":42.0,"prev_price":38.18,"open_price":39.8,"high_price":42.0,"low_price":39.5,"price_change_ratio_pct":10.0,"turnover":950000000}]}}`), nil
+			case strings.Contains(u, "/api/a-share/prices/historical-batch"):
+				return okJSON(`{"code":0,"data":{"item":[{"ticker":"300059","bar":[{"time":"2026-12-22 15:00:00","open":19.0,"close":19.5,"high":19.6,"low":18.9,"volume":100000,"amount":2000000000},{"time":"2026-12-23 15:00:00","open":19.5,"close":20.0,"high":20.2,"low":19.4,"volume":110000,"amount":2200000000},{"time":"2026-12-24 15:00:00","open":20.0,"close":20.5,"high":20.6,"low":19.9,"volume":120000,"amount":2400000000},{"time":"2026-12-25 15:00:00","open":20.5,"close":21.0,"high":21.2,"low":20.4,"volume":130000,"amount":2600000000},{"time":"2026-12-26 15:00:00","open":21.0,"close":21.32,"high":21.5,"low":20.9,"volume":140000,"amount":2800000000}]},{"ticker":"002896","bar":[{"time":"2026-12-26 15:00:00","open":36.0,"close":38.18,"high":38.5,"low":35.8,"volume":90000,"amount":800000000}]}]}}`), nil
+			case strings.Contains(u, "qt.gtimg.cn/q="):
+				return okJSON(`v_sz300059="51~东方财富~300059~22.0~21.32~21.4~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~20261229140000~0~3.2~22.4~21.2~0~0~420000~4.5~32.0~0~0~0~0~300.0~0~0~0~0~1.4";v_sz002896="51~中大力德~002896~42.0~38.18~39.8~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~0~20261229140000~0~10.0~42.0~39.5~0~0~95000~12.5~65.0~0~0~0~0~60.0~0~0~0~0~2.1";`), nil
+			case strings.Contains(u, "web.ifzq.gtimg.cn/appstock/app/minute/query"):
+				if strings.Contains(u, "002896") {
+					return okJSON(`{"code":0,"data":{"sz002896":{"data":{"date":"20261229","data":["0930 39.80 1000 3980000.00","0931 42.00 2500 10280000.00"]},"qt":{"sz002896":["51","中大力德","002896","42.00","38.18"]}}}}`), nil
+				}
+				return okJSON(`{"code":0,"data":{"sz300059":{"data":{"date":"20261229","data":["0930 21.50 1000 2145000.00","0931 22.00 2500 5345000.00"]},"qt":{"sz300059":["51","东方财富","300059","22.00","21.32"]}}}}`), nil
 			default:
-				return okJSON(`{}`), nil
+				return okJSON(`{"code":0,"data":{"item":[]}}`), nil
 			}
 		}),
 	})

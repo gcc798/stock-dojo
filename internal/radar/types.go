@@ -52,18 +52,36 @@ type SessionGuide struct {
 
 // AccountOverview 汇总用户账户总资金、总仓位占比、今日盈亏、券商同口径持仓盈亏与建议仓位上限对比。
 type AccountOverview struct {
-	TotalCapital       float64 `json:"total_capital"`        // 用户录入的账户总资金（元）
-	TotalMarketValue   float64 `json:"total_market_value"`   // 当前持仓总市值（元）
-	AvailableCash      float64 `json:"available_cash"`       // 估算剩余可用现金（元）
-	TotalPositionPct   float64 `json:"total_position_pct"`   // 当前总仓位占比（%）
-	SuggestedMaxPct    float64 `json:"suggested_max_pct"`    // 大师按当前周期建议的总仓位上限（%）
-	Overweight         bool    `json:"overweight"`           // 当前仓位是否超过大师建议上限
-	TotalTodayPnL      float64 `json:"total_today_pnl"`      // 全部持仓合计今日盈亏（相对昨收与今日买卖，含今日税费，元）
-	TotalDilutedPnL    float64 `json:"total_diluted_pnl"`    // 券商同口径持仓盈亏（摊薄，含同股已实现与税费，元）
-	TotalUnrealizedPnL float64 `json:"total_unrealized_pnl"` // 均价口径持仓浮动盈亏（仅剩余筹码，元）
-	TotalRealizedPnL   float64 `json:"total_realized_pnl"`   // 历史减仓/做T已实现价差盈亏（元）
-	TotalFees          float64 `json:"total_fees"`           // 累计交易税费（佣金 + 印花税，元）
-	HoldingCount       int     `json:"holding_count"`        // 当前实际持仓标的数
+	TotalCapital       float64             `json:"total_capital"`        // 用户录入的账户总资金（元）
+	TotalMarketValue   float64             `json:"total_market_value"`   // 当前持仓总市值（元）
+	AvailableCash      float64             `json:"available_cash"`       // 估算剩余可用现金（元）
+	TotalPositionPct   float64             `json:"total_position_pct"`   // 当前总仓位占比（%）
+	SuggestedMaxPct    float64             `json:"suggested_max_pct"`    // 大师按当前周期建议的总仓位上限（%）
+	Overweight         bool                `json:"overweight"`           // 当前仓位是否超过大师建议上限
+	TotalTodayPnL      float64             `json:"total_today_pnl"`      // 全部持仓合计今日盈亏（相对昨收与今日买卖，含今日税费，元）
+	TotalDilutedPnL    float64             `json:"total_diluted_pnl"`    // 券商同口径持仓盈亏（摊薄，含同股已实现与税费，元）
+	TotalUnrealizedPnL float64             `json:"total_unrealized_pnl"` // 均价口径持仓浮动盈亏（仅剩余筹码，元）
+	TotalRealizedPnL   float64             `json:"total_realized_pnl"`   // 历史减仓/做T已实现价差盈亏（元）
+	TotalFees          float64             `json:"total_fees"`           // 累计交易税费（佣金 + 印花税，元）
+	HoldingCount       int                 `json:"holding_count"`        // 当前实际持仓标的数
+	RiskFlags          *PortfolioRiskFlags `json:"risk_flags,omitempty"` // 单票/单板块集中度风险旗标与数据完整性披露
+}
+
+// ConcentrationRisk 描述单一标的或单一板块的集中度风险状态（数据不完整时诚实降级，绝不伪装正常）。
+type ConcentrationRisk struct {
+	Status       string  `json:"status"`                  // ok / warn / alert / unavailable
+	TopName      string  `json:"top_name,omitempty"`      // 占比最高标的或板块名
+	TopWeightPct float64 `json:"top_weight_pct"`          // 最高占比（%）
+	ThresholdPct float64 `json:"threshold_pct,omitempty"` // 告警阈值（%）
+	Reason       string  `json:"reason,omitempty"`        // 告警或不可用原因
+}
+
+// PortfolioRiskFlags 汇总账户级单票/单板块集中度风险与报价/分类完整性。
+type PortfolioRiskFlags struct {
+	SingleStock       ConcentrationRisk `json:"single_stock"`                  // 单一标的集中度风险（默认 30% 黄灯 / 40% 红灯）
+	SingleSector      ConcentrationRisk `json:"single_sector"`                 // 单一板块/行业集中度风险（默认 45% 黄灯 / 60% 红灯）
+	MissingPriceCount int               `json:"missing_price_count,omitempty"` // 缺失有效实时价的持仓标的数
+	UnclassifiedCount int               `json:"unclassified_count,omitempty"`  // 缺失行业/板块分类的持仓标的数
 }
 
 // MasterMarketView 表示大师对当下大盘、情绪周期与主线题材阶段的综合定调。
@@ -83,14 +101,31 @@ type MasterMarketView struct {
 
 // MasterVerdict 表示大师对单只候选股或自选股的结构化实战推演（绝不盲目喊单或虚构目标价）。
 type MasterVerdict struct {
-	Verdict       string `json:"verdict"`               // focus（重点观察）/ watch（待确认）/ avoid（回避）/ hold（持有观察）/ reduce（警惕减仓）
-	VerdictLabel  string `json:"verdict_label"`         // 中文结论标签
-	StrategyTag   string `json:"strategy_tag"`          // 命中的大师战法名称
-	Thesis        string `json:"thesis"`                // 核心逻辑与市场地位判断（为什么看它/当前处境）
-	ConfirmSignal string `json:"confirm_signal"`        // 未持仓：可出手确认条件；已持仓：继续持有条件
-	TrimSignal    string `json:"trim_signal,omitempty"` // 已持仓专属：结合 T+1 可用仓位的止盈/减仓/做 T 提示
-	InvalidSignal string `json:"invalid_signal"`        // 未持仓：直接放弃条件；已持仓：防守止损红线
-	RiskNote      string `json:"risk_note"`             // 核心风险提示
+	Verdict         string `json:"verdict"`                    // focus（重点观察）/ watch（待确认）/ avoid（回避）/ hold（持有观察）/ reduce（警惕减仓）
+	VerdictLabel    string `json:"verdict_label"`              // 中文结论标签
+	StrategyTag     string `json:"strategy_tag"`               // 命中的大师战法名称
+	Thesis          string `json:"thesis"`                     // 核心逻辑与市场地位判断（为什么看它/当前处境）
+	ConfirmSignal   string `json:"confirm_signal"`             // 未持仓：可出手确认条件；已持仓：继续持有条件
+	TrimSignal      string `json:"trim_signal,omitempty"`      // 已持仓专属：结合 T+1 可用仓位的止盈/减仓/做 T 提示
+	InvalidSignal   string `json:"invalid_signal"`             // 未持仓：直接放弃条件；已持仓：防守止损红线
+	RiskNote        string `json:"risk_note"`                  // 核心风险提示
+	RawVerdict      string `json:"raw_verdict,omitempty"`      // 护栏前模型原始结论（仅触发护栏修正时有差异）
+	GuardrailReason string `json:"guardrail_reason,omitempty"` // 交易时段或数据质量护栏介入原因
+}
+
+// ExplanationItem 表示单条结构化选股解释，显式区分客观观测（observed）与模型推演（inferred）。
+type ExplanationItem struct {
+	Code    string   `json:"code"`            // 稳定原因代码（如 factor_hit / three_day_pool / master_thesis / intraday_move / awaiting_evidence）
+	Text    string   `json:"text"`            // 面向用户的清晰说明
+	Source  string   `json:"source"`          // 证据来源（radar_factor / three_day_pool / realtime_quote / news / master_ai）
+	Quality string   `json:"quality"`         // observed / inferred / unknown
+	Value   *float64 `json:"value,omitempty"` // 可选观测数值（真实 0 原样保留）
+}
+
+// CardExplanations 将选股依据拆分为静态/结构原因（WhySelected）与新鲜时点催化（WhyNow）。
+type CardExplanations struct {
+	WhySelected []ExplanationItem `json:"why_selected,omitempty"`
+	WhyNow      []ExplanationItem `json:"why_now,omitempty"`
 }
 
 // CandidateCard 表示看板上单只候选股或自选股的完整多维数据与大师研判卡片。
@@ -133,6 +168,8 @@ type CandidateCard struct {
 	Factors       []FactorScore               `json:"factors,omitempty"`        // 透明可解释的原子因子得分拆解
 	Tags          []string                    `json:"tags,omitempty"`           // 盘面短特征标签
 	Sources       []string                    `json:"sources,omitempty"`        // 召回来源池标签
+	DataQuality   string                      `json:"data_quality,omitempty"`   // 该卡片输入数据质量（ok / partial / degraded）
+	Explanations  *CardExplanations           `json:"explanations,omitempty"`   // 结构化选股解释（WhySelected vs WhyNow）
 	Verdict       *MasterVerdict              `json:"verdict,omitempty"`        // 大师实战研判结论（ai 模式生成）
 }
 
