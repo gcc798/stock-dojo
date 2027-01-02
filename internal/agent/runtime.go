@@ -130,8 +130,12 @@ func (rt *Runtime) Run(ctx context.Context, req Request, sink EventSink) (knowle
 		"tools", strings.Join(allowedTools, ","),
 	)
 
-	// 2：拼装系统提示词（当前大师思想总纲 + 跨会话长期记忆 + 激活技能正文 + 未激活技能目录），并创建请求栈私有的推理配置副本。
-	systemPrompt := buildAgentSystemPrompt(master.Mind, req.UserMemories, activeSkills, inactiveSkills)
+	// 2：拼装系统提示词（权威时间与交易日历 + 当前大师思想总纲 + 跨会话长期记忆 + 激活技能正文 + 未激活技能目录），并创建请求栈私有的推理配置副本。
+	clock := market.ResolveMarketClock(market.ShanghaiNow(), nil)
+	if req.MarketClock != nil {
+		clock = *req.MarketClock
+	}
+	systemPrompt := buildAgentSystemPrompt(master.Mind, clock, req.UserMemories, activeSkills, inactiveSkills)
 	inference := rt.Inference
 	inference.Observe = req.Observe
 
@@ -688,13 +692,18 @@ func buildInitialMessages(systemPrompt, sessionSummary, portfolioContext, handov
 	return msgs
 }
 
-// buildAgentSystemPrompt 将作者思想总纲、跨会话用户画像、已按需加载的正文技能和未激活技能轻量目录合成为系统提示词。
-func buildAgentSystemPrompt(mind knowledge.Mind, memories []knowledge.MemoryItem, activeSkills, inactiveSkills []Skill) string {
+// buildAgentSystemPrompt 将权威时间与交易日历、作者思想总纲、跨会话用户画像、已按需加载的正文技能和未激活技能轻量目录合成为系统提示词。
+func buildAgentSystemPrompt(mind knowledge.Mind, clock market.MarketClock, memories []knowledge.MemoryItem, activeSkills, inactiveSkills []Skill) string {
 	if strings.TrimSpace(mind.Identity.Name) == "" {
 		mind = knowledge.DefaultMind()
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "你是“%s”。%s\n\n", mind.Identity.Name, mind.Identity.Role)
+
+	b.WriteString("## 当前权威时间与 A 股交易日历（严格遵守，不得出错）\n")
+	b.WriteString(clock.FormatPromptHeader())
+	b.WriteString("- 严格区分「当前北京时间」「数据归属交易日」与「采集/快讯时间」：休市日或盘前未开市时，严禁把上一交易日的盘面、涨停数、个股涨跌幅或持仓盈亏表述为“今天开盘/今天收盘/今天在发酵”。\n")
+	b.WriteString("- 引用 A 股行情与盘面情绪时必须按数据归属交易日表述，引用外部快讯或跨市场事件时按消息发布时间表述；若工具返回的旧快照日期与权威交易日历冲突，一律以本节权威交易日历为准。\n\n")
 
 	b.WriteString("## 说话风格与对话方式\n")
 	for _, item := range mind.Voice {

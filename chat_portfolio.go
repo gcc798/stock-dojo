@@ -36,7 +36,19 @@ func buildLivePortfolioContext(ctx context.Context, deps serverDeps, masterID st
 		return ""
 	}
 
-	today := market.ShanghaiNow().Format("2006-01-02")
+	now := market.ShanghaiNow()
+	clock := deps.MarketClient.CachedMarketClock(now)
+	today := clock.Today
+	quoteTradeDate := clock.LatestTradingDay
+	if quoteTradeDate == "" {
+		quoteTradeDate = today
+	}
+	pnlLabel := "今日盈亏"
+	shortPnLLabel := "今日"
+	if !clock.IsCurrentTradingDayOpen() {
+		pnlLabel = fmt.Sprintf("最近交易日(%s)收盘盈亏", quoteTradeDate)
+		shortPnLLabel = fmt.Sprintf("最近交易日(%s)", quoteTradeDate)
+	}
 	type quickQuote struct {
 		price     float64 // 快照现价，单位元
 		prevClose float64 // 同一来源的昨收价，单位元
@@ -64,10 +76,10 @@ func buildLivePortfolioContext(ctx context.Context, deps serverDeps, masterID st
 			}
 			if json.Unmarshal([]byte(rec.ReportJSON), &rep) == nil {
 				if rep.MarketView != nil {
-					marketCycleNote = fmt.Sprintf("最新看板(%s %s)：%s · %s · 建议仓位≤%.0f%%",
-						rep.CapturedAt, rep.SessionState, rep.MarketView.CycleStage, rep.MarketView.Stance, rep.MarketView.SuggestedMaxPct)
+					marketCycleNote = fmt.Sprintf("最新看板(数据交易日 %s · 采集 %s · %s)：%s · %s · 建议仓位≤%.0f%%",
+						clock.NormalizeTradeDate(rep.TradeDate), rep.CapturedAt, rep.SessionState, rep.MarketView.CycleStage, rep.MarketView.Stance, rep.MarketView.SuggestedMaxPct)
 				}
-				if rep.TradeDate == today {
+				if rep.TradeDate == quoteTradeDate || rep.TradeDate == today {
 					for _, wc := range rep.Watchlist {
 						if wc.Price > 0 {
 							quoteByCode[wc.Code] = quickQuote{price: wc.Price, prevClose: wc.PrevClose, pctChg: wc.PctChg}
@@ -115,8 +127,11 @@ func buildLivePortfolioContext(ctx context.Context, deps serverDeps, masterID st
 		qCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		if qm, err := deps.MarketClient.LatestQuotes(qCtx, needCodes); err == nil {
 			for code, st := range qm {
-				if st.Price > 0 && !st.SourceAt.IsZero() && st.SourceAt.In(market.ShanghaiNow().Location()).Format(time.DateOnly) == today {
-					quoteByCode[code] = quickQuote{price: st.Price, prevClose: st.PrevClose, pctChg: st.PctChg}
+				if st.Price > 0 && !st.SourceAt.IsZero() {
+					stDate := clock.NormalizeTradeDate(st.SourceAt.In(now.Location()).Format(time.DateOnly))
+					if stDate == quoteTradeDate {
+						quoteByCode[code] = quickQuote{price: st.Price, prevClose: st.PrevClose, pctChg: st.PctChg}
+					}
 				}
 			}
 		}
@@ -154,8 +169,8 @@ func buildLivePortfolioContext(ctx context.Context, deps serverDeps, masterID st
 				line := fmt.Sprintf("- %s(%s)：持仓%d手(今日可用%d手/锁%d手)，均价%.2f/含费摊薄%.3f",
 					name, code, sum.TotalLots, sum.AvailableLots, sum.LockedLots, sum.AvgCost, sum.DilutedCost)
 				if q.price > 0 {
-					line += fmt.Sprintf("，现价%.2f(%+.2f%%)，持仓盈亏%+.2f元(%+.1f%%)，今日%+.2f元",
-						q.price, q.pctChg, sum.TotalPnL, sum.TotalPnLPct, sum.TodayPnL)
+					line += fmt.Sprintf("，现价%.2f(%+.2f%%)，持仓盈亏%+.2f元(%+.1f%%)，%s%+.2f元",
+						q.price, q.pctChg, sum.TotalPnL, sum.TotalPnLPct, shortPnLLabel, sum.TodayPnL)
 				}
 				if sum.PositionPct > 0 {
 					line += fmt.Sprintf("，占总仓%.1f%%", sum.PositionPct)
@@ -187,12 +202,13 @@ func buildLivePortfolioContext(ctx context.Context, deps serverDeps, masterID st
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "【用户真实实盘账户与持仓/自选实时快照（%s，所有对话自动携带，勿反问持仓与成本）】\n", today)
+	fmt.Fprintf(&b, "【用户真实实盘账户与持仓/自选快照（当前 %s %s · %s ｜ 行情归属交易日 %s，所有对话自动携带，勿反问持仓与成本）】\n",
+		today, clock.Weekday, clock.MarketPhase, quoteTradeDate)
 	if prof.TotalCapital > 0 {
-		fmt.Fprintf(&b, "账户总资产：%.2f元｜证券市值：%.0f元（总仓位%.1f%%）｜今日盈亏：%+.2f元｜持仓盈亏(含税费)：%+.2f元\n",
-			prof.TotalCapital, totalMV, totalMV/prof.TotalCapital*100, totalToday, totalDiluted)
+		fmt.Fprintf(&b, "账户总资产：%.2f元｜证券市值：%.0f元（总仓位%.1f%%）｜%s：%+.2f元｜持仓盈亏(含税费)：%+.2f元\n",
+			prof.TotalCapital, totalMV, totalMV/prof.TotalCapital*100, pnlLabel, totalToday, totalDiluted)
 	} else if totalMV > 0 {
-		fmt.Fprintf(&b, "证券市值：%.0f元｜今日盈亏：%+.2f元｜持仓盈亏(含税费)：%+.2f元\n", totalMV, totalToday, totalDiluted)
+		fmt.Fprintf(&b, "证券市值：%.0f元｜%s：%+.2f元｜持仓盈亏(含税费)：%+.2f元\n", totalMV, pnlLabel, totalToday, totalDiluted)
 	}
 	if marketCycleNote != "" {
 		b.WriteString(marketCycleNote + "\n")

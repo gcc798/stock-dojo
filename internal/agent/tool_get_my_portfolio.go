@@ -136,7 +136,17 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 		cancel()
 	}
 
-	today := market.ShanghaiNow().Format("2006-01-02")
+	now := market.ShanghaiNow()
+	clock := t.client.CachedMarketClock(now)
+	today := clock.Today
+	quoteTradeDate := clock.LatestTradingDay
+	if quoteTradeDate == "" {
+		quoteTradeDate = today
+	}
+	pnlLabel := "今日盈亏"
+	if !clock.IsCurrentTradingDayOpen() {
+		pnlLabel = fmt.Sprintf("最近交易日(%s)收盘盈亏", quoteTradeDate)
+	}
 	var (
 		b            strings.Builder
 		totalMV      float64
@@ -174,10 +184,10 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 				}
 				totalMV += mv
 				totalDiluted += sum.TotalPnL
-				line := fmt.Sprintf("- %s(%s)：持仓 %d手（今日可用 %d手 / 今日锁仓 %d手），均价 %.2f / 含费摊薄 %.3f，现价 %.2f(%+.2f%%)，市值 %.0f元(占总资金 %.1f%%)，持仓盈亏 %+.2f元(%+.2f%%)，今日盈亏 %+.2f元",
+				line := fmt.Sprintf("- %s(%s)：持仓 %d手（今日可用 %d手 / 今日锁仓 %d手），均价 %.2f / 含费摊薄 %.3f，现价 %.2f(%+.2f%%)，市值 %.0f元(占总资金 %.1f%%)，持仓盈亏 %+.2f元(%+.2f%%)，%s %+.2f元",
 					name, code, sum.TotalLots, sum.AvailableLots, sum.LockedLots,
 					sum.AvgCost, sum.DilutedCost, q.Price, q.PctChg, mv, sum.PositionPct,
-					sum.TotalPnL, sum.TotalPnLPct, sum.TodayPnL)
+					sum.TotalPnL, sum.TotalPnLPct, pnlLabel, sum.TodayPnL)
 				if hasW && w.EntryNote != "" {
 					line += "，备注：" + w.EntryNote
 				}
@@ -200,14 +210,14 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 		}
 	}
 
-	fmt.Fprintf(&b, "【用户真实实盘账户与持仓明细（统计日期 %s）】\n", today)
+	fmt.Fprintf(&b, "【用户真实实盘账户与持仓明细（当前 %s %s · %s ｜ 行情归属交易日 %s）】\n", today, clock.Weekday, clock.MarketPhase, quoteTradeDate)
 	if prof.TotalCapital > 0 {
 		posPct := totalMV / prof.TotalCapital * 100
-		fmt.Fprintf(&b, "账户总资产：%.2f 元｜当前持仓市值：%.2f 元（总仓位 %.1f%%）｜估算可用现金：%.2f 元｜今日盈亏：%+.2f 元｜持仓盈亏(含税费)：%+.2f 元\n",
-			prof.TotalCapital, totalMV, posPct, max(0.0, prof.TotalCapital-totalMV), totalToday, totalDiluted)
+		fmt.Fprintf(&b, "账户总资产：%.2f 元｜当前持仓市值：%.2f 元（总仓位 %.1f%%）｜估算可用现金：%.2f 元｜%s：%+.2f 元｜持仓盈亏(含税费)：%+.2f 元\n",
+			prof.TotalCapital, totalMV, posPct, max(0.0, prof.TotalCapital-totalMV), pnlLabel, totalToday, totalDiluted)
 	} else {
-		fmt.Fprintf(&b, "账户总资产：未录入｜当前持仓市值：%.2f 元｜今日盈亏：%+.2f 元｜持仓盈亏(含税费)：%+.2f 元\n",
-			totalMV, totalToday, totalDiluted)
+		fmt.Fprintf(&b, "账户总资产：未录入｜当前持仓市值：%.2f 元｜%s：%+.2f 元｜持仓盈亏(含税费)：%+.2f 元\n",
+			totalMV, pnlLabel, totalToday, totalDiluted)
 	}
 	fmt.Fprintf(&b, "账户费率：双向佣金万%.1f（最低%.0f元）+ 卖出印花税千%.1f\n",
 		prof.CommissionRate*10000, prof.MinCommission, prof.StampDutyRate*1000)

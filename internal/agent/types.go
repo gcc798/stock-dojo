@@ -53,6 +53,7 @@ type Request struct {
 	HandoverNote     string                                           // 跨大师转问或看板带入的纯客观背景（不含前一位大师观点）
 	PortfolioContext string                                           // 每轮实时读取的用户账户总资金、持仓 T+1 仓位、双成本、盈亏与自选摘要（可选）
 	SessionSummary   string                                           // 当前会话已滚动压缩的历史纪要（可选）
+	MarketClock      *market.MarketClock                              // 本轮对话的权威北京时间与 A 股交易日历状态（为空时自动按本地时钟兜底）
 	UserMemories     []knowledge.MemoryItem                           // 跨会话、跨大师共享的用户长期画像与交易偏好列表（可选）
 	History          []knowledge.ChatMessage                          // 热窗口内保留的近期对话消息列表
 	Observe          func(retrieval.Usage)                            // 本轮私有的大模型 Token 用量观测回调（避免写入单例 Runtime）

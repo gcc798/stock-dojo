@@ -107,7 +107,8 @@ func (c *Client) fuyaoFetchIndices(ctx context.Context) ([]IndexQuote, string, e
 	tradeDate := ""
 	if data.Timestamp > 0 {
 		tz := time.FixedZone("Asia/Shanghai", 8*3600)
-		tradeDate = time.UnixMilli(data.Timestamp).In(tz).Format("2006-01-02")
+		rawDate := time.UnixMilli(data.Timestamp).In(tz).Format("2006-01-02")
+		tradeDate = c.CachedMarketClock(ShanghaiNow()).NormalizeTradeDate(rawDate)
 	}
 	return indices, tradeDate, nil
 }
@@ -148,6 +149,12 @@ func (c *Client) fuyaoFetchBatchQuotes(ctx context.Context, codes []string) (map
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, err
 	}
+	clock := c.CachedMarketClock(ShanghaiNow())
+	sourceAt := quoteUnix(data.Timestamp)
+	calibratedDate := ""
+	if !sourceAt.IsZero() {
+		calibratedDate = clock.NormalizeTradeDate(sourceAt.In(clock.Now.Location()).Format(time.DateOnly))
+	}
 	out := make(map[string]PoolStock, len(data.Item))
 	for _, it := range data.Item {
 		code := ExtractCode(it.Ticker)
@@ -159,7 +166,7 @@ func (c *Client) fuyaoFetchBatchQuotes(ctx context.Context, codes []string) (map
 			openPct = round2((it.OpenPrice - it.PrevPrice) / it.PrevPrice * 100)
 		}
 		out[code] = PoolStock{
-			Code: code, QuoteSource: "fuyao", SourceAt: quoteUnix(data.Timestamp), BatchTime: len(data.Item) > 1,
+			Code: code, QuoteSource: "fuyao", SourceAt: sourceAt, BatchTime: len(data.Item) > 1, TradeDate: calibratedDate,
 			Market:    MarketPrefix(code),
 			Price:     round2(it.LastPrice),
 			PrevClose: round2(it.PrevPrice),

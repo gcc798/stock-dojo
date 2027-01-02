@@ -128,7 +128,8 @@ func runChat(parent context.Context, deps serverDeps, req askRequest, sink agent
 		mode = "stream"
 	}
 
-	// 1：读取会话及关联大师，组装长期记忆和只读持仓上下文。
+	// 1：先解析权威市场时钟（预热交易日历缓存），再读取会话及关联大师，组装长期记忆和只读持仓上下文。
+	clock := deps.MarketClient.MarketClock(ctx, market.ShanghaiNow())
 	masterID, session, memories := loadSessionContext(ctx, deps, reqID, req)
 	portfolioCtx := buildLivePortfolioContext(ctx, deps, masterID)
 	slog.Info("收到提问",
@@ -163,6 +164,7 @@ func runChat(parent context.Context, deps serverDeps, req askRequest, sink agent
 		HandoverNote:     req.HandoverNote,
 		PortfolioContext: portfolioCtx,
 		SessionSummary:   session.Summary,
+		MarketClock:      &clock,
 		UserMemories:     memories,
 		History:          session.RecentHistory,
 		ChatID:           req.ChatID,

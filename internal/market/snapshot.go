@@ -22,9 +22,10 @@ type cachedSnapshot struct {
 // FetchSnapshot 并发拉取个股实时行情、分时、近 20 日 K 线、大盘指数、情绪池、所属板块、龙虎榜与新闻催化。
 func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store RegistryStore) (*StockSnapshot, error) {
 	now := ShanghaiNow()
-	state := SessionState(now)
+	clock := c.MarketClock(ctx, now)
+	state := clock.MarketPhase
 	cacheTTL := intradaySnapshotTTL
-	if state == "盘后收盘" {
+	if clock.IsClosedPhase() {
 		cacheTTL = closedSnapshotTTL
 	}
 	cacheKey := stock.Code + ":" + state
@@ -40,7 +41,10 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 	if stock.Market == "" {
 		stock.Market = MarketPrefix(stock.Code)
 	}
-	todayStr := now.Format("2006-01-02")
+	todayStr := clock.LatestTradingDay
+	if todayStr == "" {
+		todayStr = now.Format("2006-01-02")
+	}
 
 	var (
 		wg       sync.WaitGroup
@@ -81,7 +85,7 @@ func (c *Client) FetchSnapshot(ctx context.Context, stock StockInfo, store Regis
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		list, err := c.fetchDailyBars(ctx, stock, store, todayStr, state == "盘后收盘")
+		list, err := c.fetchDailyBars(ctx, stock, store, todayStr, clock.IsClosedPhase())
 		if err != nil || len(list) == 0 {
 			slog.Debug("行情子项拉取失败", "code", stock.Code, "item", "近期日K线", "error", err)
 			recordMissing("近期日K线")

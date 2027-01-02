@@ -166,4 +166,25 @@ func TestSnapshotStaleGuardrail(t *testing.T) {
 	if err != nil || !strings.Contains(poolRes.Content, `"latest_trade_date":"2026-12-20"`) || !strings.Contains(poolRes.Content, `"stale_warning"`) {
 		t.Fatalf("陈旧三日票池结果应包含时效元字段: err=%v content=%s", err, poolRes.Content)
 	}
+	// 5：周六读取到错误标注为周六交易日的旧看板快照时，应自动校准并注入时间校准提示。
+	weekendTool := &RadarSnapshotTool{
+		store: &stubRadarStore{
+			rec: knowledge.RadarReportRecord{
+				MasterID:   "laiquyouxin",
+				TradeDate:  "2027-01-02",
+				ReportJSON: `{"trade_date":"2027-01-02","captured_at":"2027-01-02 11:03:00","session_state":"盘后收盘"}`,
+			},
+		},
+		now: func() time.Time { return time.Date(2027, 1, 2, 13, 18, 0, 0, loc) },
+	}
+	weekendRes, err := weekendTool.Execute(t.Context(), json.RawMessage(`{}`), NewRunState(Request{MasterID: "laiquyouxin"}))
+	if err != nil || !strings.Contains(weekendRes.Content, "时间校准提示") || !strings.Contains(weekendRes.Content, "非交易日休市") {
+		t.Fatalf("周六错标交易日的旧快照未触发校准提示: err=%v content=%s", err, weekendRes.Content)
+	}
+	// 6：Agent 系统提示词应注入权威市场时钟与非交易日约束。
+	clock := market.ResolveMarketClock(time.Date(2027, 1, 2, 13, 18, 0, 0, loc), []string{"2026-12-31", "2027-01-04"})
+	prompt := buildAgentSystemPrompt(knowledge.DefaultMind(), clock, nil, nil, nil)
+	if !strings.Contains(prompt, "2027-01-02 13:18（周六）") || !strings.Contains(prompt, "2026-12-31") || !strings.Contains(prompt, "非交易日休市") {
+		t.Fatalf("系统提示词缺少权威时间与交易日历锚点: %s", prompt)
+	}
 }

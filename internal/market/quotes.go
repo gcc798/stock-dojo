@@ -108,13 +108,21 @@ func (s PoolStock) LiveQuote() LiveQuote {
 		PctChg: s.PctChg, OpenPct: s.OpenPct, Turnover: s.Turnover, VolumeRatio: s.VolumeRatio, AmountYi: s.AmountYi,
 		Source: s.QuoteSource, SourceAt: s.SourceAt, ReceivedAt: s.ReceivedAt, BatchTime: s.BatchTime}
 	now := ShanghaiNow()
+	clock := ResolveMarketClock(now, nil)
 	if s.SourceAt.IsZero() || s.SourceAt.After(now) {
 		q.TimeStatus = "unverified"
+		if s.TradeDate != "" {
+			q.TradeDate = s.TradeDate
+		}
 	} else {
 		sourceTime := s.SourceAt.In(now.Location())
-		q.TradeDate = sourceTime.Format(time.DateOnly)
+		rawDate := strings.TrimSpace(s.TradeDate)
+		if rawDate == "" {
+			rawDate = sourceTime.Format(time.DateOnly)
+		}
+		q.TradeDate = clock.NormalizeTradeDate(rawDate)
 		q.TimeStatus = "current_session"
-		if q.TradeDate != now.Format(time.DateOnly) || SessionState(sourceTime) != SessionState(now) {
+		if !clock.IsCurrentTradingDayOpen() || q.TradeDate != now.Format(time.DateOnly) || SessionState(sourceTime) != SessionState(now) {
 			q.TimeStatus = "previous_session"
 		} else if SessionState(now) == "盘中实时" && now.Sub(sourceTime) > 3*time.Minute {
 			q.TimeStatus = "delayed"

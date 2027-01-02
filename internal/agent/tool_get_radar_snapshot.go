@@ -82,13 +82,26 @@ func (t *RadarSnapshotTool) Execute(ctx context.Context, _ json.RawMessage, stat
 		return ToolResult{}, fmt.Errorf("解析看板快照失败: %w", err)
 	}
 
-	var b strings.Builder
-	fmt.Fprintf(&b, "【最新实战看板全景快照（交易日 %s · 采集 %s · %s）】\n", snap.TradeDate, snap.CapturedAt, snap.SessionState)
 	now := market.ShanghaiNow()
 	if t.now != nil {
 		now = t.now()
 	}
-	if warn := snapshotStaleWarning(snap.TradeDate, now); warn != "" {
+	clock := market.ResolveMarketClock(now, nil)
+	displayTradeDate := clock.NormalizeTradeDate(snap.TradeDate)
+	if displayTradeDate == "" {
+		displayTradeDate = snap.TradeDate
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "【最新实战看板全景快照（数据归属交易日 %s · 采集时间 %s · %s）】\n", displayTradeDate, snap.CapturedAt, snap.SessionState)
+	if snap.TradeDate != "" && displayTradeDate != snap.TradeDate {
+		fmt.Fprintf(&b, "时间校准提示：当前时刻（%s %s）处于「%s」，该快照虽采集于 %s，但其 A 股盘面数据实际属于最近已完成交易日 %s，严禁当作今日开收盘或当日实时盘面表述。\n",
+			clock.Today, clock.Weekday, clock.MarketPhase, snap.CapturedAt, displayTradeDate)
+	} else if !clock.IsCurrentTradingDayOpen() {
+		fmt.Fprintf(&b, "市场状态提示：当前时刻（%s %s）处于「%s」，上述 A 股情绪与板块数据归属于最近已完成交易日 %s，请勿表述为“今日开盘/今日发酵”。\n",
+			clock.Today, clock.Weekday, clock.MarketPhase, displayTradeDate)
+	}
+	if warn := snapshotStaleWarning(displayTradeDate, now); warn != "" {
 		fmt.Fprintf(&b, "时效提示：%s\n", warn)
 	}
 	if len(snap.Indices) > 0 {

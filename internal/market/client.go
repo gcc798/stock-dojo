@@ -37,6 +37,7 @@ type Client struct {
 	stockIndMap           map[string]string                                                    // 股票代码 -> 同花顺行业名静态映射缓存
 	anomalyCache          map[string]cachedAnomaly                                             // 股票代码 -> 当日异动解读短周期缓存（45 秒）
 	intradayCache         map[string]cachedIntraday                                            // 股票代码 -> 当日分时短周期缓存（55 秒，防止高频自刷触发反爬）
+	tradingDates          *cachedTradingDates                                                  // 交易所交易日历内存缓存（6 小时）
 }
 
 // NewClient 创建带超时控制、内存缓存、并发池与耗时可观测能力的行情客户端。

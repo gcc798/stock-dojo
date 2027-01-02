@@ -23,9 +23,18 @@ type objectiveCollection struct {
 // collectObjective 采集盘面并构造客观报告。可为组合刷新补齐辅助数据，采集阶段不调用模型。
 func (s *Service) collectObjective(ctx context.Context, req RefreshRequest, master knowledge.Master, profile Profile, mode string, emit func(StreamEvent)) (objectiveCollection, error) {
 	now := s.shanghaiNow()
-	tradeDate := now.Format("2006-01-02")
+	var clock market.MarketClock
+	if s.MarketClient != nil {
+		clock = s.MarketClient.MarketClock(ctx, now)
+	} else {
+		clock = market.ResolveMarketClock(now, nil)
+	}
+	tradeDate := clock.LatestTradingDay
+	if tradeDate == "" {
+		tradeDate = now.Format("2006-01-02")
+	}
 	capturedAt := now.Format("2006-01-02 15:04:05")
-	sessionState := market.SessionState(now)
+	sessionState := clock.MarketPhase
 	sessionGuide := BuildSessionGuide(req.SessionMode, now)
 	runID := fmt.Sprintf("rd-%s-%09d", now.Format("20060102-150405"), now.Nanosecond())
 
@@ -63,7 +72,13 @@ func (s *Service) collectObjective(ctx context.Context, req RefreshRequest, mast
 	wave1MS := time.Since(wave1Start).Milliseconds()
 
 	if wave1Data.tradeDate != "" {
-		tradeDate = wave1Data.tradeDate
+		tradeDate = clock.NormalizeTradeDate(wave1Data.tradeDate)
+	}
+	if wave1Data.breadth != nil && wave1Data.breadth.TradeDate != "" {
+		wave1Data.breadth.TradeDate = clock.NormalizeTradeDate(wave1Data.breadth.TradeDate)
+		if !clock.IsCurrentTradingDayOpen() {
+			tradeDate = wave1Data.breadth.TradeDate
+		}
 	}
 	if req.RequireCurrent && (tradeDate != now.Format(time.DateOnly) || len(wave1Data.indices) == 0 ||
 		(sessionState == "盘中实时" && (wave1Data.breadth == nil || wave1Data.breadth.TradeDate != tradeDate))) {
@@ -86,7 +101,7 @@ func (s *Service) collectObjective(ctx context.Context, req RefreshRequest, mast
 	// 3：Wave 2 协程池并发补齐历史日 K（优先 SQLite 0ms 缓存）、当日分钟分时（含 VWAP 与迷你图点）、个股异动原因。
 	wave2Start := time.Now()
 	w2Ctx, w2Cancel := context.WithTimeout(ctx, wave2Timeout)
-	enriched, intradayBatch, anomalies, cacheHits := s.runWave2Enrich(w2Ctx, tradeDate, sessionState == "盘后收盘", !beforeRegularTrading(now), mode == "ai", preCandidates, watchSeeds)
+	enriched, intradayBatch, anomalies, cacheHits := s.runWave2Enrich(w2Ctx, tradeDate, clock.IsClosedPhase(), !beforeRegularTrading(now), mode == "ai", preCandidates, watchSeeds)
 	w2Cancel()
 	wave2MS := time.Since(wave2Start).Milliseconds()
 

@@ -150,6 +150,7 @@ type PoolStock struct {
 	SourceAt      time.Time `json:"source_at,omitzero"`       // 提供报价的上游时刻
 	ReceivedAt    time.Time `json:"received_at,omitzero"`     // 成功接收该次报价的时刻
 	BatchTime     bool      `json:"batch_time,omitempty"`     // 源时刻是否为批次时间而非单股成交时点
+	TradeDate     string    `json:"trade_date,omitempty"`     // 经交易日历校准后的行情归属交易日（YYYY-MM-DD）
 
 	Code              string   `json:"code"`                         // 6 位 A 股代码
 	Market            string   `json:"market"`                       // 交易所前缀：sh / sz / bj
