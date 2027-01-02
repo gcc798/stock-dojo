@@ -7,7 +7,7 @@
 - **严格遵守目录与包边界**：
   - 根目录 `package main` 仅保留极薄启动入口、配置校验与依赖装配，严禁在根目录新增 HTTP Handler 或业务逻辑文件；全部 HTTP 路由、中间件、鉴权、SSE 与资源 Handler 归入 `internal/api`。
   - 基础设施与核心域清晰隔离：`internal/infra`（弹性与时间原语，禁止堆叠杂项 `utils`）、`internal/llm`（大模型推理，不与 `internal/retrieval` 混杂）、`internal/portfolio`（实盘账本与持仓核算，不与 `internal/market` 混杂）、`internal/market`（统一数据与时间底座）及 `internal/market/provider/*`（全部第三方数据源平级子包，禁止以单一供应商名建立顶层业务包或泄露供应商类型到策略/Agent 层）。
-  - **包描述文件强制规范**：每个 Go 包必须维护标准 `doc.go`（以 `// Package <name>` 开头），明确说明包职责、不含范围、依赖方向与并发/状态约束；新增或拆分包前必须先明确其 `doc.go` 边界，修改后台前阅读 [后台开发约束](docs/engineering/01-后台开发约束.md)。
+  - **包描述文件强制规范**：每个 Go 包必须维护标准 `doc.go`（以 `// Package <name>` 开头），明确说明包职责、不含范围、依赖方向与并发/状态约束；新增或拆分包前必须先明确其 `doc.go` 边界，修改后台前阅读 [后台开发约束](docs/engineering/01-后台开发约束.md)，修改前端前阅读 [前端开发约束](docs/engineering/05-前端开发约束.md)。
 - **整个系统不做老旧兼容**：架构重构与迭代时直接按最新目标形态演进，必要时同步更新数据库表结构、接口契约、序列化字段与前端代码，严禁为了向后兼容而堆积冗余字段、双轨分支或历史包袱。
 - Agent 工具在 `internal/agent` 内按 `tool_<Tool.Name()>.go` 组织，由 `tool_registration.go` 统一注册，并通过统一执行入口按本步白名单校验。Skill 说明何时使用工具及如何解读证据。选源、缓存、入库和票池规则由对应业务包实现。
 - 新增或修改 Go 结构体字段和常量时，补充其业务语义。涉及时间、数量、状态或并发约束时，注明适用的时区、单位、零值或所有权。

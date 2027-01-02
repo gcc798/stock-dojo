@@ -25,3 +25,4 @@
 - [02 · 服务器部署与验收](engineering/02-服务器部署与验收.md) — 服务端环境变量、凭据注入、部署与实盘联调验收
 - [03 · Agent 开发难点与解决方案](engineering/03-Agent开发难点与解决方案.md) — 协议异常、工具循环、数据时间口径与并发持久化踩坑沉淀
 - [04 · Git 提交规范](engineering/04-Git提交规范.md) — 提交信息格式与协作约定
+- [05 · 前端开发约束](engineering/05-前端开发约束.md) — `web/src/` 目录分层、API 客户端、ErrorBoundary 与样式规范
