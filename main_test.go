@@ -11,7 +11,9 @@ import (
 	"runtime"
 	"slices"
 	"stock-dojo/internal/agent"
+	"stock-dojo/internal/api"
 	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/retrieval"
 	"stock-dojo/internal/store"
 	"strings"
@@ -52,7 +54,7 @@ func TestPilot(t *testing.T) {
 	defer encoder.Close()
 	tools := agent.NewToolRegistry()
 	agent.RegisterDefaultTools(tools, agent.ToolDeps{Repo: db, Registry: db, Encoder: encoder, Catalog: catalog, Mind: knowledge.DefaultMind()})
-	handler := newRouter(serverDeps{
+	handler := api.NewRouter(api.Deps{FrontendFS: assets,
 		Store:   db,
 		Catalog: catalog,
 		Mind:    knowledge.DefaultMind(),
@@ -148,12 +150,12 @@ func TestCatalogAndStreamFallback(t *testing.T) {
 	}}
 	tools := agent.NewToolRegistry()
 	agent.RegisterDefaultTools(tools, agent.ToolDeps{Repo: db, Registry: db, Mind: knowledge.DefaultMind(), Topics: topics})
-	handler := newRouter(serverDeps{
+	handler := api.NewRouter(api.Deps{FrontendFS: assets,
 		Store:     db,
 		Mind:      knowledge.DefaultMind(),
 		Topics:    topics,
 		Count:     1,
-		Inference: retrieval.Inference{Provider: "deepseek"},
+		Inference: llm.Inference{Provider: "deepseek"},
 		Tools:     tools,
 		Skills:    agent.DefaultSkills(false),
 	})
@@ -272,7 +274,7 @@ func TestDiskSkillsAndMemoryRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	handler := newRouter(serverDeps{Store: db, Mind: knowledge.DefaultMind(), Skills: skills, Tools: agent.NewToolRegistry()})
+	handler := api.NewRouter(api.Deps{FrontendFS: assets, Store: db, Mind: knowledge.DefaultMind(), Skills: skills, Tools: agent.NewToolRegistry()})
 
 	postReq := httptest.NewRequest("POST", "/api/memories", strings.NewReader(`{"category":"style","content":"偏短线低吸，午盘后看盘"}`))
 	postReq.Header.Set("Content-Type", "application/json")
@@ -303,7 +305,7 @@ func TestDiskSkillsAndMemoryRoutes(t *testing.T) {
 	if err != nil || len(masters.All()) == 0 {
 		t.Fatalf("加载磁盘 masters/ 目录失败：%v", err)
 	}
-	catHandler := newRouter(serverDeps{Store: db, Masters: masters, Skills: skills, Tools: agent.NewToolRegistry()})
+	catHandler := api.NewRouter(api.Deps{FrontendFS: assets, Store: db, Masters: masters, Skills: skills, Tools: agent.NewToolRegistry()})
 	catRes := httptest.NewRecorder()
 	catHandler.ServeHTTP(catRes, httptest.NewRequest("GET", "/api/catalog?master=laiquyouxin", nil))
 	if catRes.Code != 200 || !strings.Contains(catRes.Body.String(), `"active_master":"laiquyouxin"`) || !strings.Contains(catRes.Body.String(), `"masters":[`) {

@@ -7,8 +7,9 @@ import (
 	"strconv"
 	"strings"
 
+	"stock-dojo/internal/api"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/radarjobs"
-	"stock-dojo/internal/retrieval"
 )
 
 // marketEnvConfig 保存行情客户端从 .env 或进程环境变量加载的外部接口配置。
@@ -71,45 +72,45 @@ func marketConfigFrom(get func(string, string) string) marketEnvConfig {
 }
 
 // inferenceConfig 读取本机 .env；显式进程环境覆盖文件。
-func inferenceConfig(path string) (retrieval.Inference, error) {
+func inferenceConfig(path string) (llm.Inference, error) {
 	get, err := loadDotEnv(path)
 	if err != nil {
-		return retrieval.Inference{}, err
+		return llm.Inference{}, err
 	}
 	return inferenceConfigFrom(get)
 }
 
-func inferenceConfigFrom(get func(string, string) string) (retrieval.Inference, error) {
+func inferenceConfigFrom(get func(string, string) string) (llm.Inference, error) {
 	switch provider := get("INFERENCE_PROVIDER", "ollama"); provider {
 	case "ollama":
-		return retrieval.Inference{Provider: provider, Model: get("OLLAMA_MODEL", retrieval.DefaultLocalModel)}, nil
+		return llm.Inference{Provider: provider, Model: get("OLLAMA_MODEL", llm.DefaultLocalModel)}, nil
 	case "deepseek":
 		key := get("DEEPSEEK_API_KEY", "")
 		if key == "" {
-			return retrieval.Inference{}, errors.New("DeepSeek 需要 DEEPSEEK_API_KEY")
+			return llm.Inference{}, errors.New("DeepSeek 需要 DEEPSEEK_API_KEY")
 		}
 		thinking, err := strconv.ParseBool(get("DEEPSEEK_THINKING", "false"))
 		if err != nil {
-			return retrieval.Inference{}, errors.New("DEEPSEEK_THINKING 需要 true 或 false")
+			return llm.Inference{}, errors.New("DEEPSEEK_THINKING 需要 true 或 false")
 		}
 		model := get("DEEPSEEK_MODEL", "deepseek-flash")
 		if model == "" {
-			return retrieval.Inference{}, errors.New("DEEPSEEK_MODEL 不能为空")
+			return llm.Inference{}, errors.New("DEEPSEEK_MODEL 不能为空")
 		}
-		return retrieval.Inference{Provider: provider, Model: model, APIKey: key, Thinking: thinking}, nil
+		return llm.Inference{Provider: provider, Model: model, APIKey: key, Thinking: thinking}, nil
 	default:
-		return retrieval.Inference{}, fmt.Errorf("INFERENCE_PROVIDER 需为 ollama 或 deepseek")
+		return llm.Inference{}, fmt.Errorf("INFERENCE_PROVIDER 需为 ollama 或 deepseek")
 	}
 }
 
 // startupConfig 聚合启动前已读取的配置和可选外部服务凭据。
 type startupConfig struct {
-	httpAccess                              httpAccess          // 公开来源和访问认证配置
-	inference                               retrieval.Inference // 默认模型推理配置
-	market                                  marketEnvConfig     // 行情源策略与账号配置
-	jobs                                    radarjobs.Config    // 后台采集、重评与推送配置
-	jin10Token                              string              // 金十 MCP 服务端令牌
-	feishuID, feishuSecret, feishuRecipient string              // 飞书应用身份与私聊接收者
+	httpAccess                              api.HTTPAccess   // 公开来源和访问认证配置
+	inference                               llm.Inference    // 默认模型推理配置
+	market                                  marketEnvConfig  // 行情源策略与账号配置
+	jobs                                    radarjobs.Config // 后台采集、重评与推送配置
+	jin10Token                              string           // 金十 MCP 服务端令牌
+	feishuID, feishuSecret, feishuRecipient string           // 飞书应用身份与私聊接收者
 }
 
 // loadStartupConfig 在装配服务前读取并校验配置，.env 文件只解析一次。
@@ -126,7 +127,7 @@ func loadStartupConfig(path string) (startupConfig, error) {
 	if err != nil {
 		return startupConfig{}, err
 	}
-	access, err := httpAccessFrom(listenAddr(), get)
+	access, err := api.ParseHTTPAccess(listenAddr(), get)
 	if err != nil {
 		return startupConfig{}, err
 	}

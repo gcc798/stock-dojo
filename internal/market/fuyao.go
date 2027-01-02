@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // 同花顺扶摇（HiThink Finance）官方 API 基础配置常量。
@@ -86,7 +86,7 @@ func (c *Client) fuyaoGet(ctx context.Context, endpointTag, target, pathWithQuer
 	}
 	if c.fuyaoPool != nil {
 		if err := c.fuyaoPool.Acquire(ctx); err != nil {
-			c.metrics.Observe(ctx, utils.CallObservation{
+			c.metrics.Observe(ctx, infra.CallObservation{
 				Provider: "fuyao",
 				Endpoint: endpointTag,
 				Target:   target,
@@ -114,12 +114,12 @@ func (c *Client) fuyaoGet(ctx context.Context, endpointTag, target, pathWithQuer
 		return nil, err
 	}
 	var breakerErr error
-	defer func() { finish(utils.ClassifyDependencyFailure(breakerErr)) }()
+	defer func() { finish(infra.ClassifyDependencyFailure(breakerErr)) }()
 
 	res, err := c.httpClient.Do(req)
 	if err != nil {
 		breakerErr = err
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider: "fuyao",
 			Endpoint: endpointTag,
 			Target:   target,
@@ -133,7 +133,7 @@ func (c *Client) fuyaoGet(ctx context.Context, endpointTag, target, pathWithQuer
 	body, readErr := io.ReadAll(io.LimitReader(res.Body, maxMarketResponseBytes))
 	if readErr != nil {
 		breakerErr = readErr
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider:   "fuyao",
 			Endpoint:   endpointTag,
 			Target:     target,
@@ -147,7 +147,7 @@ func (c *Client) fuyaoGet(ctx context.Context, endpointTag, target, pathWithQuer
 	var env fuyaoEnvelope
 	unmarshalErr := json.Unmarshal(body, &env)
 	if res.StatusCode == http.StatusTooManyRequests || env.Code == 4001 {
-		status := utils.StatusError(res)
+		status := infra.StatusError(res)
 		status.Status = http.StatusTooManyRequests
 		breakerErr = status
 		msg := strings.TrimSpace(env.Message)
@@ -156,10 +156,10 @@ func (c *Client) fuyaoGet(ctx context.Context, endpointTag, target, pathWithQuer
 			c.mu.Lock()
 			c.fuyaoDailyLimitedDate = today
 			c.mu.Unlock()
-			slog.Warn("同花顺扶摇触发今日额度上限，今日剩余扶摇请求已暂停（不回退东财）", "req_id", utils.RequestID(ctx))
+			slog.Warn("同花顺扶摇触发今日额度上限，今日剩余扶摇请求已暂停（不回退东财）", "req_id", infra.RequestID(ctx))
 		}
 		limitErr := fmt.Errorf("扶摇限流(HTTP %d code=%d msg=%s)", res.StatusCode, env.Code, msg)
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider:   "fuyao",
 			Endpoint:   endpointTag,
 			Target:     target,
@@ -172,9 +172,9 @@ func (c *Client) fuyaoGet(ctx context.Context, endpointTag, target, pathWithQuer
 	}
 
 	if res.StatusCode != http.StatusOK {
-		statusErr := utils.StatusError(res)
+		statusErr := infra.StatusError(res)
 		breakerErr = statusErr
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider:   "fuyao",
 			Endpoint:   endpointTag,
 			Target:     target,
@@ -187,7 +187,7 @@ func (c *Client) fuyaoGet(ctx context.Context, endpointTag, target, pathWithQuer
 	}
 	if unmarshalErr != nil {
 		breakerErr = unmarshalErr
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider:   "fuyao",
 			Endpoint:   endpointTag,
 			Target:     target,
@@ -200,7 +200,7 @@ func (c *Client) fuyaoGet(ctx context.Context, endpointTag, target, pathWithQuer
 	}
 	if env.Code != 0 {
 		bizErr := fmt.Errorf("扶摇业务错误(code=%d msg=%s)", env.Code, env.Message)
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider:   "fuyao",
 			Endpoint:   endpointTag,
 			Target:     target,
@@ -212,7 +212,7 @@ func (c *Client) fuyaoGet(ctx context.Context, endpointTag, target, pathWithQuer
 		return nil, bizErr
 	}
 
-	c.metrics.Observe(ctx, utils.CallObservation{
+	c.metrics.Observe(ctx, infra.CallObservation{
 		Provider:   "fuyao",
 		Endpoint:   endpointTag,
 		Target:     target,

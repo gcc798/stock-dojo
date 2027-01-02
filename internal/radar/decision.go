@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/portfolio"
 )
 
 // 焦点筛选与分时抽样常量（明确宁缺毋滥的准入底线）。
@@ -168,7 +169,7 @@ func SampleSparkline(points []market.IntradayPoint, maxPoints int) []SparkPoint 
 }
 
 // ComputeAccountOverview 聚合用户账户总资金、所有持仓市值、总仓位占比、今日盈亏、券商同口径持仓盈亏与建议上限比对。
-func ComputeAccountOverview(profile market.AccountProfile, watchCards []CandidateCard, suggestedMaxPct float64) *AccountOverview {
+func ComputeAccountOverview(profile portfolio.AccountProfile, watchCards []CandidateCard, suggestedMaxPct float64) *AccountOverview {
 	ov := &AccountOverview{
 		TotalCapital:    round2(profile.TotalCapital),
 		SuggestedMaxPct: round2(suggestedMaxPct),

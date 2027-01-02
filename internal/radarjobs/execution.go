@@ -7,7 +7,7 @@ import (
 
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/radar"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // jobTimeout 采集和重评共享的单个后台任务时限
@@ -15,7 +15,7 @@ const jobTimeout = 120 * time.Second
 
 // run 先发布客观版本，再按合并请求决定是否复用该版本执行研判。
 func (m *Manager) run(job *Job, req radar.RefreshRequest, collect, scheduled bool) {
-	ctx, cancel := context.WithTimeout(utils.WithRequestID(m.ctx, req.RequestID), jobTimeout)
+	ctx, cancel := context.WithTimeout(infra.WithRequestID(m.ctx, req.RequestID), jobTimeout)
 	defer cancel()
 	job.emit("status", map[string]any{"job_id": job.id, "stage": "started", "label": "后台任务已开始"})
 	emit := func(ev radar.StreamEvent) {

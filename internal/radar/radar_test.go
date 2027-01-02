@@ -14,7 +14,7 @@ import (
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
-	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/store"
 	"stock-dojo/internal/tsstore"
 )
@@ -170,7 +170,7 @@ func TestRadarRefreshTwoStageAndWatchlistWithDuckDB(t *testing.T) {
 		Watchlist:    db,
 		RadarStore:   db,
 		TSStore:      ts,
-		Inference:    retrieval.Inference{Provider: "deepseek"},
+		Inference:    llm.Inference{Provider: "deepseek"},
 		Profiles:     NewProfileLoader(tmpDir),
 		now: func() time.Time {
 			return time.Date(2026, time.December, 29, 14, 0, 0, 0, market.ShanghaiNow().Location())

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 const (
@@ -290,13 +290,13 @@ func (c *Client) FetchTDXKlines(ctx context.Context, stock StockInfo, period Kli
 	if err != nil {
 		return nil, err
 	}
-	defer func() { finish(utils.ClassifyDependencyFailure(resultErr)) }()
+	defer func() { finish(infra.ClassifyDependencyFailure(resultErr)) }()
 
 	started := time.Now()
 	tdx := c.getTDX()
 	conn, err := tdx.connect(ctx)
 	if err != nil {
-		c.metrics.Observe(ctx, utils.CallObservation{Provider: "tdx", Endpoint: "kline_" + string(period), Target: stock.Code, Duration: time.Since(started), Err: err})
+		c.metrics.Observe(ctx, infra.CallObservation{Provider: "tdx", Endpoint: "kline_" + string(period), Target: stock.Code, Duration: time.Since(started), Err: err})
 		return nil, err
 	}
 	defer conn.Close()
@@ -308,7 +308,7 @@ func (c *Client) FetchTDXKlines(ctx context.Context, stock StockInfo, period Kli
 	req := buildTDXKlineRequest(tdxMarketID(mkt), stock.Code, tdxCategoryForPeriod(period), 0, uint16(limit))
 	payload, err := tdxRoundTrip(conn, req)
 	if err != nil {
-		c.metrics.Observe(ctx, utils.CallObservation{Provider: "tdx", Endpoint: "kline_" + string(period), Target: stock.Code, Duration: time.Since(started), Err: err})
+		c.metrics.Observe(ctx, infra.CallObservation{Provider: "tdx", Endpoint: "kline_" + string(period), Target: stock.Code, Duration: time.Since(started), Err: err})
 		return nil, err
 	}
 	bars, err := parseTDXKlines(payload)
@@ -318,7 +318,7 @@ func (c *Client) FetchTDXKlines(ctx context.Context, stock StockInfo, period Kli
 			bars = ApplyForwardAdjust(bars, xdxrs)
 		}
 	}
-	c.metrics.Observe(ctx, utils.CallObservation{Provider: "tdx", Endpoint: "kline_" + string(period), Target: stock.Code, Duration: time.Since(started), Bytes: len(payload), Err: err})
+	c.metrics.Observe(ctx, infra.CallObservation{Provider: "tdx", Endpoint: "kline_" + string(period), Target: stock.Code, Duration: time.Since(started), Bytes: len(payload), Err: err})
 	return bars, err
 }
 

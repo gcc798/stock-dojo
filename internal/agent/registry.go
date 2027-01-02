@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"stock-dojo/internal/knowledge"
-	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/llm"
 )
 
 // ToolRegistry 管理所有已注册原子工具，统一负责查找、协议导出与安全执行。
@@ -41,8 +41,8 @@ func (r *ToolRegistry) Get(name string) (Tool, bool) {
 }
 
 // Specs 按指定白名单导出工具定义；白名单为空时导出全部已注册工具。
-func (r *ToolRegistry) Specs(allow []string) []retrieval.ToolSpec {
-	var specs []retrieval.ToolSpec
+func (r *ToolRegistry) Specs(allow []string) []llm.ToolSpec {
+	var specs []llm.ToolSpec
 	for _, name := range r.order {
 		if len(allow) > 0 && !slices.Contains(allow, name) {
 			continue

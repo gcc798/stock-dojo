@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"stock-dojo/internal/jin10"
+	"stock-dojo/internal/market/provider/jin10"
 	"strings"
 )
 

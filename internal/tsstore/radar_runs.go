@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // MarketSnapshotRow 记录单次看板刷新时的大盘与全市场情绪时序快照。
@@ -49,7 +49,7 @@ type CandidateSnapshotRow struct {
 }
 
 // SaveRadarRun 在单事务内批量落库一次看板刷新的大盘情绪、候选标的快照及第三方接口耗时指标。
-func (s *Store) SaveRadarRun(ctx context.Context, snap MarketSnapshotRow, candidates []CandidateSnapshotRow, metrics []utils.EndpointMetric) (time.Duration, error) {
+func (s *Store) SaveRadarRun(ctx context.Context, snap MarketSnapshotRow, candidates []CandidateSnapshotRow, metrics []infra.EndpointMetric) (time.Duration, error) {
 	if s == nil || s.db == nil || snap.RunID == "" {
 		return 0, nil
 	}
@@ -124,7 +124,7 @@ func (s *Store) SaveRadarRun(ctx context.Context, snap MarketSnapshotRow, candid
 	}
 	elapsed := time.Since(started)
 	slog.Debug("DuckDB 看板时序快照已落库",
-		"req_id", utils.RequestID(ctx),
+		"req_id", infra.RequestID(ctx),
 		"run_id", snap.RunID,
 		"candidates", len(candidates),
 		"metrics", len(metrics),

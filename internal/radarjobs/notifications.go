@@ -14,7 +14,7 @@ import (
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/radar"
 	"stock-dojo/internal/store"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // SaveReview 持久化完整报告，并原子登记本轮数据齐全的正式入选机会与审计信号。
@@ -208,7 +208,7 @@ func (n *FeishuNotifier) dispatch(ctx context.Context, now time.Time) error {
 		next := current
 		if valid {
 			err := n.send(ctx, row)
-			if errors.Is(err, utils.ErrCircuitOpen) || ctx.Err() != nil {
+			if errors.Is(err, infra.ErrCircuitOpen) || ctx.Err() != nil {
 				return nil
 			}
 			state = "sent"

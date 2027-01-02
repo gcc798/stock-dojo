@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/portfolio"
 	"strings"
 	"time"
 )
@@ -20,7 +21,7 @@ const (
 
 // PortfolioTool 允许 Agent 按需查询用户的真实账户总资金、全部持仓/自选汇总与精确到秒的逐笔买卖流水。
 type PortfolioTool struct {
-	portfolio market.PortfolioStore // 账户配置和交易流水读取端
+	portfolio portfolio.Store // 账户配置和交易流水读取端
 	watchlist market.WatchlistStore // 自选股读取端
 	client    *market.Client        // 读取共享本地报价的行情客户端
 }
@@ -59,8 +60,8 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 	filterCode := market.ExtractCode(query)
 
 	var (
-		prof   = market.DefaultAccountProfile()
-		trades []market.PositionTrade
+		prof   = portfolio.DefaultAccountProfile()
+		trades []portfolio.PositionTrade
 		watch  []market.WatchlistItem
 	)
 	if t.portfolio != nil {
@@ -95,7 +96,7 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 		}
 	}
 
-	tradesByCode := map[string][]market.PositionTrade{}
+	tradesByCode := map[string][]portfolio.PositionTrade{}
 	nameByCode := map[string]string{}
 	watchByCode := map[string]market.WatchlistItem{}
 	var allCodes []string
@@ -177,7 +178,7 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 		if prevClose <= 0 && q.Price > 0 && q.PctChg != -100 {
 			prevClose = q.Price / (1 + q.PctChg/100)
 		}
-		sum := market.ComputePositionSummary(code, trs, today, q.Price, prevClose, prof)
+		sum := portfolio.ComputePositionSummary(code, trs, today, q.Price, prevClose, prof)
 		if sum != nil {
 			totalToday += sum.TodayPnL
 			if sum.TotalShares > 0 {
@@ -269,7 +270,7 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 	}
 
 	// 附带精确到秒的逐笔买卖流水（最近 30 笔）。
-	var filteredTrades []market.PositionTrade
+	var filteredTrades []portfolio.PositionTrade
 	for _, tr := range trades {
 		if filterCode != "" && tr.Code != filterCode {
 			continue
@@ -288,7 +289,7 @@ func (t *PortfolioTool) Execute(ctx context.Context, raw json.RawMessage, state 
 			}
 			fee := tr.Fee
 			if fee <= 0 {
-				fee = market.EstimateTradeFee(tr.Side, tr.Amount, prof)
+				fee = portfolio.EstimateTradeFee(tr.Side, tr.Amount, prof)
 			}
 			fmt.Fprintf(&b, "- %s %s(%s) %s %d手(%d股) @ %.3f元（金额%.1f元，税费%.2f元）",
 				tr.TradeTime, tr.Name, tr.Code, sideCN, tr.Lots, tr.Shares, tr.Price, tr.Amount, fee)

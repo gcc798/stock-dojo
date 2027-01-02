@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 type cachedIntraday struct {
@@ -46,7 +46,7 @@ func (c *Client) fetchIntradaySeries(ctx context.Context, stock StockInfo, prevC
 			sumCopy := *cached.summary
 			ptsCopy := append([]IntradayPoint(nil), cached.points...)
 			c.mu.Unlock()
-			c.metrics.Observe(ctx, utils.CallObservation{
+			c.metrics.Observe(ctx, infra.CallObservation{
 				Provider: "memory",
 				Endpoint: "intraday",
 				Target:   code,

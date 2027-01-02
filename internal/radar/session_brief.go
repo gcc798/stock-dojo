@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // sessionBriefTokenBudget 竞价预案与盘后复盘专项研判的输出 Token 上限。
@@ -80,7 +80,7 @@ func (s *Service) GenerateSessionBrief(ctx context.Context, phase string, report
 		err = errors.New("时段简报返回标题为空")
 	}
 	if finish != nil {
-		finish(utils.ClassifyDependencyFailure(err))
+		finish(infra.ClassifyDependencyFailure(err))
 	}
 	if err != nil {
 		return brief, nil

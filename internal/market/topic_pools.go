@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 type cachedTopicPools struct {
@@ -96,7 +96,7 @@ func (c *Client) FetchTopicPools(ctx context.Context, tradeDate string, indices 
 
 // FetchTopicPoolsByDate 并行查询指定交易日的完整涨停池和炸板池，任一名单失败则返回错误。
 func (c *Client) FetchTopicPoolsByDate(ctx context.Context, date string) (*TopicPoolBundle, error) {
-	results, _ := utils.RunBatch(ctx, utils.BatchOptions{Name: "dated_topic_pools", Workers: 2, Quiet: true, FailFast: true},
+	results, _ := infra.RunBatch(ctx, infra.BatchOptions{Name: "dated_topic_pools", Workers: 2, Quiet: true, FailFast: true},
 		[]string{"zt", "zb"}, func(kind string, _ int) string { return kind },
 		func(ctx context.Context, kind string) ([]PoolStock, error) {
 			return c.FetchTopicPoolByDate(ctx, date, kind)
@@ -121,7 +121,7 @@ func (c *Client) FetchTopicPoolByDate(ctx context.Context, date, kind string) ([
 	cached := c.datedTopicCache[key]
 	c.mu.Unlock()
 	if now.Before(cached.expiresAt) {
-		c.metrics.Observe(ctx, utils.CallObservation{Provider: "market", Endpoint: kind + "_pool", Target: date, Cached: true})
+		c.metrics.Observe(ctx, infra.CallObservation{Provider: "market", Endpoint: kind + "_pool", Target: date, Cached: true})
 		return cached.items, nil
 	}
 

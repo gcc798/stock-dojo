@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"stock-dojo/internal/market"
+	"stock-dojo/internal/portfolio"
 )
 
 func TestPortfolioAccountAndPositionTradesSync(t *testing.T) {
@@ -15,7 +15,7 @@ func TestPortfolioAccountAndPositionTradesSync(t *testing.T) {
 	}
 	defer st.Close()
 
-	prof, err := st.SaveAccountProfile(ctx, market.AccountProfile{TotalCapital: 250000})
+	prof, err := st.SaveAccountProfile(ctx, portfolio.AccountProfile{TotalCapital: 250000})
 	if err != nil || prof.TotalCapital != 250000 {
 		t.Fatalf("保存账户总资金失败: prof=%+v err=%v", prof, err)
 	}
@@ -24,7 +24,7 @@ func TestPortfolioAccountAndPositionTradesSync(t *testing.T) {
 		t.Fatalf("读取账户总资金失败: prof=%+v err=%v", gotProf, err)
 	}
 
-	tr1, err := st.AddPositionTrade(ctx, market.PositionTrade{
+	tr1, err := st.AddPositionTrade(ctx, portfolio.PositionTrade{
 		Code:      "300059",
 		Name:      "东方财富",
 		Side:      "buy",
@@ -41,7 +41,7 @@ func TestPortfolioAccountAndPositionTradesSync(t *testing.T) {
 	}
 
 	// 支持编辑单笔流水时间与成交价并自动重算费用。
-	updated, err := st.UpdatePositionTrade(ctx, market.PositionTrade{
+	updated, err := st.UpdatePositionTrade(ctx, portfolio.PositionTrade{
 		ID:        tr1.ID,
 		Side:      "buy",
 		Lots:      10,
@@ -60,7 +60,7 @@ func TestPortfolioAccountAndPositionTradesSync(t *testing.T) {
 	}
 
 	// 全部卖出后自动切回观察中且成本清零。
-	tr2, err := st.AddPositionTrade(ctx, market.PositionTrade{
+	tr2, err := st.AddPositionTrade(ctx, portfolio.PositionTrade{
 		Code:      "300059",
 		Name:      "东方财富",
 		Side:      "sell",

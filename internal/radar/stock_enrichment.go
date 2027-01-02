@@ -6,7 +6,7 @@ import (
 
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/tsstore"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 type enrichedStock struct {
@@ -94,9 +94,9 @@ func (s *Service) runWave2Enrich(
 		wgPre.Wait()
 	}
 
-	results, _ := utils.RunBatch(
+	results, _ := infra.RunBatch(
 		ctx,
-		utils.BatchOptions{Name: "radar_wave2_enrich", Workers: wave2Workers},
+		infra.BatchOptions{Name: "radar_wave2_enrich", Workers: wave2Workers},
 		targets,
 		func(t enrichTarget, _ int) string { return t.stock.Code },
 		func(taskCtx context.Context, t enrichTarget) (singleResult, error) {

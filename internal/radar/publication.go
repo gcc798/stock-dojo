@@ -9,7 +9,7 @@ import (
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/tsstore"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 func (s *Service) persistReport(ctx context.Context, report *Report) error {
@@ -175,7 +175,7 @@ func (s *Service) recordReviewedVerdicts(ctx context.Context, report *Report) {
 			}
 		}
 		if err := s.TSStore.UpdateCandidateVerdicts(ctx, report.RunID, verdicts); err != nil {
-			slog.Warn("DuckDB 回写大师结论失败", "req_id", utils.RequestID(ctx), "error", err)
+			slog.Warn("DuckDB 回写大师结论失败", "req_id", infra.RequestID(ctx), "error", err)
 		}
 	}
 }

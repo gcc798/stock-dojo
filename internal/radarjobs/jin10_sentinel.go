@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/jin10"
+	"stock-dojo/internal/market/provider/jin10"
 	"stock-dojo/internal/radar"
 	"stock-dojo/internal/store"
 )

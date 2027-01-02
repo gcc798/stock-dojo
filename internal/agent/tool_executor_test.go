@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/llm"
 )
 
 func TestModelToolsUseExposedStepWhitelist(t *testing.T) {
@@ -24,7 +24,7 @@ func TestModelToolsUseExposedStepWhitelist(t *testing.T) {
 		return ToolResult{Content: "报价结果"}, nil
 	}})
 	rt := &Runtime{Tools: reg}
-	calls := []retrieval.ToolCall{{Name: "load_skill"}, {Name: "get_stock_quote"}}
+	calls := []llm.ToolCall{{Name: "load_skill"}, {Name: "get_stock_quote"}}
 	out, _ := rt.executeModelTools(t.Context(), calls, []string{"load_skill"}, state, nil)
 	if out[0] != "已加载" || !strings.Contains(out[1], "当前步骤未开放") ||
 		!slices.Equal(state.ToolTrace, []string{"load_skill"}) {
@@ -76,7 +76,7 @@ func TestModelQueriesAreBoundedAndWritesKeepOrder(t *testing.T) {
 		}
 		return ToolResult{Content: string(args)}, nil
 	}})
-	calls := make([]retrieval.ToolCall, 0, maxConcurrentReads+3)
+	calls := make([]llm.ToolCall, 0, maxConcurrentReads+3)
 	var want []string
 	for i := range maxConcurrentReads + 3 {
 		name := "read"
@@ -84,7 +84,7 @@ func TestModelQueriesAreBoundedAndWritesKeepOrder(t *testing.T) {
 			name = "save_user_memory"
 		}
 		args := strconv.Itoa(i)
-		calls = append(calls, retrieval.ToolCall{Name: name, Arguments: args})
+		calls = append(calls, llm.ToolCall{Name: name, Arguments: args})
 		want = append(want, args)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
@@ -145,14 +145,14 @@ func TestToolDedupRespectsRealtimeAndCachePolicy(t *testing.T) {
 	state := NewRunState(Request{})
 	allowed := []string{"search_knowledge", "save_user_memory"}
 
-	out1, np1 := rt.executeModelTools(t.Context(), []retrieval.ToolCall{
+	out1, np1 := rt.executeModelTools(t.Context(), []llm.ToolCall{
 		{Name: "search_knowledge", Arguments: `{"query":"竞价","limit":3}`},
 	}, allowed, state, nil)
 	if np1 || out1[0] != "检索结果" || searchCount != 1 {
 		t.Fatalf("首次知识检索异常: out=%v np=%t count=%d", out1, np1, searchCount)
 	}
 	// JSON 键序不同但语义相同，应命中单轮去重且标记无进展。
-	out2, np2 := rt.executeModelTools(t.Context(), []retrieval.ToolCall{
+	out2, np2 := rt.executeModelTools(t.Context(), []llm.ToolCall{
 		{Name: "search_knowledge", Arguments: `{"limit":3, "query":"竞价"}`},
 	}, allowed, state, nil)
 	if !np2 || !strings.Contains(out2[0], "勿重复调用") || searchCount != 1 {
@@ -160,7 +160,7 @@ func TestToolDedupRespectsRealtimeAndCachePolicy(t *testing.T) {
 	}
 	// 写操作不受参数去重拦截，连续两次都应执行。
 	for range 2 {
-		_, _ = rt.executeModelTools(t.Context(), []retrieval.ToolCall{
+		_, _ = rt.executeModelTools(t.Context(), []llm.ToolCall{
 			{Name: "save_user_memory", Arguments: `{"content":"偏好低吸"}`},
 		}, allowed, state, nil)
 	}

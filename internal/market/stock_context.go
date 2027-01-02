@@ -3,7 +3,7 @@ package market
 import (
 	"context"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 func (c *Client) fetchDragonTiger(ctx context.Context, code string) ([]DragonTigerItem, error) {
@@ -32,9 +32,9 @@ func (c *Client) FetchAuxContext(ctx context.Context, stock StockInfo) ([]Dragon
 		lhb  []DragonTigerItem // 近期龙虎榜记录
 		news []NewsItem        // 个股新闻与公告
 	}
-	res, _ := utils.RunBatch(
+	res, _ := infra.RunBatch(
 		ctx,
-		utils.BatchOptions{Name: "stock_aux", Workers: 2, Quiet: true},
+		infra.BatchOptions{Name: "stock_aux", Workers: 2, Quiet: true},
 		[]string{"lhb", "news"},
 		func(k string, _ int) string { return k + ":" + stock.Code },
 		func(taskCtx context.Context, k string) (auxItem, error) {

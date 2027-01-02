@@ -10,6 +10,7 @@ import (
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/pools"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/retrieval"
 	"stock-dojo/internal/store"
 	"stock-dojo/internal/tsstore"
@@ -52,7 +53,7 @@ func listenAddr() string {
 }
 
 // buildPoolService 装配票池行情与大师知识库，复用同一个 SQLite 和行情客户端。
-func buildPoolService(db *store.Store, client *market.Client, masters *knowledge.MasterRegistry, encoder *retrieval.Encoder, inference retrieval.Inference, tsDB *tsstore.Store) *pools.Service {
+func buildPoolService(db *store.Store, client *market.Client, masters *knowledge.MasterRegistry, encoder *retrieval.Encoder, inference llm.Inference, tsDB *tsstore.Store) *pools.Service {
 	eval := &pools.Evaluator{Masters: masters, Repo: db, Encoder: encoder, Inference: inference}
 	if tsDB != nil {
 		eval.OnTrace = tsDB.SaveLLMTraceAsync

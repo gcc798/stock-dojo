@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 const batchQuoteChunkSize = 50 // 单次批量报价接口最多合并的股票数量
@@ -39,9 +39,9 @@ func (c *Client) fetchBatchQuotes(ctx context.Context, codes []string, enrich bo
 		chunks = append(chunks, cleaned[i:end])
 	}
 
-	results, _ := utils.RunBatch(
+	results, _ := infra.RunBatch(
 		ctx,
-		utils.BatchOptions{Name: "batch_quotes", Workers: min(4, len(chunks)), Quiet: len(chunks) == 1},
+		infra.BatchOptions{Name: "batch_quotes", Workers: min(4, len(chunks)), Quiet: len(chunks) == 1},
 		chunks,
 		func(chunk []string, idx int) string { return fmt.Sprintf("chunk_%d(%d)", idx, len(chunk)) },
 		func(taskCtx context.Context, chunk []string) ([]PoolStock, error) {

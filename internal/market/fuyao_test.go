@@ -224,3 +224,36 @@ func TestFuyaoConfiguredNeverCallsEastmoneyForSupportedData(t *testing.T) {
 		t.Fatalf("扶摇龙虎榜失败或资讯为空时不应回退东财: lhb=%+v news=%+v", lhb, news)
 	}
 }
+
+func TestFuyaoAnomaliesLadderAndMonitor(t *testing.T) {
+	client := NewClient()
+	client.SetFuyaoAPIKey("test-key")
+	restore := client.SetHTTPClientForTest(&http.Client{
+		Transport: mockRoundTripper(func(req *http.Request) (*http.Response, error) {
+			switch {
+			case strings.Contains(req.URL.Path, "/anomaly-analysis-stock"):
+				return jsonResponse(`{"code":0,"message":"success","data":{"item":[{"thscode":"300059.SZ","tag_name":"大涨","analysis_content":"互联网金融+券商板块共振走强","keyword_list":["券商","金融科技"]}]}}`), nil
+			case strings.Contains(req.URL.Path, "/limit-up-ladder"):
+				return jsonResponse(`{"code":0,"message":"success","data":{"item":[{"date":"20261229","boards":{"two_board":[{"thscode":"000001.SZ","ticker":"000001","name":"平安银行","board_num":2}],"three_board":[],"four_board":[{"thscode":"600519.SH","ticker":"600519","name":"贵州茅台","board_num":4}],"five_board":[],"six_board":[],"seven_over":[]}}]}}`), nil
+			case strings.Contains(req.URL.Path, "/abnormal-monitor-list"):
+				return jsonResponse(`{"code":0,"message":"success","data":{"item":[{"thscode":"600825.SH","name":"新华传媒","start_date_ms":1791734400000,"end_date_ms":null,"monitor_type":1,"monitor_label":"严重异动"}],"pagination":{"page":1,"size":30,"total":1,"has_next":false}}}`), nil
+			default:
+				return &http.Response{StatusCode: http.StatusNotFound, Body: http.NoBody}, nil
+			}
+		}),
+	})
+	defer restore()
+
+	anoms, err := client.FetchFuyaoAnomalies(t.Context(), []string{"300059"})
+	if err != nil || anoms["300059"].Content == "" {
+		t.Fatalf("扶摇异动原因解析失败: err=%v map=%+v", err, anoms)
+	}
+	ladder, err := client.FetchFuyaoLimitUpLadder(t.Context())
+	if err != nil || ladder == nil || ladder.MaxBoard != 4 || len(ladder.Tiers) != 2 {
+		t.Fatalf("扶摇连板天梯解析失败: err=%v ladder=%+v", err, ladder)
+	}
+	monitors, err := client.FetchFuyaoAbnormalMonitors(t.Context())
+	if err != nil || monitors["600825"].Label != "严重异动" {
+		t.Fatalf("扶摇监管监控解析失败: err=%v monitors=%+v", err, monitors)
+	}
+}

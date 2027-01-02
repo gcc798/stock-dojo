@@ -16,7 +16,7 @@ import (
 
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/store"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 const (
@@ -43,7 +43,7 @@ type FeishuNotifier struct {
 	cfg                         Config           // 推送资格及待发时效配置
 	db                          *store.Store     // 保存与读取待发队列的SQLite存储
 	appID, appSecret, recipient string           // 飞书应用身份和私聊接收者标识
-	breaker                     utils.Breaker    // 约束飞书网络请求的熔断状态
+	breaker                     infra.Breaker    // 约束飞书网络请求的熔断状态
 	httpClient                  *http.Client     // 具有独立超时的飞书HTTP客户端
 	baseURL                     string           // 飞书接口根地址，可在测试中替换
 	accessToken                 string           // 仅发送循环访问
@@ -69,7 +69,7 @@ func NewFeishu(cfg Config, db *store.Store, appID, secret, recipient string) (*F
 	}
 	return &FeishuNotifier{
 		now: market.ShanghaiNow, cfg: cfg, db: db, appID: appID, appSecret: secret, recipient: recipient, baseURL: feishuBaseURL,
-		breaker:    utils.Breaker{Config: cfg.FeishuBreaker},
+		breaker:    infra.Breaker{Config: cfg.FeishuBreaker},
 		httpClient: &http.Client{Timeout: feishuRequestTimeout, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }},
 	}, nil
 }
@@ -96,11 +96,11 @@ func feishuFailure(err error) (bool, time.Duration) {
 			return false, 0
 		}
 	}
-	var status *utils.HTTPStatusError
+	var status *infra.HTTPStatusError
 	if errors.As(err, &status) && (status.Status == http.StatusUnauthorized || status.Status == http.StatusForbidden) {
 		return false, 0
 	}
-	return utils.ClassifyDependencyFailure(err)
+	return infra.ClassifyDependencyFailure(err)
 }
 
 // send 按同一个飞书依赖的熔断状态发送消息，支持交互卡片与纯文本兜底，租户令牌按有效期缓存在内存。
@@ -144,7 +144,7 @@ func (n *FeishuNotifier) send(ctx context.Context, row store.ProactiveNotificati
 	err = n.post(ctx, "/open-apis/im/v1/messages?receive_id_type=open_id", n.accessToken, map[string]string{
 		"receive_id": row.Recipient, "msg_type": msgType, "content": contentStr, "uuid": row.ID,
 	}, &response)
-	var status *utils.HTTPStatusError
+	var status *infra.HTTPStatusError
 	if errors.Is(err, feishuCodeError(99991663)) || errors.As(err, &status) && status.Status == http.StatusUnauthorized {
 		n.accessToken = ""
 		return feishuCodeError(99991663)
@@ -172,7 +172,7 @@ func (n *FeishuNotifier) post(ctx context.Context, path, token string, body any,
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return utils.StatusError(res)
+		return infra.StatusError(res)
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxFeishuResponse)).Decode(out); err != nil {
 		return fmt.Errorf("读取飞书响应: %w", err)

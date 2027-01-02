@@ -12,8 +12,8 @@ import (
 
 	"github.com/goccy/go-yaml"
 
-	"stock-dojo/internal/jin10"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/market/provider/jin10"
+	"stock-dojo/internal/infra"
 )
 
 // Window 是上海时间的连续采集区间，起止均为 HH:MM，结束时刻不包含在内。
@@ -46,9 +46,9 @@ type Config struct {
 	ReviewCooldownSeconds int                 `json:"review_cooldown_seconds" yaml:"review_cooldown_seconds"`   // 事件触发重评的最小冷却秒数
 	Feishu                FeishuConfig        `json:"feishu" yaml:"feishu"`                                     // 飞书推送设置
 	Proactive             ProactiveConfig     `json:"proactive" yaml:"proactive"`                               // 主动感知与操作指示哨兵设置
-	MarketBreaker         utils.BreakerConfig `json:"market_breaker" yaml:"market_breaker"`                     // 行情源熔断阈值和持续时间
-	ModelBreaker          utils.BreakerConfig `json:"model_breaker" yaml:"model_breaker"`                       // 模型重评熔断阈值和持续时间
-	FeishuBreaker         utils.BreakerConfig `json:"feishu_breaker" yaml:"feishu_breaker"`                     // 飞书推送熔断阈值和持续时间
+	MarketBreaker         infra.BreakerConfig `json:"market_breaker" yaml:"market_breaker"`                     // 行情源熔断阈值和持续时间
+	ModelBreaker          infra.BreakerConfig `json:"model_breaker" yaml:"model_breaker"`                       // 模型重评熔断阈值和持续时间
+	FeishuBreaker         infra.BreakerConfig `json:"feishu_breaker" yaml:"feishu_breaker"`                     // 飞书推送熔断阈值和持续时间
 
 	Enabled                bool     `json:"enabled" yaml:"enabled"`                                   // 是否运行后台交易日任务
 	CatchupOnStart         bool     `json:"catchup_on_start" yaml:"catchup_on_start"`                 // 服务启动或休眠唤醒时是否自动执行有界数据补录
@@ -82,9 +82,9 @@ func LoadConfig(path string) (Config, error) {
 			Jin10QuietEnd:         "07:30",
 			Jin10QuoteSwingPct:    2.0,
 		},
-		MarketBreaker: utils.BreakerConfig{Failures: 3, CooldownSeconds: 60},
-		ModelBreaker:  utils.BreakerConfig{Failures: 2, CooldownSeconds: 300},
-		FeishuBreaker: utils.BreakerConfig{Failures: 3, CooldownSeconds: 60},
+		MarketBreaker: infra.BreakerConfig{Failures: 3, CooldownSeconds: 60},
+		ModelBreaker:  infra.BreakerConfig{Failures: 2, CooldownSeconds: 300},
+		FeishuBreaker: infra.BreakerConfig{Failures: 3, CooldownSeconds: 60},
 
 		CatchupOnStart:         true,
 		CollectIntervalSeconds: 180,
@@ -150,7 +150,7 @@ func (c Config) validate() error {
 	if err := c.Proactive.validate(); err != nil {
 		return err
 	}
-	for _, breaker := range []utils.BreakerConfig{c.MarketBreaker, c.ModelBreaker, c.FeishuBreaker} {
+	for _, breaker := range []infra.BreakerConfig{c.MarketBreaker, c.ModelBreaker, c.FeishuBreaker} {
 		if breaker.Failures <= 0 || breaker.CooldownSeconds <= 0 || breaker.CooldownSeconds > 86400 {
 			return errors.New("看板依赖熔断阈值及冷却时间无效")
 		}

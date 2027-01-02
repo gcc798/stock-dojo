@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/portfolio"
 )
 
 func buildFactorContext(w1 wave1Result, progress float64) FactorContext {
@@ -135,9 +136,9 @@ func (s *Service) buildFinalCards(
 	enriched map[string]enrichedStock,
 	anomalies map[string]market.StockAnomaly,
 	monitors map[string]market.AbnormalMonitorItem,
-	tradesByCode map[string][]market.PositionTrade,
+	tradesByCode map[string][]portfolio.PositionTrade,
 	tradeDate string,
-	accountProfile market.AccountProfile,
+	accountProfile portfolio.AccountProfile,
 	fctx FactorContext,
 	profile Profile,
 ) ([]CandidateCard, []CandidateCard, []TrackMeta) {
@@ -223,7 +224,7 @@ func (s *Service) buildFinalCards(
 		if prevClose <= 0 && st.Price > 0 && st.PctChg != -100 {
 			prevClose = round2(st.Price / (1 + st.PctChg/100))
 		}
-		if pos := market.ComputePositionSummary(w.Code, tradesByCode[w.Code], tradeDate, st.Price, prevClose, accountProfile); pos != nil {
+		if pos := portfolio.ComputePositionSummary(w.Code, tradesByCode[w.Code], tradeDate, st.Price, prevClose, accountProfile); pos != nil {
 			card.Position = pos
 			if pos.TotalShares > 0 {
 				card.WatchStatus = "holding"

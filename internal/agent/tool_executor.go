@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/llm"
 )
 
 const (
@@ -30,7 +30,7 @@ const (
 )
 
 // executeTool 统一执行已经获准的工具，供模型循环、确定性计划和兜底复用。
-func (rt *Runtime) executeTool(ctx context.Context, call retrieval.ToolCall, state *RunState, recorder *TraceRecorder) (ToolResult, error) {
+func (rt *Runtime) executeTool(ctx context.Context, call llm.ToolCall, state *RunState, recorder *TraceRecorder) (ToolResult, error) {
 	started := time.Now()
 	var result ToolResult
 	err := ctx.Err()
@@ -50,7 +50,7 @@ func (rt *Runtime) executeTool(ctx context.Context, call retrieval.ToolCall, sta
 
 // executeModelTools 执行本步已公开的工具。连续只读请求有界并发，写入或技能修改构成顺序边界。
 // 返回每个调用对应的回执文本，以及本步是否全部未产生有效新进展（失败、去重命中或空结果）。
-func (rt *Runtime) executeModelTools(ctx context.Context, calls []retrieval.ToolCall, allowed []string, state *RunState, recorder *TraceRecorder) ([]string, bool) {
+func (rt *Runtime) executeModelTools(ctx context.Context, calls []llm.ToolCall, allowed []string, state *RunState, recorder *TraceRecorder) ([]string, bool) {
 	out := make([]string, len(calls))
 	noProgress := make([]bool, len(calls))
 	execute := func(i int) {

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/tsstore"
 )
 
@@ -96,8 +96,8 @@ func (r *TraceRecorder) RecordLLMStep(
 	thinking bool,
 	stepStart time.Time,
 	stepTTFT int64,
-	messages []retrieval.AgentMessage,
-	res retrieval.StepResult,
+	messages []llm.AgentMessage,
+	res llm.StepResult,
 	err error,
 ) {
 	if r == nil {
@@ -252,12 +252,12 @@ func (r *TraceRecorder) Build(req Request, masterID, provider, model string, thi
 	return trace, obs
 }
 
-func formatMessagesForTrace(messages []retrieval.AgentMessage) string {
+func formatMessagesForTrace(messages []llm.AgentMessage) string {
 	type slimMsg struct {
 		Role       string               `json:"role"`                   // 模型消息角色
 		Content    string               `json:"content,omitempty"`      // 用于追踪展示的消息正文
 		ToolCallID string               `json:"tool_call_id,omitempty"` // 工具回执对应的调用标识
-		ToolCalls  []retrieval.ToolCall `json:"tool_calls,omitempty"`   // 助手消息发起的工具调用列表
+		ToolCalls  []llm.ToolCall `json:"tool_calls,omitempty"`   // 助手消息发起的工具调用列表
 	}
 	out := make([]slimMsg, 0, len(messages))
 	for _, m := range messages {

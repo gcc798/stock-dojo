@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"stock-dojo/internal/knowledge"
-	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/tsstore"
 )
 
@@ -37,7 +37,7 @@ type SessionContext struct {
 // ContextManager 负责将持久化会话按“热窗口 + 惰性滚动摘要”装配为模型上下文；本身无可变状态，可全局并发复用。
 type ContextManager struct {
 	Store     knowledge.HistoryStore                           // 会话历史与乐观锁摘要更新存储
-	Inference retrieval.Inference                              // 用于执行低成本非思考摘要压缩的推理配置
+	Inference llm.Inference                              // 用于执行低成本非思考摘要压缩的推理配置
 	OnTrace   func(tsstore.LLMTrace, []tsstore.LLMObservation) // 可选的摘要压缩追踪落库回调
 }
 
@@ -143,9 +143,9 @@ func (m *ContextManager) compactTurns(
 		fmt.Fprintf(&input, "第%d轮-大师：%s\n", fromTurn+i+1, clipCompactText(turn.Answer.Message, compactTurnClipRunes))
 	}
 
-	var compactUsage retrieval.Usage
+	var compactUsage llm.Usage
 	inf := m.Inference
-	inf.Observe = func(u retrieval.Usage) {
+	inf.Observe = func(u llm.Usage) {
 		compactUsage.CacheHit += u.CacheHit
 		compactUsage.CacheMiss += u.CacheMiss
 		compactUsage.Output += u.Output
@@ -154,7 +154,7 @@ func (m *ContextManager) compactTurns(
 	newSummary, err := inf.StreamText(compactCtx, []knowledge.ChatMessage{
 		{Role: "system", Content: summarySystem},
 		{Role: "user", Content: userPrompt},
-	}, maxSummaryTokens, false, retrieval.StreamCallbacks{})
+	}, maxSummaryTokens, false, llm.StreamCallbacks{})
 	if m.OnTrace != nil {
 		status := "ok"
 		errMsg := ""
@@ -164,7 +164,7 @@ func (m *ContextManager) compactTurns(
 		}
 		model := inf.Model
 		if model == "" && inf.Provider != "deepseek" {
-			model = retrieval.DefaultLocalModel
+			model = llm.DefaultLocalModel
 		}
 		traceID := newTraceID("cmp")
 		elapsed := time.Since(started).Milliseconds()

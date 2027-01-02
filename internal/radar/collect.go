@@ -10,13 +10,14 @@ import (
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/portfolio"
 	"stock-dojo/internal/tsstore"
 )
 
 // objectiveCollection 携带客观看板及发布和重评所需的同轮输入。
 type objectiveCollection struct {
 	report         *Report                           // 本轮客观采集得到的看板报告
-	accountProfile market.AccountProfile             // 同一版本的账户资金和费率
+	accountProfile portfolio.AccountProfile             // 同一版本的账户资金和费率
 	intraday       map[string]tsstore.IntradaySeries // 本轮确认交易日的分时批次
 }
 
@@ -50,8 +51,8 @@ func (s *Service) collectObjective(ctx context.Context, req RefreshRequest, mast
 			watchItems = list
 		}
 	}
-	var accountProfile market.AccountProfile
-	tradesByCode := map[string][]market.PositionTrade{}
+	var accountProfile portfolio.AccountProfile
+	tradesByCode := map[string][]portfolio.PositionTrade{}
 	if s.Portfolio != nil {
 		if ap, err := s.Portfolio.GetAccountProfile(ctx); err != nil {
 			slog.Warn("读取账户总资金失败", "req_id", req.RequestID, "error", err)

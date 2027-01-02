@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 const (
@@ -41,9 +41,9 @@ func inferProvider(rawURL string) string {
 
 // SetPublicSourceLimits 在服务启动时为公开备源设置独立的请求节奏。
 func (c *Client) SetPublicSourceLimits(workers int, gap time.Duration) {
-	c.publicSourcePools = make(map[string]*utils.Pool)
+	c.publicSourcePools = make(map[string]*infra.Pool)
 	for _, source := range []string{"tencent", "sina", "cninfo", "cls", "yahoo"} {
-		c.publicSourcePools[source] = utils.NewRateLimitedPool(workers, gap)
+		c.publicSourcePools[source] = infra.NewRateLimitedPool(workers, gap)
 	}
 }
 
@@ -57,7 +57,7 @@ func (c *Client) observedGet(ctx context.Context, provider, endpoint, target, ra
 	}
 	if c.httpPool != nil {
 		if err := c.httpPool.Acquire(ctx); err != nil {
-			c.metrics.Observe(ctx, utils.CallObservation{
+			c.metrics.Observe(ctx, infra.CallObservation{
 				Provider: provider,
 				Endpoint: endpoint,
 				Target:   target,
@@ -71,7 +71,7 @@ func (c *Client) observedGet(ctx context.Context, provider, endpoint, target, ra
 	started := time.Now()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider: provider,
 			Endpoint: endpoint,
 			Target:   target,
@@ -92,11 +92,11 @@ func (c *Client) observedGet(ctx context.Context, provider, endpoint, target, ra
 	if err != nil {
 		return nil, err
 	}
-	defer func() { finish(utils.ClassifyDependencyFailure(resultErr)) }()
+	defer func() { finish(infra.ClassifyDependencyFailure(resultErr)) }()
 
 	res, err := c.httpClient.Do(req)
 	if err != nil {
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider: provider,
 			Endpoint: endpoint,
 			Target:   target,
@@ -108,8 +108,8 @@ func (c *Client) observedGet(ctx context.Context, provider, endpoint, target, ra
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
-		statusErr := utils.StatusError(res)
-		c.metrics.Observe(ctx, utils.CallObservation{
+		statusErr := infra.StatusError(res)
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider:   provider,
 			Endpoint:   endpoint,
 			Target:     target,
@@ -121,7 +121,7 @@ func (c *Client) observedGet(ctx context.Context, provider, endpoint, target, ra
 	}
 
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxMarketResponseBytes))
-	c.metrics.Observe(ctx, utils.CallObservation{
+	c.metrics.Observe(ctx, infra.CallObservation{
 		Provider:   provider,
 		Endpoint:   endpoint,
 		Target:     target,
@@ -134,10 +134,10 @@ func (c *Client) observedGet(ctx context.Context, provider, endpoint, target, ra
 }
 
 // SetBreakerConfig 在服务启动阶段按行情源配置独立熔断器。
-func (c *Client) SetBreakerConfig(config utils.BreakerConfig) {
-	c.breakers = make(map[string]*utils.Breaker)
+func (c *Client) SetBreakerConfig(config infra.BreakerConfig) {
+	c.breakers = make(map[string]*infra.Breaker)
 	for _, provider := range []string{"fuyao", "tdx", "tencent", "sina", "cninfo", "cls", "yahoo"} {
-		c.breakers[provider] = &utils.Breaker{Config: config}
+		c.breakers[provider] = &infra.Breaker{Config: config}
 	}
 }
 

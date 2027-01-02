@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"stock-dojo/internal/market"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // SaveIntradayBatch 在单事务内按 (trade_date, code) 幂等替换并批量写入多只股票的当日分时分钟序列。
@@ -93,7 +93,7 @@ func (s *Store) SaveIntradaySeries(ctx context.Context, tradeDate string, series
 	}
 	elapsed := time.Since(started)
 	slog.Debug("DuckDB 批量写入分时序列",
-		"req_id", utils.RequestID(ctx),
+		"req_id", infra.RequestID(ctx),
 		"trade_date", tradeDate,
 		"stocks", len(series),
 		"points", totalRows,

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 const (
@@ -224,20 +224,20 @@ func (c *Client) tdxFetchAllMarketTopicPools(ctx context.Context, tradeDate stri
 	if err != nil {
 		return nil, err
 	}
-	defer func() { finish(utils.ClassifyDependencyFailure(resultErr)) }()
+	defer func() { finish(infra.ClassifyDependencyFailure(resultErr)) }()
 
 	started := time.Now()
 	tdx := c.getTDX()
 	conn, err := tdx.connect(ctx)
 	if err != nil {
-		c.metrics.Observe(ctx, utils.CallObservation{Provider: "tdx", Endpoint: "topic_pools_scan", Target: tradeDate, Duration: time.Since(started), Err: err})
+		c.metrics.Observe(ctx, infra.CallObservation{Provider: "tdx", Endpoint: "topic_pools_scan", Target: tradeDate, Duration: time.Since(started), Err: err})
 		return nil, err
 	}
 	defer conn.Close()
 
 	refs, err := c.tdxLoadAllAShareRefs(ctx, conn)
 	if err != nil {
-		c.metrics.Observe(ctx, utils.CallObservation{Provider: "tdx", Endpoint: "topic_pools_scan", Target: tradeDate, Duration: time.Since(started), Err: err})
+		c.metrics.Observe(ctx, infra.CallObservation{Provider: "tdx", Endpoint: "topic_pools_scan", Target: tradeDate, Duration: time.Since(started), Err: err})
 		return nil, err
 	}
 
@@ -255,12 +255,12 @@ func (c *Client) tdxFetchAllMarketTopicPools(ctx context.Context, tradeDate stri
 	}
 	if len(quotes) == 0 {
 		err = fmt.Errorf("通达信全市场快照为空")
-		c.metrics.Observe(ctx, utils.CallObservation{Provider: "tdx", Endpoint: "topic_pools_scan", Target: tradeDate, Duration: time.Since(started), Err: err})
+		c.metrics.Observe(ctx, infra.CallObservation{Provider: "tdx", Endpoint: "topic_pools_scan", Target: tradeDate, Duration: time.Since(started), Err: err})
 		return nil, err
 	}
 
 	bundle := ComputeTopicPoolsFromQuotes(quotes, tradeDate, indices)
-	c.metrics.Observe(ctx, utils.CallObservation{Provider: "tdx", Endpoint: "topic_pools_scan", Target: tradeDate, Duration: time.Since(started)})
+	c.metrics.Observe(ctx, infra.CallObservation{Provider: "tdx", Endpoint: "topic_pools_scan", Target: tradeDate, Duration: time.Since(started)})
 
 	c.mu.Lock()
 	c.topicPoolCache = &cachedTopicPools{

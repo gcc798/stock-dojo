@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 type cachedLHBBoard struct {
@@ -30,7 +30,7 @@ func (c *Client) fuyaoFetchDragonTiger(ctx context.Context, code string) ([]Drag
 	if c.lhbBoardCache != nil && now.Before(c.lhbBoardCache.expiresAt) {
 		items := c.lhbBoardCache.byCode[code]
 		c.mu.Unlock()
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider: "fuyao",
 			Endpoint: "dragon_tiger_list",
 			Target:   code,
@@ -144,9 +144,9 @@ func (c *Client) fuyaoFetchNews(ctx context.Context, stock StockInfo) ([]NewsIte
 		{tag: "stock_notices", path: fmt.Sprintf("/api/news/notice/list?thscode=%s&ctime=0&limit=4&classify=all", url.QueryEscape(ths))},
 		{tag: "stock_timeline_news", path: fmt.Sprintf("/api/news/stock/timeline-list?thscode=%s&offset=first&size=4", url.QueryEscape(ths))},
 	}
-	res, _ := utils.RunBatch(
+	res, _ := infra.RunBatch(
 		ctx,
-		utils.BatchOptions{Name: "fuyao_stock_news", Workers: 2, Quiet: true},
+		infra.BatchOptions{Name: "fuyao_stock_news", Workers: 2, Quiet: true},
 		reqs,
 		func(r newsReq, _ int) string { return r.tag + ":" + stock.Code },
 		func(taskCtx context.Context, r newsReq) (json.RawMessage, error) {

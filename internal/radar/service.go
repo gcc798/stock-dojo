@@ -7,12 +7,14 @@ import (
 	"sync"
 	"time"
 
-	"stock-dojo/internal/jin10"
+	"stock-dojo/internal/market/provider/jin10"
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/portfolio"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/retrieval"
 	"stock-dojo/internal/tsstore"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // 看板并发度、候选预筛规模与单阶段超时预算常量。
@@ -44,18 +46,18 @@ type Service struct {
 	External           *jin10.Service                                                    // 金十只读证据提供者
 	SaveReviewedReport func(context.Context, knowledge.RadarReportRecord, *Report) error // 原子保存研判报告及待发通知
 
-	ModelBreaker  *utils.Breaker            // 看板大师重评独立熔断器
+	ModelBreaker  *infra.Breaker            // 看板大师重评独立熔断器
 	Masters       *knowledge.MasterRegistry // 多大师只读注册表
 	MarketClient  *market.Client            // 带协程池与耗时观测的免费行情客户端
 	Registry      market.RegistryStore      // 本地股票静态码表与已收盘日 K 缓存
 	ThreeDayPools ThreeDayPoolReader        // 三日留存资料和交易日只读来源（可选）
 	Watchlist     market.WatchlistStore     // 用户自选股与持仓状态持久化仓库
-	Portfolio     market.PortfolioStore     // 账户总资金与逐笔持仓交易流水持久化仓库（可选）
+	Portfolio     portfolio.Store     // 账户总资金与逐笔持仓交易流水持久化仓库（可选）
 	RadarStore    knowledge.RadarStore      // 看板研判历史持久化（SQLite）
 	Repo          knowledge.Repository      // 大师知识库只读检索仓库
 	Encoder       *retrieval.Encoder        // 本机语义向量编码器（可选）
 	TSStore       *tsstore.Store            // DuckDB 分时与刷新轨迹时序库（可选）
-	Inference     retrieval.Inference       // 大模型推理配置
+	Inference     llm.Inference       // 大模型推理配置
 	Profiles      *ProfileLoader            // masters/<id>/radar.json 热加载器
 	knowMu        sync.Mutex                // 保护大师核心战法检索缓存的并发读写
 	knowCache     map[string][]string       // 键为 masterID|queries，避免重复并发撞单进程向量编码器
@@ -83,7 +85,7 @@ func (s *Service) ProfileSummary(masterID string) Profile {
 func (s *Service) Refresh(ctx context.Context, req RefreshRequest, onEvent func(StreamEvent)) (*Report, error) {
 	totalStart := time.Now()
 	if req.RequestID != "" {
-		ctx = utils.WithRequestID(ctx, req.RequestID)
+		ctx = infra.WithRequestID(ctx, req.RequestID)
 	}
 	mode := "fast"
 	if strings.EqualFold(strings.TrimSpace(req.Mode), "ai") {

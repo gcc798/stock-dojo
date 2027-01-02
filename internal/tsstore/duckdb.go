@@ -10,12 +10,12 @@ import (
 	"sync"
 
 	_ "github.com/duckdb/duckdb-go/v2"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // Store 封装单连接串行保护的 DuckDB 时序分析库，负责高频分时序列与看板历史快照的高效批量落库与聚合查询。
 type Store struct {
-	traceWrites utils.TaskDrain // 关闭数据库前等待已接受的异步追踪写入
+	traceWrites infra.TaskDrain // 关闭数据库前等待已接受的异步追踪写入
 	db          *sql.DB         // DuckDB 数据库连接句柄
 	mu          sync.Mutex      // 保护批量事务写入与表维护，避免多协程并发写锁竞争
 	path        string          // 数据库文件路径（测试可为 :memory:）

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"stock-dojo/internal/knowledge"
-	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/store"
 	"stock-dojo/internal/tsstore"
 )
@@ -45,7 +45,7 @@ func TestPoolReviewValidatesAllBatchesBeforeSavingAdvice(t *testing.T) {
 
 	var incomplete atomic.Bool
 	incomplete.Store(true)
-	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: poolTestTransport(func(req *http.Request) (*http.Response, error) {
+	restore := llm.SetHTTPClientForTest(&http.Client{Transport: poolTestTransport(func(req *http.Request) (*http.Response, error) {
 		var request struct {
 			Messages []struct {
 				Content string // 消息正文或业务内容
@@ -78,7 +78,7 @@ func TestPoolReviewValidatesAllBatchesBeforeSavingAdvice(t *testing.T) {
 	var traced []tsstore.LLMTrace
 	svc := &Service{Store: db, Market: &mockMarket{}, AI: &Evaluator{
 		Masters:   knowledge.NewMasterRegistry(knowledge.DefaultMaster()),
-		Inference: retrieval.Inference{Provider: "deepseek", APIKey: "test"},
+		Inference: llm.Inference{Provider: "deepseek", APIKey: "test"},
 		OnTrace: func(trace tsstore.LLMTrace, _ []tsstore.LLMObservation) {
 			traced = append(traced, trace)
 		},

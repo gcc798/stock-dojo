@@ -13,10 +13,11 @@ import (
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/retrieval"
 	"stock-dojo/internal/store"
 	"stock-dojo/internal/tsstore"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // aiSelectionLimit 单次形态复核允许的最大标的数
@@ -33,7 +34,7 @@ type Evaluator struct {
 	Masters   *knowledge.MasterRegistry                        // 可供形态复核选择的大师目录
 	Repo      knowledge.Repository                             // 用于补充战法证据的知识仓库
 	Encoder   *retrieval.Encoder                               // 支持可选语义召回的本地编码器
-	Inference retrieval.Inference                              // 形态复核所用的结构化推理配置
+	Inference llm.Inference                              // 形态复核所用的结构化推理配置
 	OnTrace   func(tsstore.LLMTrace, []tsstore.LLMObservation) // 可选的大模型观测追踪回调
 }
 
@@ -184,21 +185,21 @@ type poolReviewInput struct {
 // batchReviewOutcome 保存单个批次的复核结果与观测节点数据。
 type batchReviewOutcome struct {
 	advice []store.PoolAdvice
-	usage  retrieval.Usage
+	usage  llm.Usage
 	obs    tsstore.LLMObservation
 }
 
 // reviewBatches 并发请求模型并校验每个批次。任一批次出错时返回整轮错误，同时收集观测明细。
-func (e *Evaluator) reviewBatches(ctx context.Context, system string, input []poolReviewInput, traceStarted time.Time) ([]store.PoolAdvice, []tsstore.LLMObservation, retrieval.Usage, error) {
+func (e *Evaluator) reviewBatches(ctx context.Context, system string, input []poolReviewInput, traceStarted time.Time) ([]store.PoolAdvice, []tsstore.LLMObservation, llm.Usage, error) {
 	var batches [][]poolReviewInput
 	for batch := range slices.Chunk(input, 6) {
 		batches = append(batches, batch)
 	}
 	modelName := e.Inference.Model
 	if modelName == "" {
-		modelName = retrieval.DefaultLocalModel
+		modelName = llm.DefaultLocalModel
 	}
-	results, _ := utils.RunBatch(ctx, utils.BatchOptions{Name: "pool_ai_screen", Workers: 3, Quiet: true, FailFast: true},
+	results, _ := infra.RunBatch(ctx, infra.BatchOptions{Name: "pool_ai_screen", Workers: 3, Quiet: true, FailFast: true},
 		batches, func(_ []poolReviewInput, i int) string { return fmt.Sprintf("batch_%d", i+1) },
 		func(ctx context.Context, batch []poolReviewInput) (batchReviewOutcome, error) {
 			data, err := json.Marshal(batch)
@@ -262,7 +263,7 @@ func (e *Evaluator) reviewBatches(ctx context.Context, system string, input []po
 		InputText:  system,
 		OutputText: fmt.Sprintf("待复核标的 %d 只，拆分为 %d 批并发推理", len(input), len(batches)),
 	})
-	var totalUsage retrieval.Usage
+	var totalUsage llm.Usage
 	var firstErr error
 	for i, result := range results {
 		totalUsage.CacheHit += result.Value.usage.CacheHit
@@ -295,7 +296,7 @@ func (e *Evaluator) emitTrace(
 	input []poolReviewInput,
 	advice []store.PoolAdvice,
 	observations []tsstore.LLMObservation,
-	usage retrieval.Usage,
+	usage llm.Usage,
 	started time.Time,
 	runErr error,
 ) {
@@ -304,7 +305,7 @@ func (e *Evaluator) emitTrace(
 	}
 	modelName := e.Inference.Model
 	if modelName == "" {
-		modelName = retrieval.DefaultLocalModel
+		modelName = llm.DefaultLocalModel
 	}
 	status := "ok"
 	errMsg := ""
@@ -346,7 +347,7 @@ func (e *Evaluator) emitTrace(
 	}
 	e.OnTrace(tsstore.LLMTrace{
 		TraceID:         traceID,
-		ReqID:           utils.RequestID(ctx),
+		ReqID:           infra.RequestID(ctx),
 		Scene:           "pool_ai",
 		MasterID:        master.ID,
 		ChatTitle:       fmt.Sprintf("三日票池形态复核（%d 只）", len(input)),

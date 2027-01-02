@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"stock-dojo/internal/knowledge"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/retrieval"
 	"strings"
 )
@@ -87,7 +88,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, raw json.RawMessage, 
 		kind = "hybrid"
 	}
 
-	bundle, err := retrieval.PrepareMentorBundle(ctx, t.repo, rows, matchedTopics, card, catalog.Supplements, query)
+	bundle, err := llm.PrepareMentorBundle(ctx, t.repo, rows, matchedTopics, card, catalog.Supplements, query)
 	if err != nil {
 		return ToolResult{}, err
 	}

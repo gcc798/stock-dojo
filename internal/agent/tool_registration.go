@@ -1,9 +1,10 @@
 package agent
 
 import (
-	"stock-dojo/internal/jin10"
+	"stock-dojo/internal/market/provider/jin10"
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/portfolio"
 	"stock-dojo/internal/pools"
 	"stock-dojo/internal/retrieval"
 )
@@ -15,7 +16,7 @@ type ToolDeps struct {
 	Repo         knowledge.Repository      // 本地知识库只读检索仓库
 	Registry     market.RegistryStore      // 本地股票码表与历史日 K 缓存仓库
 	Watchlist    market.WatchlistStore     // 用户自选与持仓观察列表存储（可选）
-	Portfolio    market.PortfolioStore     // 用户账户总资金与逐笔交易流水存储（可选）
+	Portfolio    portfolio.Store     // 用户账户总资金与逐笔交易流水存储（可选）
 	RadarStore   knowledge.RadarStore      // 实战看板历史快照存储（可选）
 	Memory       knowledge.MemoryStore     // 跨会话用户长期记忆存储（可选）
 	Skills       *SkillRegistry            // 领域技能注册表，供 load_skill 按需加载正文（可选）

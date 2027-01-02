@@ -17,7 +17,7 @@ import (
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/radar"
 	"stock-dojo/internal/store"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 type transportFunc func(*http.Request) (*http.Response, error)
@@ -224,7 +224,7 @@ func TestFeishuCircuitAfterRateLimit(t *testing.T) {
 	if err := n.send(t.Context(), row); err == nil {
 		t.Fatal("忽略了飞书限流")
 	}
-	if err := n.send(t.Context(), row); !errors.Is(err, utils.ErrCircuitOpen) {
+	if err := n.send(t.Context(), row); !errors.Is(err, infra.ErrCircuitOpen) {
 		t.Fatalf("限流后应熔断: %v", err)
 	}
 }

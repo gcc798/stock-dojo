@@ -10,7 +10,7 @@ import (
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
-	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/tsstore"
 )
 
@@ -56,7 +56,7 @@ type Request struct {
 	MarketClock      *market.MarketClock                              // 本轮对话的权威北京时间与 A 股交易日历状态（为空时自动按本地时钟兜底）
 	UserMemories     []knowledge.MemoryItem                           // 跨会话、跨大师共享的用户长期画像与交易偏好列表（可选）
 	History          []knowledge.ChatMessage                          // 热窗口内保留的近期对话消息列表
-	Observe          func(retrieval.Usage)                            // 本轮私有的大模型 Token 用量观测回调（避免写入单例 Runtime）
+	Observe          func(llm.Usage)                            // 本轮私有的大模型 Token 用量观测回调（避免写入单例 Runtime）
 	ChatID           string                                           // 关联会话 ID（供观测台按会话聚合）
 	ChatTitle        string                                           // 关联会话标题（供观测台展示）
 	StockCode        string                                           // 关联 6 位标的（可选）
@@ -236,8 +236,8 @@ func (s *RunState) SnapshotMeta() (retrievalKind string, topics []knowledge.Topi
 }
 
 // toToolSpec 将内部 Tool 接口转换为推理层协议结构。
-func toToolSpec(t Tool) retrieval.ToolSpec {
-	return retrieval.ToolSpec{
+func toToolSpec(t Tool) llm.ToolSpec {
+	return llm.ToolSpec{
 		Name:        t.Name(),
 		Description: t.Description(),
 		Parameters:  t.Parameters(),

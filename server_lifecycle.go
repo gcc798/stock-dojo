@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // httpShutdownTimeout 服务关闭时等待在途HTTP请求的宽限期
@@ -16,7 +16,7 @@ const httpShutdownTimeout = 5 * time.Second
 
 // serveGracefully 使用已经绑定的端口开始服务。停止接单后先排空 HTTP，再交还后台及存储的生命周期管理。
 func serveGracefully(ctx context.Context, server *http.Server, listener net.Listener, startupAttrs ...any) error {
-	var requests utils.TaskDrain
+	var requests infra.TaskDrain
 	handler := server.Handler
 	if handler == nil {
 		handler = http.DefaultServeMux

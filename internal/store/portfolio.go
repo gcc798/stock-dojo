@@ -14,6 +14,7 @@ import (
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/portfolio"
 )
 
 // 账户与逐笔持仓流水相关校验常量（业务范围在应用层校验，不依赖数据库 CHECK 约束）。
@@ -33,37 +34,37 @@ const (
 )
 
 // GetAccountProfile 读取用户录入的账户总资金与默认交易费率；尚未配置时返回带 A 股默认费率的配置。
-func (s *Store) GetAccountProfile(ctx context.Context) (market.AccountProfile, error) {
-	var prof market.AccountProfile
+func (s *Store) GetAccountProfile(ctx context.Context) (portfolio.AccountProfile, error) {
+	var prof portfolio.AccountProfile
 	err := s.db.QueryRowContext(ctx, `
 		SELECT total_capital, commission_rate, min_commission, stamp_duty_rate, updated_ns
 		FROM account_profile
 		WHERE id=?`, defaultAccountProfileID).
 		Scan(&prof.TotalCapital, &prof.CommissionRate, &prof.MinCommission, &prof.StampDutyRate, &prof.UpdatedNS)
 	if errors.Is(err, sql.ErrNoRows) {
-		return market.DefaultAccountProfile(), nil
+		return portfolio.DefaultAccountProfile(), nil
 	}
 	if err != nil {
-		return market.AccountProfile{}, err
+		return portfolio.AccountProfile{}, err
 	}
-	return market.NormalizeAccountProfile(prof), nil
+	return portfolio.NormalizeAccountProfile(prof), nil
 }
 
 // SaveAccountProfile 更新账户总资金（元）与默认佣金/印花税率（均须为非负有限值）。
-func (s *Store) SaveAccountProfile(ctx context.Context, profile market.AccountProfile) (market.AccountProfile, error) {
+func (s *Store) SaveAccountProfile(ctx context.Context, profile portfolio.AccountProfile) (portfolio.AccountProfile, error) {
 	if math.IsNaN(profile.TotalCapital) || math.IsInf(profile.TotalCapital, 0) || profile.TotalCapital < 0 {
-		return market.AccountProfile{}, errors.New("账户总资金不能为负数或无效数值")
+		return portfolio.AccountProfile{}, errors.New("账户总资金不能为负数或无效数值")
 	}
 	if math.IsNaN(profile.CommissionRate) || math.IsInf(profile.CommissionRate, 0) || profile.CommissionRate < 0 || profile.CommissionRate > 0.01 {
-		return market.AccountProfile{}, errors.New("佣金费率无效")
+		return portfolio.AccountProfile{}, errors.New("佣金费率无效")
 	}
 	if math.IsNaN(profile.MinCommission) || math.IsInf(profile.MinCommission, 0) || profile.MinCommission < 0 || profile.MinCommission > 100 {
-		return market.AccountProfile{}, errors.New("最低佣金无效")
+		return portfolio.AccountProfile{}, errors.New("最低佣金无效")
 	}
 	if math.IsNaN(profile.StampDutyRate) || math.IsInf(profile.StampDutyRate, 0) || profile.StampDutyRate < 0 || profile.StampDutyRate > 0.01 {
-		return market.AccountProfile{}, errors.New("印花税率无效")
+		return portfolio.AccountProfile{}, errors.New("印花税率无效")
 	}
-	profile = market.NormalizeAccountProfile(profile)
+	profile = portfolio.NormalizeAccountProfile(profile)
 	profile.TotalCapital = math.Round(profile.TotalCapital*100) / 100
 	profile.MinCommission = math.Round(profile.MinCommission*100) / 100
 	profile.UpdatedNS = time.Now().UnixNano()
@@ -78,13 +79,13 @@ func (s *Store) SaveAccountProfile(ctx context.Context, profile market.AccountPr
 			updated_ns=excluded.updated_ns`,
 		defaultAccountProfileID, profile.TotalCapital, profile.CommissionRate, profile.MinCommission, profile.StampDutyRate, profile.UpdatedNS)
 	if err != nil {
-		return market.AccountProfile{}, err
+		return portfolio.AccountProfile{}, err
 	}
 	return profile, nil
 }
 
 // ListPositionTrades 按成交时间升序返回全部或指定 6 位股票代码的逐笔买卖流水。
-func (s *Store) ListPositionTrades(ctx context.Context, code string) ([]market.PositionTrade, error) {
+func (s *Store) ListPositionTrades(ctx context.Context, code string) ([]portfolio.PositionTrade, error) {
 	clean := market.ExtractCode(code)
 	var (
 		rows *sql.Rows
@@ -107,10 +108,10 @@ func (s *Store) ListPositionTrades(ctx context.Context, code string) ([]market.P
 	}
 	defer rows.Close()
 
-	list := make([]market.PositionTrade, 0)
+	list := make([]portfolio.PositionTrade, 0)
 	for rows.Next() {
 		var (
-			tr      market.PositionTrade
+			tr      portfolio.PositionTrade
 			initial int
 		)
 		if err := rows.Scan(
@@ -127,11 +128,11 @@ func (s *Store) ListPositionTrades(ctx context.Context, code string) ([]market.P
 }
 
 // AddPositionTrade 校验并持久化一笔买卖流水（未指定实际费用时按账户费率自动估算），同时同步自选持仓状态。
-func (s *Store) AddPositionTrade(ctx context.Context, trade market.PositionTrade) (market.PositionTrade, error) {
+func (s *Store) AddPositionTrade(ctx context.Context, trade portfolio.PositionTrade) (portfolio.PositionTrade, error) {
 	prof, _ := s.GetAccountProfile(ctx)
 	normalized, err := normalizeTradeInput(trade, prof)
 	if err != nil {
-		return market.PositionTrade{}, err
+		return portfolio.PositionTrade{}, err
 	}
 	if strings.TrimSpace(normalized.ID) == "" {
 		normalized.ID = newTradeID()
@@ -151,7 +152,7 @@ func (s *Store) AddPositionTrade(ctx context.Context, trade market.PositionTrade
 		normalized.Price, normalized.Amount, normalized.Fee, normalized.TradeTime, normalized.TradeDate,
 		initialInt, normalized.Tag, normalized.Note, normalized.CreatedNS)
 	if err != nil {
-		return market.PositionTrade{}, err
+		return portfolio.PositionTrade{}, err
 	}
 	if syncErr := s.syncWatchlistFromTrades(ctx, normalized.Code, normalized.Name); syncErr != nil {
 		return normalized, syncErr
@@ -160,10 +161,10 @@ func (s *Store) AddPositionTrade(ctx context.Context, trade market.PositionTrade
 }
 
 // UpdatePositionTrade 修改已有单笔流水的方向、手数、价格、费用、操作时间或备注，并重新同步持仓状态与成本。
-func (s *Store) UpdatePositionTrade(ctx context.Context, trade market.PositionTrade) (market.PositionTrade, error) {
+func (s *Store) UpdatePositionTrade(ctx context.Context, trade portfolio.PositionTrade) (portfolio.PositionTrade, error) {
 	id := strings.TrimSpace(trade.ID)
 	if id == "" {
-		return market.PositionTrade{}, errors.New("流水 ID 不能为空")
+		return portfolio.PositionTrade{}, errors.New("流水 ID 不能为空")
 	}
 	var existingCode, existingName string
 	var createdNS int64
@@ -171,10 +172,10 @@ func (s *Store) UpdatePositionTrade(ctx context.Context, trade market.PositionTr
 		SELECT stock_code, stock_name, created_ns FROM position_trades WHERE id=?`, id).
 		Scan(&existingCode, &existingName, &createdNS)
 	if errors.Is(err, sql.ErrNoRows) {
-		return market.PositionTrade{}, knowledge.ErrMissing
+		return portfolio.PositionTrade{}, knowledge.ErrMissing
 	}
 	if err != nil {
-		return market.PositionTrade{}, err
+		return portfolio.PositionTrade{}, err
 	}
 	if strings.TrimSpace(trade.Code) == "" {
 		trade.Code = existingCode
@@ -186,7 +187,7 @@ func (s *Store) UpdatePositionTrade(ctx context.Context, trade market.PositionTr
 	prof, _ := s.GetAccountProfile(ctx)
 	normalized, err := normalizeTradeInput(trade, prof)
 	if err != nil {
-		return market.PositionTrade{}, err
+		return portfolio.PositionTrade{}, err
 	}
 	normalized.ID = id
 	normalized.CreatedNS = createdNS
@@ -203,7 +204,7 @@ func (s *Store) UpdatePositionTrade(ctx context.Context, trade market.PositionTr
 		normalized.Side, normalized.Lots, normalized.Shares, normalized.Price, normalized.Amount, normalized.Fee,
 		normalized.TradeTime, normalized.TradeDate, initialInt, normalized.Tag, normalized.Note, id)
 	if err != nil {
-		return market.PositionTrade{}, err
+		return portfolio.PositionTrade{}, err
 	}
 	if syncErr := s.syncWatchlistFromTrades(ctx, normalized.Code, normalized.Name); syncErr != nil {
 		return normalized, syncErr
@@ -231,11 +232,11 @@ func (s *Store) DeletePositionTrade(ctx context.Context, id string) error {
 	return s.syncWatchlistFromTrades(ctx, code, name)
 }
 
-func normalizeTradeInput(trade market.PositionTrade, prof market.AccountProfile) (market.PositionTrade, error) {
+func normalizeTradeInput(trade portfolio.PositionTrade, prof portfolio.AccountProfile) (portfolio.PositionTrade, error) {
 	trade.Code = market.ExtractCode(trade.Code)
 	trade.Name = strings.TrimSpace(trade.Name)
 	if trade.Code == "" || trade.Name == "" {
-		return market.PositionTrade{}, errors.New("股票代码与简称不能为空")
+		return portfolio.PositionTrade{}, errors.New("股票代码与简称不能为空")
 	}
 	side := strings.ToLower(strings.TrimSpace(trade.Side))
 	switch side {
@@ -244,30 +245,30 @@ func normalizeTradeInput(trade market.PositionTrade, prof market.AccountProfile)
 	case tradeSideSell, "卖出":
 		trade.Side = tradeSideSell
 	default:
-		return market.PositionTrade{}, errors.New("操作方向仅支持 buy（买入）或 sell（卖出）")
+		return portfolio.PositionTrade{}, errors.New("操作方向仅支持 buy（买入）或 sell（卖出）")
 	}
 	if trade.Lots <= 0 {
-		return market.PositionTrade{}, errors.New("成交手数必须为正整数（1手=100股）")
+		return portfolio.PositionTrade{}, errors.New("成交手数必须为正整数（1手=100股）")
 	}
 	if math.IsNaN(trade.Price) || math.IsInf(trade.Price, 0) || trade.Price <= 0 {
-		return market.PositionTrade{}, errors.New("成交价格必须大于 0")
+		return portfolio.PositionTrade{}, errors.New("成交价格必须大于 0")
 	}
-	trade.Shares = trade.Lots * market.SharesPerLot
+	trade.Shares = trade.Lots * portfolio.SharesPerLot
 	trade.Price = math.Round(trade.Price*1000) / 1000
 	trade.Amount = math.Round(float64(trade.Shares)*trade.Price*100) / 100
 
 	if math.IsNaN(trade.Fee) || math.IsInf(trade.Fee, 0) || trade.Fee < 0 {
-		return market.PositionTrade{}, errors.New("交易费用不能为负数")
+		return portfolio.PositionTrade{}, errors.New("交易费用不能为负数")
 	}
 	if trade.Fee == 0 {
-		trade.Fee = market.EstimateTradeFee(trade.Side, trade.Amount, prof)
+		trade.Fee = portfolio.EstimateTradeFee(trade.Side, trade.Amount, prof)
 	} else {
 		trade.Fee = math.Round(trade.Fee*100) / 100
 	}
 
 	tradeTime, tradeDate, err := normalizeTradeTime(trade.TradeTime)
 	if err != nil {
-		return market.PositionTrade{}, err
+		return portfolio.PositionTrade{}, err
 	}
 	trade.TradeTime = tradeTime
 	trade.TradeDate = tradeDate
@@ -287,7 +288,7 @@ func (s *Store) syncWatchlistFromTrades(ctx context.Context, code, fallbackName 
 	}
 	prof, _ := s.GetAccountProfile(ctx)
 	today := market.ShanghaiNow().Format("2006-01-02")
-	sum := market.ComputePositionSummary(code, trades, today, 0, 0, prof)
+	sum := portfolio.ComputePositionSummary(code, trades, today, 0, 0, prof)
 
 	var (
 		existingName string

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // setupLogger 配置终端与磁盘双路结构化日志：默认落盘到 ~/.stock-dojo/logs/（按日切割全量日志 YYYY-MM-DD.log 与异常日志 error-YYYY-MM-DD.log），并返回退出前刷盘关闭函数。
@@ -41,11 +41,11 @@ func setupLogger() (func(), string) {
 	var closers []io.Closer
 	logDir := resolveLogDir(os.Getenv("LOG_DIR"))
 	if logDir != "" {
-		retentionDays := envPositiveInt("LOG_RETENTION_DAYS", utils.DefaultLogRetentionDays)
-		maxSizeMB := envPositiveInt("LOG_MAX_SIZE_MB", utils.DefaultLogMaxSizeMB)
+		retentionDays := envPositiveInt("LOG_RETENTION_DAYS", infra.DefaultLogRetentionDays)
+		maxSizeMB := envPositiveInt("LOG_MAX_SIZE_MB", infra.DefaultLogMaxSizeMB)
 		maxBytes := int64(maxSizeMB) << 20
 
-		fullWriter, fullErr := utils.NewDailyRotatingWriter(utils.DailyLogOptions{
+		fullWriter, fullErr := infra.NewDailyRotatingWriter(infra.DailyLogOptions{
 			Dir:           logDir,
 			Prefix:        "",
 			Ext:           ".log",
@@ -65,7 +65,7 @@ func setupLogger() (func(), string) {
 				mu:         &sync.Mutex{},
 			})
 
-			errWriter, errLogErr := utils.NewDailyRotatingWriter(utils.DailyLogOptions{
+			errWriter, errLogErr := infra.NewDailyRotatingWriter(infra.DailyLogOptions{
 				Dir:           logDir,
 				Prefix:        "error-",
 				Ext:           ".log",

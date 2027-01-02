@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 type mockRoundTripper func(req *http.Request) (*http.Response, error)
@@ -77,7 +77,7 @@ func TestScannerBatchQuotesSectorsAndIntradayVWAP(t *testing.T) {
 	})
 	defer restore()
 
-	ctx := utils.WithRequestID(t.Context(), "r-mkt")
+	ctx := infra.WithRequestID(t.Context(), "r-mkt")
 	quotes, err := c.FetchBatchQuotes(ctx, []string{"300059"})
 	if err != nil || len(quotes) != 1 || quotes["300059"].AmountYi != 12.5 {
 		t.Fatalf("批量报价解析异常: quotes=%+v err=%v", quotes, err)

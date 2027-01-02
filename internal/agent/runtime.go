@@ -12,7 +12,7 @@ import (
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
-	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/llm"
 )
 
 // Agent 循环预算、历史窗口与日志截断常量。
@@ -39,12 +39,12 @@ type Runtime struct {
 	Mind      knowledge.Mind            // 单大师兼容模式下的兜底思想总纲
 	Skills    *SkillRegistry            // 领域技能注册表，负责意图匹配与磁盘按需加载
 	Tools     *ToolRegistry             // 原子工具注册表，负责协议导出与执行
-	Inference retrieval.Inference       // 底层大模型推理配置
+	Inference llm.Inference       // 底层大模型推理配置
 	MaxSteps  int                       // 单轮最大工具循环步数上限（防死循环）
 }
 
 // NewRuntime 创建单大师兼容模式的 Agent 运行时。
-func NewRuntime(mind knowledge.Mind, skills *SkillRegistry, tools *ToolRegistry, inference retrieval.Inference) *Runtime {
+func NewRuntime(mind knowledge.Mind, skills *SkillRegistry, tools *ToolRegistry, inference llm.Inference) *Runtime {
 	return &Runtime{
 		Mind:      mind,
 		Skills:    skills,
@@ -55,7 +55,7 @@ func NewRuntime(mind knowledge.Mind, skills *SkillRegistry, tools *ToolRegistry,
 }
 
 // NewMultiMasterRuntime 创建支持多大师按需切换与知识严格隔离的全局只读单例 Agent 运行时。
-func NewMultiMasterRuntime(masters *knowledge.MasterRegistry, skills *SkillRegistry, tools *ToolRegistry, inference retrieval.Inference) *Runtime {
+func NewMultiMasterRuntime(masters *knowledge.MasterRegistry, skills *SkillRegistry, tools *ToolRegistry, inference llm.Inference) *Runtime {
 	return &Runtime{
 		Masters:   masters,
 		Mind:      masters.Default().Mind,
@@ -159,7 +159,7 @@ func (rt *Runtime) Run(ctx context.Context, req Request, sink EventSink) (knowle
 	if recorder != nil && req.OnTrace != nil {
 		model := inference.Model
 		if model == "" && inference.Provider != "deepseek" {
-			model = retrieval.DefaultLocalModel
+			model = llm.DefaultLocalModel
 		}
 		trace, obs := recorder.Build(req, master.ID, inference.Provider, model, inference.Thinking, answer.Message, isFallback, runErr)
 		req.OnTrace(trace, obs)
@@ -197,7 +197,7 @@ func (rt *Runtime) runToolLoop(
 	systemPrompt string,
 	activeSkills []Skill,
 	baseAllowedTools []string,
-	inference retrieval.Inference,
+	inference llm.Inference,
 	emit EventSink,
 ) (knowledge.Answer, bool, error) {
 	messages := buildInitialMessages(systemPrompt, req.SessionSummary, req.PortfolioContext, req.HandoverNote, req.History, req.Question)
@@ -222,7 +222,7 @@ func (rt *Runtime) runToolLoop(
 
 		// 冻结本步已公开的工具；终态收口时仍保留 tools 定义并设 tool_choice="none"，避免服务端退出工具解析态导致 DSML 泄漏。
 		allowed := mergeToolNames(baseAllowedTools, state.UnlockedToolsSnapshot())
-		var stepTools []retrieval.ToolSpec
+		var stepTools []llm.ToolSpec
 		if len(allowed) > 0 {
 			stepTools = rt.Tools.Specs(allowed)
 		}
@@ -245,7 +245,7 @@ func (rt *Runtime) runToolLoop(
 		stepStart := time.Now()
 		var stepTTFT int64 = -1
 		needSeparator := wroteDelta && streamedPrefix.Len() > 0
-		res, err := inference.StreamToolStepWithChoice(ctx, stepMessages, stepTools, toolChoice, maxReplyTokens, true, retrieval.StreamCallbacks{
+		res, err := inference.StreamToolStepWithChoice(ctx, stepMessages, stepTools, toolChoice, maxReplyTokens, true, llm.StreamCallbacks{
 			OnThinking: func() {
 				if !wroteDelta {
 					emit(Event{Kind: EventStatus, Label: "正在思考…"})
@@ -283,7 +283,7 @@ func (rt *Runtime) runToolLoop(
 
 		// 若本步无工具调用，检查是否发生了 DSML 原始标记泄漏。
 		if len(res.ToolCalls) == 0 {
-			cleanContent := retrieval.StripDSMLMarkup(res.Content)
+			cleanContent := llm.StripDSMLMarkup(res.Content)
 			if res.LeakedToolMarkup && !dsmlRecoverUsed && utf8.RuneCountInString(cleanContent) <= dsmlShortPrefixRunes {
 				dsmlRecoverUsed = true
 				slog.Warn("检测到模型输出原始 DSML 工具标记，触发终态无工具收口补发",
@@ -302,7 +302,7 @@ func (rt *Runtime) runToolLoop(
 					recoverStart := time.Now()
 					var recoverTTFT int64 = -1
 					recoverSep := wroteDelta && streamedPrefix.Len() > 0
-					recoverRes, recoverErr := inference.StreamToolStepWithChoice(ctx, finalMessages, stepTools, "none", maxReplyTokens, true, retrieval.StreamCallbacks{
+					recoverRes, recoverErr := inference.StreamToolStepWithChoice(ctx, finalMessages, stepTools, "none", maxReplyTokens, true, llm.StreamCallbacks{
 						OnDelta: func(chunk string) {
 							if recoverTTFT < 0 {
 								recoverTTFT = time.Since(recoverStart).Milliseconds()
@@ -325,7 +325,7 @@ func (rt *Runtime) runToolLoop(
 					if recoverErr == nil {
 						finalText := strings.TrimSpace(streamedPrefix.String())
 						if finalText == "" {
-							finalText = retrieval.StripDSMLMarkup(recoverRes.Content)
+							finalText = llm.StripDSMLMarkup(recoverRes.Content)
 						}
 						if !wroteDelta && finalText != "" {
 							rt.emitMeta(state, emit)
@@ -385,7 +385,7 @@ func (rt *Runtime) runToolLoop(
 		)
 
 		// 1：记录 assistant 工具调用意图（按 DeepSeek 规范保留 reasoning_content）。
-		messages = append(messages, retrieval.AgentMessage{
+		messages = append(messages, llm.AgentMessage{
 			Role:             "assistant",
 			Content:          res.Content,
 			ReasoningContent: res.ReasoningContent,
@@ -420,7 +420,7 @@ func (rt *Runtime) runToolLoop(
 			if softNotice != "" && i == len(res.ToolCalls)-1 {
 				content += softNotice
 			}
-			messages = append(messages, retrieval.AgentMessage{
+			messages = append(messages, llm.AgentMessage{
 				Role:       "tool",
 				ToolCallID: tc.ID,
 				Content:    content,
@@ -436,13 +436,13 @@ func (rt *Runtime) runToolLoop(
 }
 
 // appendToolNotice 在不破坏消息角色交替顺序的前提下，向本步请求的副本末尾附加收口提示。
-func appendToolNotice(messages []retrieval.AgentMessage, notice string) []retrieval.AgentMessage {
+func appendToolNotice(messages []llm.AgentMessage, notice string) []llm.AgentMessage {
 	cloned := slices.Clone(messages)
 	if len(cloned) > 0 && cloned[len(cloned)-1].Role == "tool" {
 		cloned[len(cloned)-1].Content += "\n\n" + notice
 		return cloned
 	}
-	return append(cloned, retrieval.AgentMessage{Role: "user", Content: notice})
+	return append(cloned, llm.AgentMessage{Role: "user", Content: notice})
 }
 
 // runWithDeterministicPlan 在本地 Ollama 等非强 Function Calling 供应商下，复用同一套 ToolRegistry 完成取证与流式生成。
@@ -452,7 +452,7 @@ func (rt *Runtime) runWithDeterministicPlan(
 	state *RunState,
 	recorder *TraceRecorder,
 	systemPrompt string,
-	inference retrieval.Inference,
+	inference llm.Inference,
 	emit EventSink,
 ) (knowledge.Answer, bool, error) {
 	var observations []string
@@ -465,7 +465,7 @@ func (rt *Runtime) runWithDeterministicPlan(
 		}
 		if _, hasFetch := rt.Tools.Get(toolName); hasFetch {
 			args, _ := json.Marshal(map[string]string{"code": code})
-			res, err := rt.executeTool(ctx, retrieval.ToolCall{Name: toolName, Arguments: string(args)}, state, recorder)
+			res, err := rt.executeTool(ctx, llm.ToolCall{Name: toolName, Arguments: string(args)}, state, recorder)
 			if err == nil && res.Content != "" {
 				observations = append(observations, res.Content)
 			}
@@ -481,7 +481,7 @@ func (rt *Runtime) runWithDeterministicPlan(
 		searchQuery = market.BuildKnowledgeQuery(searchQuery, snap)
 	}
 	searchArgs, _ := json.Marshal(map[string]string{"query": searchQuery})
-	res, err := rt.executeTool(ctx, retrieval.ToolCall{Name: "search_knowledge", Arguments: string(searchArgs)}, state, recorder)
+	res, err := rt.executeTool(ctx, llm.ToolCall{Name: "search_knowledge", Arguments: string(searchArgs)}, state, recorder)
 	if err == nil && res.Content != "" {
 		observations = append(observations, res.Content)
 	}
@@ -523,7 +523,7 @@ func (rt *Runtime) runWithDeterministicPlan(
 	stepStart := time.Now()
 	var stepTTFT int64 = -1
 	wroteDelta := false
-	text, err := inference.StreamText(ctx, chatMsgs, maxReplyTokens, false, retrieval.StreamCallbacks{
+	text, err := inference.StreamText(ctx, chatMsgs, maxReplyTokens, false, llm.StreamCallbacks{
 		OnDelta: func(chunk string) {
 			if stepTTFT < 0 {
 				stepTTFT = time.Since(stepStart).Milliseconds()
@@ -537,15 +537,15 @@ func (rt *Runtime) runWithDeterministicPlan(
 		},
 	})
 	if recorder != nil {
-		traceMsgs := make([]retrieval.AgentMessage, 0, len(chatMsgs))
+		traceMsgs := make([]llm.AgentMessage, 0, len(chatMsgs))
 		for _, m := range chatMsgs {
-			traceMsgs = append(traceMsgs, retrieval.AgentMessage{Role: m.Role, Content: m.Content})
+			traceMsgs = append(traceMsgs, llm.AgentMessage{Role: m.Role, Content: m.Content})
 		}
 		model := inference.Model
 		if model == "" {
-			model = retrieval.DefaultLocalModel
+			model = llm.DefaultLocalModel
 		}
-		recorder.RecordLLMStep(1, model, false, stepStart, stepTTFT, traceMsgs, retrieval.StepResult{Content: text, FinishReason: "stop"}, err)
+		recorder.RecordLLMStep(1, model, false, stepStart, stepTTFT, traceMsgs, llm.StepResult{Content: text, FinishReason: "stop"}, err)
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -578,17 +578,17 @@ func (rt *Runtime) fallbackAnswer(ctx context.Context, req Request, state *RunSt
 	_, topics, sources, snap := state.SnapshotMeta()
 	if len(sources) == 0 && len(topics) == 0 {
 		args, _ := json.Marshal(map[string]string{"query": req.Question})
-		_, _ = rt.executeTool(ctx, retrieval.ToolCall{Name: "search_knowledge", Arguments: string(args)}, state, recorder)
+		_, _ = rt.executeTool(ctx, llm.ToolCall{Name: "search_knowledge", Arguments: string(args)}, state, recorder)
 		_, topics, sources, snap = state.SnapshotMeta()
 	}
 	rt.emitMeta(state, emit)
-	bundle := retrieval.MentorBundle{
+	bundle := llm.MentorBundle{
 		Topics:  topics,
 		Card:    state.Card,
 		Sources: sources,
 		Market:  snap,
 	}
-	ans := retrieval.MentorFallback(bundle)
+	ans := llm.MentorFallback(bundle)
 	emit(Event{Kind: EventDone, Answer: &ans, Fallback: true})
 	return ans
 }
@@ -651,26 +651,26 @@ func mergeToolNames(base, extra []string) []string {
 	return merged
 }
 
-func buildInitialMessages(systemPrompt, sessionSummary, portfolioContext, handoverNote string, history []knowledge.ChatMessage, question string) []retrieval.AgentMessage {
-	msgs := make([]retrieval.AgentMessage, 0, len(history)+5)
-	msgs = append(msgs, retrieval.AgentMessage{Role: "system", Content: systemPrompt})
+func buildInitialMessages(systemPrompt, sessionSummary, portfolioContext, handoverNote string, history []knowledge.ChatMessage, question string) []llm.AgentMessage {
+	msgs := make([]llm.AgentMessage, 0, len(history)+5)
+	msgs = append(msgs, llm.AgentMessage{Role: "system", Content: systemPrompt})
 	// 将稳定滚动的会话历史纪要紧跟系统提示词放置，最大化命中 DeepSeek 前缀缓存。
 	if summary := strings.TrimSpace(sessionSummary); summary != "" {
-		msgs = append(msgs, retrieval.AgentMessage{
+		msgs = append(msgs, llm.AgentMessage{
 			Role:    "system",
 			Content: "【本会话更早轮次的历史纪要（已压缩保留关键锚点）】\n" + summary,
 		})
 	}
 	// 每轮注入本机最新账户、持仓 T+1 仓位与自选观察实时快照，避免大师反问或使用过期数据。
 	if pf := strings.TrimSpace(portfolioContext); pf != "" {
-		msgs = append(msgs, retrieval.AgentMessage{
+		msgs = append(msgs, llm.AgentMessage{
 			Role:    "system",
 			Content: pf,
 		})
 	}
 	// 跨大师转问或看板带入时仅注入纯客观背景，绝不引入前一位大师的主观观点。
 	if note := strings.TrimSpace(handoverNote); note != "" {
-		msgs = append(msgs, retrieval.AgentMessage{
+		msgs = append(msgs, llm.AgentMessage{
 			Role:    "system",
 			Content: "【用户希望你独立点评的客观盘面与背景（请完全按你自己的交易思想体系作答）】\n" + note,
 		})
@@ -686,9 +686,9 @@ func buildInitialMessages(systemPrompt, sessionSummary, portfolioContext, handov
 			runes := []rune(content)
 			content = string(runes[:maxHistoryMessageRunes]) + "……"
 		}
-		msgs = append(msgs, retrieval.AgentMessage{Role: role, Content: content})
+		msgs = append(msgs, llm.AgentMessage{Role: role, Content: content})
 	}
-	msgs = append(msgs, retrieval.AgentMessage{Role: "user", Content: strings.TrimSpace(question)})
+	msgs = append(msgs, llm.AgentMessage{Role: "user", Content: strings.TrimSpace(question)})
 	return msgs
 }
 

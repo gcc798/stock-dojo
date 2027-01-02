@@ -10,7 +10,7 @@ import (
 
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/store"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // maxLookbackCalendarDays 回溯有效交易日时允许扫描的自然日数
@@ -50,7 +50,7 @@ func (s *Service) syncRecentPools(ctx context.Context) error {
 	}
 
 	// 2：并行补齐三个会话的炸板池。历史完整名单直接从 SQLite 读取。
-	opened, _ := utils.RunBatch(ctx, utils.BatchOptions{Name: "pools_recent_zb", Workers: windowDays, Quiet: true},
+	opened, _ := infra.RunBatch(ctx, infra.BatchOptions{Name: "pools_recent_zb", Workers: windowDays, Quiet: true},
 		dates[:windowDays], func(date string, _ int) string { return date },
 		func(ctx context.Context, date string) (store.DailyTopicSnapshot, error) {
 			items, fetched, err := s.loadPoolForSync(ctx, date, "zb", date == dates[0])
@@ -112,7 +112,7 @@ func (s *Service) syncRecentPools(ctx context.Context) error {
 	if err := s.Store.SavePoolSync(ctx, writes, summarizeWindow(eligiblePoolHits(window))); err != nil {
 		return fmt.Errorf("保存三日票池: %w", err)
 	}
-	slog.Info("三日票池同步完成", "req_id", utils.RequestID(ctx), "date", dates[0], "hits", len(window))
+	slog.Info("三日票池同步完成", "req_id", infra.RequestID(ctx), "date", dates[0], "hits", len(window))
 	return nil
 }
 
@@ -141,7 +141,7 @@ func (s *Service) recentLimitUps(ctx context.Context, anchor string) ([]string, 
 		batch := candidates[:size]
 		candidates = candidates[size:]
 		started := len(dates) == 0
-		results, _ := utils.RunBatch(ctx, utils.BatchOptions{Name: "pools_recent_zt", Workers: size, Quiet: true},
+		results, _ := infra.RunBatch(ctx, infra.BatchOptions{Name: "pools_recent_zt", Workers: size, Quiet: true},
 			batch, func(date string, _ int) string { return date },
 			func(ctx context.Context, date string) (store.DailyTopicSnapshot, error) {
 				items, fetched, err := s.loadPoolForSync(ctx, date, "zt", started && date == batch[0])

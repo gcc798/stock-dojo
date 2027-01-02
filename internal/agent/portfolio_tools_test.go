@@ -9,25 +9,26 @@ import (
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/portfolio"
 )
 
 type stubPortfolioStore struct {
-	prof   market.AccountProfile  // 测试账户的资金与费率配置
-	trades []market.PositionTrade // 用于计算持仓的模拟流水
+	prof   portfolio.AccountProfile  // 测试账户的资金与费率配置
+	trades []portfolio.PositionTrade // 用于计算持仓的模拟流水
 }
 
-func (s *stubPortfolioStore) GetAccountProfile(context.Context) (market.AccountProfile, error) {
+func (s *stubPortfolioStore) GetAccountProfile(context.Context) (portfolio.AccountProfile, error) {
 	return s.prof, nil
 }
-func (s *stubPortfolioStore) SaveAccountProfile(_ context.Context, p market.AccountProfile) (market.AccountProfile, error) {
+func (s *stubPortfolioStore) SaveAccountProfile(_ context.Context, p portfolio.AccountProfile) (portfolio.AccountProfile, error) {
 	s.prof = p
 	return p, nil
 }
-func (s *stubPortfolioStore) ListPositionTrades(_ context.Context, code string) ([]market.PositionTrade, error) {
+func (s *stubPortfolioStore) ListPositionTrades(_ context.Context, code string) ([]portfolio.PositionTrade, error) {
 	if code == "" {
 		return s.trades, nil
 	}
-	var out []market.PositionTrade
+	var out []portfolio.PositionTrade
 	for _, tr := range s.trades {
 		if tr.Code == code {
 			out = append(out, tr)
@@ -35,11 +36,11 @@ func (s *stubPortfolioStore) ListPositionTrades(_ context.Context, code string) 
 	}
 	return out, nil
 }
-func (s *stubPortfolioStore) AddPositionTrade(_ context.Context, tr market.PositionTrade) (market.PositionTrade, error) {
+func (s *stubPortfolioStore) AddPositionTrade(_ context.Context, tr portfolio.PositionTrade) (portfolio.PositionTrade, error) {
 	s.trades = append(s.trades, tr)
 	return tr, nil
 }
-func (s *stubPortfolioStore) UpdatePositionTrade(_ context.Context, tr market.PositionTrade) (market.PositionTrade, error) {
+func (s *stubPortfolioStore) UpdatePositionTrade(_ context.Context, tr portfolio.PositionTrade) (portfolio.PositionTrade, error) {
 	return tr, nil
 }
 func (s *stubPortfolioStore) DeletePositionTrade(context.Context, string) error { return nil }
@@ -74,13 +75,13 @@ func TestPortfolioAndRadarSnapshotTools(t *testing.T) {
 	ctx := t.Context()
 	pTool := &PortfolioTool{
 		portfolio: &stubPortfolioStore{
-			prof: market.AccountProfile{
+			prof: portfolio.AccountProfile{
 				TotalCapital:   21801.44,
 				CommissionRate: 0.00025,
 				MinCommission:  5,
 				StampDutyRate:  0.0005,
 			},
-			trades: []market.PositionTrade{
+			trades: []portfolio.PositionTrade{
 				{
 					ID:        "tr-1",
 					Code:      "002439",

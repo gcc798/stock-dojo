@@ -9,7 +9,7 @@ import (
 
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/store"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // enrichSnapshots 尽力填充历史发生日行情。实时报价只能补到指数确认的当前交易日。
@@ -108,7 +108,7 @@ func (s *Service) fetchMarketData(ctx context.Context, codes []string, targets m
 			var err error
 			quotes, err = s.Market.FetchBatchQuotes(ctx, codes)
 			if err != nil {
-				slog.Warn("三日票池实时行情暂不可用", "req_id", utils.RequestID(ctx), "stocks", len(codes))
+				slog.Warn("三日票池实时行情暂不可用", "req_id", infra.RequestID(ctx), "stocks", len(codes))
 			}
 		}
 	}()
@@ -132,7 +132,7 @@ func (s *Service) fetchMarketData(ctx context.Context, codes []string, targets m
 		bars[code] = series
 	}
 	missing = slices.DeleteFunc(missing, func(stock market.StockInfo) bool { return len(bars[stock.Code]) > 0 })
-	results, _ := utils.RunBatch(ctx, utils.BatchOptions{Name: "three_day_pool_bars", Workers: 6, Quiet: true},
+	results, _ := infra.RunBatch(ctx, infra.BatchOptions{Name: "three_day_pool_bars", Workers: 6, Quiet: true},
 		missing, func(stock market.StockInfo, _ int) string { return stock.Code },
 		func(ctx context.Context, stock market.StockInfo) ([]market.DailyBar, error) {
 			bars, _, err := s.Market.FetchDailyBarsCached(ctx, stock, s.Store, asOf, closed)

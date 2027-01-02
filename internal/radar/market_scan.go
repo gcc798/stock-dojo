@@ -9,7 +9,7 @@ import (
 
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/pools"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 type wave1Result struct {
@@ -86,9 +86,9 @@ func (s *Service) runWave1(ctx context.Context, tradeDate string, sources []stri
 		feeds = append(feeds, feedKind{id: "watchlist_quotes", label: "自选批量报价"})
 	}
 
-	_, _ = utils.RunBatch(
+	_, _ = infra.RunBatch(
 		ctx,
-		utils.BatchOptions{Name: "radar_wave1", Workers: wave1Workers},
+		infra.BatchOptions{Name: "radar_wave1", Workers: wave1Workers},
 		feeds,
 		func(f feedKind, _ int) string { return f.id },
 		func(taskCtx context.Context, f feedKind) (struct{}, error) {
@@ -213,9 +213,9 @@ func (s *Service) runWave1(ctx context.Context, tradeDate string, sources []stri
 	if !useFuyao && hasSource("hot_sectors") && len(concepts)+len(industries) > 0 {
 		preSecs := mergeHotSectors(concepts, industries, ztBySector)
 		topSecs := preSecs[:min(maxHotSectorFetch, len(preSecs))]
-		res, _ := utils.RunBatch(
+		res, _ := infra.RunBatch(
 			ctx,
-			utils.BatchOptions{Name: "radar_hot_sector_stocks", Workers: len(topSecs)},
+			infra.BatchOptions{Name: "radar_hot_sector_stocks", Workers: len(topSecs)},
 			topSecs,
 			func(sec market.HotSector, _ int) string { return sec.Name },
 			func(taskCtx context.Context, sec market.HotSector) ([]market.PoolStock, error) {

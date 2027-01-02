@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // fuyaoFetchTopicPools 并发调用同花顺官方涨停统计、涨停池（含涨停原因与封单）、炸板池与跌停池，带 25 秒短缓存保护高频刷新配额。
@@ -18,7 +18,7 @@ func (c *Client) fuyaoFetchTopicPools(ctx context.Context, tradeDate string, ind
 	if c.topicPoolCache != nil && now.Before(c.topicPoolCache.expiresAt) && (tradeDate == "" || c.topicPoolCache.tradeDate == tradeDate) {
 		bundle := *c.topicPoolCache.bundle
 		c.mu.Unlock()
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider: "fuyao",
 			Endpoint: "limit_up_pool",
 			Target:   "cache",
@@ -40,9 +40,9 @@ func (c *Client) fuyaoFetchTopicPools(ctx context.Context, tradeDate string, ind
 		{tag: "limit_down_pool", path: "/api/a-share/special-data/limit-down-pool?page=1&size=30&sort_field=last_limit_time&sort_dir=desc"},
 	}
 
-	results, _ := utils.RunBatch(
+	results, _ := infra.RunBatch(
 		ctx,
-		utils.BatchOptions{Name: "fuyao_topic_pools", Workers: 4, Quiet: true},
+		infra.BatchOptions{Name: "fuyao_topic_pools", Workers: 4, Quiet: true},
 		tasks,
 		func(t task, _ int) string { return t.tag },
 		func(taskCtx context.Context, t task) (json.RawMessage, error) {

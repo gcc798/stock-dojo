@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 type cachedHotSectors struct {
@@ -44,7 +44,7 @@ func (c *Client) FetchFuyaoHotIndustries(ctx context.Context, limit int) ([]HotS
 		if len(cached) > limit {
 			cached = cached[:limit]
 		}
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider: "fuyao",
 			Endpoint: "industry_snapshot",
 			Target:   "cache",
@@ -102,9 +102,9 @@ func (c *Client) FetchFuyaoHotIndustries(ctx context.Context, limit int) ([]HotS
 		}
 	}
 
-	res, _ := utils.RunBatch(
+	res, _ := infra.RunBatch(
 		ctx,
-		utils.BatchOptions{Name: "fuyao_industry_snapshots", Workers: min(3, len(chunks)), Quiet: true},
+		infra.BatchOptions{Name: "fuyao_industry_snapshots", Workers: min(3, len(chunks)), Quiet: true},
 		chunks,
 		func(ch []string, idx int) string { return fmt.Sprintf("ind_%d(%d)", idx, len(ch)) },
 		func(taskCtx context.Context, ch []string) ([]HotSector, error) {

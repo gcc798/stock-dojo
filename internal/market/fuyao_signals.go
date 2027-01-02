@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 type cachedAnomaly struct {
@@ -37,7 +37,7 @@ func (c *Client) FetchFuyaoHotStocks(ctx context.Context, limit int) ([]PoolStoc
 	if c.hotStockCache != nil && now.Before(c.hotStockCache.expiresAt) {
 		out := slices.Clone(c.hotStockCache.items)
 		c.mu.Unlock()
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider: "fuyao",
 			Endpoint: "hot_stock_list",
 			Target:   "cache",
@@ -57,9 +57,9 @@ func (c *Client) FetchFuyaoHotStocks(ctx context.Context, limit int) ([]PoolStoc
 		{tag: "hot_stock_list", path: fmt.Sprintf("/api/a-share/special-data/hot-stock-list?period=day&limit=%d", limit)},
 		{tag: "skyrocket_list", path: fmt.Sprintf("/api/a-share/special-data/skyrocket-list?period=hour&limit=%d", min(limit, 20))},
 	}
-	results, _ := utils.RunBatch(
+	results, _ := infra.RunBatch(
 		ctx,
-		utils.BatchOptions{Name: "fuyao_hot_lists", Workers: 2, Quiet: true},
+		infra.BatchOptions{Name: "fuyao_hot_lists", Workers: 2, Quiet: true},
 		reqs,
 		func(r hotReq, _ int) string { return r.tag },
 		func(taskCtx context.Context, r hotReq) (json.RawMessage, error) {
@@ -223,7 +223,7 @@ func (c *Client) FetchFuyaoLimitUpLadder(ctx context.Context) (*LimitUpLadder, e
 	if c.ladderCache != nil && now.Before(c.ladderCache.expiresAt) {
 		cp := *c.ladderCache.ladder
 		c.mu.Unlock()
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider: "fuyao",
 			Endpoint: "limit_up_ladder",
 			Target:   "cache",
@@ -402,7 +402,7 @@ func (c *Client) FetchFuyaoAbnormalMonitors(ctx context.Context) (map[string]Abn
 			out[k] = v
 		}
 		c.mu.Unlock()
-		c.metrics.Observe(ctx, utils.CallObservation{
+		c.metrics.Observe(ctx, infra.CallObservation{
 			Provider: "fuyao",
 			Endpoint: "abnormal_monitor",
 			Target:   "cache",

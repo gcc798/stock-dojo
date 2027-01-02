@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/portfolio"
 )
 
 func TestApplyDecisionGuardrailsAndExplanations(t *testing.T) {
@@ -71,8 +72,8 @@ func TestApplyDecisionGuardrailsAndExplanations(t *testing.T) {
 func TestComputePortfolioRiskFlagsHonestDegradation(t *testing.T) {
 	// 1：多票同属同一板块触发板块红灯，单票 25% 正常。
 	flags := ComputePortfolioRiskFlags(100000, []CandidateCard{
-		{Code: "000001", Name: "票A", SectorName: "半导体", Price: 10, Position: &market.PositionSummary{TotalShares: 2500, MarketValue: 25000}},
-		{Code: "000002", Name: "票B", SectorName: "半导体", Price: 20, Position: &market.PositionSummary{TotalShares: 2000, MarketValue: 40000}},
+		{Code: "000001", Name: "票A", SectorName: "半导体", Price: 10, Position: &portfolio.PositionSummary{TotalShares: 2500, MarketValue: 25000}},
+		{Code: "000002", Name: "票B", SectorName: "半导体", Price: 20, Position: &portfolio.PositionSummary{TotalShares: 2000, MarketValue: 40000}},
 	})
 	if flags.SingleStock.Status != "alert" || flags.SingleSector.Status != "alert" || flags.SingleSector.TopWeightPct != 65.0 {
 		t.Fatalf("单票或板块集中度红灯判定异常: %+v", flags)
@@ -80,8 +81,8 @@ func TestComputePortfolioRiskFlagsHonestDegradation(t *testing.T) {
 
 	// 2：任一持仓缺价必须整体降级为 unavailable，绝不伪装正常。
 	missingFlags := ComputePortfolioRiskFlags(100000, []CandidateCard{
-		{Code: "000001", Name: "票A", SectorName: "半导体", Price: 10, Position: &market.PositionSummary{TotalShares: 1000, MarketValue: 10000}},
-		{Code: "000002", Name: "票B", SectorName: "半导体", Price: 0, Position: &market.PositionSummary{TotalShares: 1000}},
+		{Code: "000001", Name: "票A", SectorName: "半导体", Price: 10, Position: &portfolio.PositionSummary{TotalShares: 1000, MarketValue: 10000}},
+		{Code: "000002", Name: "票B", SectorName: "半导体", Price: 0, Position: &portfolio.PositionSummary{TotalShares: 1000}},
 	})
 	if missingFlags.SingleStock.Status != "unavailable" || missingFlags.SingleSector.Status != "unavailable" || missingFlags.MissingPriceCount != 1 {
 		t.Fatalf("缺价持仓未诚实降级: %+v", missingFlags)
@@ -89,8 +90,8 @@ func TestComputePortfolioRiskFlagsHonestDegradation(t *testing.T) {
 
 	// 3：任一持仓未分类时，单票正常但板块集中度必须降级为 unavailable。
 	unclassFlags := ComputePortfolioRiskFlags(100000, []CandidateCard{
-		{Code: "000001", Name: "票A", SectorName: "半导体", Price: 10, Position: &market.PositionSummary{TotalShares: 1000, MarketValue: 10000}},
-		{Code: "000002", Name: "票B", SectorName: "", Price: 10, Position: &market.PositionSummary{TotalShares: 1000, MarketValue: 10000}},
+		{Code: "000001", Name: "票A", SectorName: "半导体", Price: 10, Position: &portfolio.PositionSummary{TotalShares: 1000, MarketValue: 10000}},
+		{Code: "000002", Name: "票B", SectorName: "", Price: 10, Position: &portfolio.PositionSummary{TotalShares: 1000, MarketValue: 10000}},
 	})
 	if unclassFlags.SingleStock.Status != "ok" || unclassFlags.SingleSector.Status != "unavailable" || unclassFlags.UnclassifiedCount != 1 {
 		t.Fatalf("未分类持仓板块集中度未诚实降级: %+v", unclassFlags)

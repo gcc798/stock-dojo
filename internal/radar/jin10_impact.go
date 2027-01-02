@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // jin10ImpactTokenBudget 金十突发事件影响评估的输出 Token 上限。
@@ -82,7 +82,7 @@ func (s *Service) EvaluateJin10Event(ctx context.Context, masterID string, in Ji
 		err = errors.New("金十事件影响评估返回空摘要")
 	}
 	if finish != nil {
-		finish(utils.ClassifyDependencyFailure(err))
+		finish(infra.ClassifyDependencyFailure(err))
 	}
 	if err != nil {
 		return fallback, nil

@@ -16,7 +16,7 @@ import (
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
-	"stock-dojo/internal/retrieval"
+	"stock-dojo/internal/llm"
 )
 
 type stubTool struct {
@@ -67,7 +67,7 @@ func (f mockRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { retu
 func TestRuntimeMultiStepToolLoopAndStreaming(t *testing.T) {
 	step := 0
 	var lastPayload map[string]any
-	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
+	restore := llm.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
 		_ = json.NewDecoder(req.Body).Decode(&lastPayload)
 		step++
 		var sse string
@@ -123,7 +123,7 @@ func TestRuntimeMultiStepToolLoopAndStreaming(t *testing.T) {
 		knowledge.DefaultMind(),
 		DefaultSkills(true),
 		reg,
-		retrieval.Inference{Provider: "deepseek", Model: "deepseek-flash", APIKey: "test", Thinking: true},
+		llm.Inference{Provider: "deepseek", Model: "deepseek-flash", APIKey: "test", Thinking: true},
 	)
 
 	var streamed strings.Builder
@@ -153,7 +153,7 @@ func TestRuntimeEnforcesMaxStepsGuardrail(t *testing.T) {
 	var finalStepHasTools bool
 	var finalToolChoice string
 	var finalSawCloseNotice bool
-	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
+	restore := llm.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
 		var body struct {
 			Tools      []json.RawMessage `json:"tools"`
 			ToolChoice string            `json:"tool_choice"`
@@ -185,7 +185,7 @@ func TestRuntimeEnforcesMaxStepsGuardrail(t *testing.T) {
 			return ToolResult{Content: "复盘要点"}, nil
 		},
 	})
-	rt := NewRuntime(knowledge.DefaultMind(), DefaultSkills(false), reg, retrieval.Inference{Provider: "deepseek", APIKey: "k"})
+	rt := NewRuntime(knowledge.DefaultMind(), DefaultSkills(false), reg, llm.Inference{Provider: "deepseek", APIKey: "k"})
 	rt.MaxSteps = 2
 
 	ans, isFallback, err := rt.Run(t.Context(), Request{Question: "怎么复盘？"}, nil)
@@ -196,7 +196,7 @@ func TestRuntimeEnforcesMaxStepsGuardrail(t *testing.T) {
 }
 
 func TestRuntimeDynamicMaxSteps(t *testing.T) {
-	rt := NewRuntime(knowledge.DefaultMind(), DefaultSkills(true), NewToolRegistry(), retrieval.Inference{Provider: "deepseek", APIKey: "k"})
+	rt := NewRuntime(knowledge.DefaultMind(), DefaultSkills(true), NewToolRegistry(), llm.Inference{Provider: "deepseek", APIKey: "k"})
 	if got := rt.resolveMaxSteps([]Skill{{ID: "methodology-tutor"}}, nil); got != DefaultMaxSteps {
 		t.Fatalf("纯知识库场景应使用默认 10 步护栏，got=%d", got)
 	}
@@ -215,7 +215,7 @@ func TestRuntimeDynamicMaxSteps(t *testing.T) {
 func TestRuntimeRecoversFromDSMLLeak(t *testing.T) {
 	calls := 0
 	var recoverChoice string
-	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
+	restore := llm.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
 		var body struct {
 			ToolChoice string `json:"tool_choice"`
 		}
@@ -244,7 +244,7 @@ func TestRuntimeRecoversFromDSMLLeak(t *testing.T) {
 	reg.Register(&stubTool{name: "search_knowledge", run: func(context.Context, json.RawMessage, *RunState) (ToolResult, error) {
 		return ToolResult{Content: "油价异动对应周期题材"}, nil
 	}})
-	rt := NewRuntime(knowledge.DefaultMind(), DefaultSkills(false), reg, retrieval.Inference{Provider: "deepseek", APIKey: "k"})
+	rt := NewRuntime(knowledge.DefaultMind(), DefaultSkills(false), reg, llm.Inference{Provider: "deepseek", APIKey: "k"})
 	rt.MaxSteps = 2
 
 	var streamed strings.Builder
@@ -259,7 +259,7 @@ func TestRuntimeRecoversFromDSMLLeak(t *testing.T) {
 	if calls != 3 || recoverChoice != "none" {
 		t.Fatalf("应触发一次 tool_choice=none 的收口补发: calls=%d choice=%q", calls, recoverChoice)
 	}
-	if retrieval.ContainsDSMLMarkup(ans.Message) || retrieval.ContainsDSMLMarkup(streamed.String()) {
+	if llm.ContainsDSMLMarkup(ans.Message) || llm.ContainsDSMLMarkup(streamed.String()) {
 		t.Fatalf("最终输出与流式增量均不应包含 DSML 标记: ans=%q streamed=%q", ans.Message, streamed.String())
 	}
 	if !strings.Contains(ans.Message, "重点关注油气与黄金题材") {
@@ -270,7 +270,7 @@ func TestRuntimeRecoversFromDSMLLeak(t *testing.T) {
 func TestRuntimeNoProgressEarlyFinalize(t *testing.T) {
 	calls := 0
 	var finalChoice string
-	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
+	restore := llm.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
 		var body struct {
 			ToolChoice string `json:"tool_choice"`
 		}
@@ -298,7 +298,7 @@ func TestRuntimeNoProgressEarlyFinalize(t *testing.T) {
 	reg.Register(&stubTool{name: "search_knowledge", run: func(context.Context, json.RawMessage, *RunState) (ToolResult, error) {
 		return ToolResult{Content: "未搜到记录", NoProgress: true}, nil
 	}})
-	rt := NewRuntime(knowledge.DefaultMind(), DefaultSkills(false), reg, retrieval.Inference{Provider: "deepseek", APIKey: "k"})
+	rt := NewRuntime(knowledge.DefaultMind(), DefaultSkills(false), reg, llm.Inference{Provider: "deepseek", APIKey: "k"})
 
 	ans, isFallback, err := rt.Run(t.Context(), Request{Question: "冷门主题"}, nil)
 	if err != nil || isFallback || calls != 3 || finalChoice != "none" || ans.Message != "提前收口总结。" {
@@ -383,7 +383,7 @@ func TestResolveStockToolLearnsAliasOnceThenReusesLocally(t *testing.T) {
 }
 
 func TestRuntimeSingletonConcurrentRequestsDoNotCrossTalk(t *testing.T) {
-	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
+	restore := llm.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
 		var body struct {
 			Messages []struct {
 				Role    string `json:"role"`    // 发送消息的角色
@@ -409,7 +409,7 @@ func TestRuntimeSingletonConcurrentRequestsDoNotCrossTalk(t *testing.T) {
 		knowledge.DefaultMind(),
 		DefaultSkills(false),
 		NewToolRegistry(),
-		retrieval.Inference{Provider: "deepseek", Model: "deepseek-flash", APIKey: "k"},
+		llm.Inference{Provider: "deepseek", Model: "deepseek-flash", APIKey: "k"},
 	)
 
 	// workers 并发测试使用的工作协程数量
@@ -427,7 +427,7 @@ func TestRuntimeSingletonConcurrentRequestsDoNotCrossTalk(t *testing.T) {
 				Question:       q,
 				SessionSummary: fmt.Sprintf("摘要-%d", id),
 				UserMemories:   []knowledge.MemoryItem{{Category: "style", Content: fmt.Sprintf("偏好-%d", id)}},
-				Observe: func(u retrieval.Usage) {
+				Observe: func(u llm.Usage) {
 					gotTokens += u.Output
 				},
 			}, nil)
@@ -488,7 +488,7 @@ func (s *stubHistoryStore) UpdateSessionSummary(_ context.Context, _ string, exp
 
 func TestContextManagerRollingSummaryAndLazyBatching(t *testing.T) {
 	compactCalls := 0
-	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(*http.Request) (*http.Response, error) {
+	restore := llm.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(*http.Request) (*http.Response, error) {
 		compactCalls++
 		sse := "data: {\"choices\":[{\"delta\":{\"content\":\"已讨论300059东方财富，用户半仓成本18.5元偏短线。\"},\"finish_reason\":\"stop\"}]}\ndata: [DONE]\n\n"
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(sse))}, nil
@@ -498,7 +498,7 @@ func TestContextManagerRollingSummaryAndLazyBatching(t *testing.T) {
 	storeStub := &stubHistoryStore{}
 	mgr := &ContextManager{
 		Store:     storeStub,
-		Inference: retrieval.Inference{Provider: "deepseek", Model: "deepseek-flash", APIKey: "k"},
+		Inference: llm.Inference{Provider: "deepseek", Model: "deepseek-flash", APIKey: "k"},
 	}
 
 	makeTurns := func(n int) []knowledge.Turn {
@@ -600,7 +600,7 @@ func TestLoadSkillsDirOnDemandAndHotReload(t *testing.T) {
 func TestMultiMasterRuntimeIsolationAndHandover(t *testing.T) {
 	var mu sync.Mutex
 	seenPrompts := map[string]string{}
-	restore := retrieval.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
+	restore := llm.SetHTTPClientForTest(&http.Client{Transport: mockRoundTrip(func(req *http.Request) (*http.Response, error) {
 		var body struct {
 			Messages []struct {
 				Role    string `json:"role"`    // 发送消息的角色
@@ -637,7 +637,7 @@ func TestMultiMasterRuntimeIsolationAndHandover(t *testing.T) {
 		Mind: knowledge.Mind{Identity: knowledge.MindIdentity{Name: "趋势大师", Role: "中线均线波段派"}},
 	}
 	masters := knowledge.NewMasterRegistry(m1, m2)
-	rt := NewMultiMasterRuntime(masters, DefaultSkills(false), NewToolRegistry(), retrieval.Inference{Provider: "deepseek", APIKey: "k"})
+	rt := NewMultiMasterRuntime(masters, DefaultSkills(false), NewToolRegistry(), llm.Inference{Provider: "deepseek", APIKey: "k"})
 
 	ans1, fb1, err1 := rt.Run(t.Context(), Request{MasterID: "laiquyouxin", Question: "Q1"}, nil)
 	ans2, fb2, err2 := rt.Run(t.Context(), Request{

@@ -8,21 +8,21 @@ import (
 	"sync"
 
 	"golang.org/x/sync/singleflight"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // Client 管理 A 股供应商传输、请求合并及各类行情缓存，选源按数据项定义。
 type Client struct {
-	quoteTasks            utils.TaskDrain                                                      // 关停时等待在途报价采集完成
+	quoteTasks            infra.TaskDrain                                                      // 关停时等待在途报价采集完成
 	intradayRecorder      func(context.Context, string, string, string, []IntradayPoint) error // 写入已确认交易日的按需分时回调
-	publicSourcePools     map[string]*utils.Pool                                               // 为每个公开备源单独限速的请求池
+	publicSourcePools     map[string]*infra.Pool                                               // 为每个公开备源单独限速的请求池
 	quotes                QuoteStore                                                           // 持久化共享最新报价的可选仓库
 	quoteFlights          singleflight.Group                                                   // 合并相同标的集合与字段要求的在途请求
-	breakers              map[string]*utils.Breaker                                            // 初始化后只读，按行情源隔离故障
+	breakers              map[string]*infra.Breaker                                            // 初始化后只读，按行情源隔离故障
 	httpClient            *http.Client                                                         // 带超时控制的行情 HTTP 客户端
-	httpPool              *utils.Pool                                                          // 跨请求共享的第三方 HTTP 有界并发与平滑限速池
-	fuyaoPool             *utils.Pool                                                          // 同花顺扶摇专属平滑并发池（遵循官方 QPS 限流约束）
-	metrics               *utils.MetricsRegistry                                               // 第三方行情接口耗时、缓存命中与失败率指标注册表
+	httpPool              *infra.Pool                                                          // 跨请求共享的第三方 HTTP 有界并发与平滑限速池
+	fuyaoPool             *infra.Pool                                                          // 同花顺扶摇专属平滑并发池（遵循官方 QPS 限流约束）
+	metrics               *infra.MetricsRegistry                                               // 第三方行情接口耗时、缓存命中与失败率指标注册表
 	mu                    sync.Mutex                                                           // 保护内存缓存与扶摇密钥/熔断状态读写的互斥锁
 	fuyaoAPIKey           string                                                               // 同花顺扶摇官方 API Key（仅内存持有，严禁写日志）
 	fuyaoDailyLimitedDate string                                                               // 触发扶摇日限额时的上海日期（YYYY-MM-DD），当日自动熔断降级
@@ -47,16 +47,16 @@ type Client struct {
 func NewClient() *Client {
 	return &Client{
 		httpClient: &http.Client{Timeout: marketHTTPTimeout},
-		httpPool:   utils.NewRateLimitedPool(defaultMarketHTTPWorkers, defaultMarketHTTPGap),
-		fuyaoPool:  utils.NewRateLimitedPool(fuyaoDefaultWorkers, fuyaoMinRequestGap),
-		metrics:    utils.NewMetricsRegistry(),
+		httpPool:   infra.NewRateLimitedPool(defaultMarketHTTPWorkers, defaultMarketHTTPGap),
+		fuyaoPool:  infra.NewRateLimitedPool(fuyaoDefaultWorkers, fuyaoMinRequestGap),
+		metrics:    infra.NewMetricsRegistry(),
 		snapCache:  map[string]cachedSnapshot{},
 		breadCache: map[string]cachedBreadth{},
 	}
 }
 
 // Metrics 返回行情客户端内置的第三方接口耗时指标注册表，供看板监控与 DuckDB 落盘复用。
-func (c *Client) Metrics() *utils.MetricsRegistry {
+func (c *Client) Metrics() *infra.MetricsRegistry {
 	if c == nil {
 		return nil
 	}
@@ -64,7 +64,7 @@ func (c *Client) Metrics() *utils.MetricsRegistry {
 }
 
 // HTTPPool 返回共享的第三方 HTTP 并发控制器，便于上层批处理复用同一限流边界。
-func (c *Client) HTTPPool() *utils.Pool {
+func (c *Client) HTTPPool() *infra.Pool {
 	if c == nil {
 		return nil
 	}

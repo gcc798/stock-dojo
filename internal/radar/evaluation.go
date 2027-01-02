@@ -11,9 +11,10 @@ import (
 
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/llm"
 	"stock-dojo/internal/retrieval"
 	"stock-dojo/internal/tsstore"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 func (s *Service) runMasterEvaluation(ctx context.Context, master knowledge.Master, profile Profile, report *Report) {
@@ -31,9 +32,9 @@ func (s *Service) runMasterEvaluation(ctx context.Context, master knowledge.Mast
 			knowCacheHit = true
 			knowledgeSnippets = slices.Clone(cached)
 		} else {
-			res, _ := utils.RunBatch(
+			res, _ := infra.RunBatch(
 				ctx,
-				utils.BatchOptions{Name: "radar_knowledge_retrieval", Workers: 1},
+				infra.BatchOptions{Name: "radar_knowledge_retrieval", Workers: 1},
 				profile.KnowledgeQueries,
 				func(q string, _ int) string { return q },
 				func(taskCtx context.Context, q string) (string, error) {
@@ -116,10 +117,10 @@ func (s *Service) runMasterEvaluation(ctx context.Context, master knowledge.Mast
 	if modelErr == nil && strings.TrimSpace(llmResp.MarketView.Summary) == "" {
 		modelErr = errors.New("模型返回摘要为空")
 	}
-	finish(utils.ClassifyDependencyFailure(modelErr))
+	finish(infra.ClassifyDependencyFailure(modelErr))
 
 	llmElapsed := time.Since(started).Milliseconds()
-	s.MarketClient.Metrics().Observe(ctx, utils.CallObservation{
+	s.MarketClient.Metrics().Observe(ctx, infra.CallObservation{
 		Provider:      s.Inference.Provider,
 		Endpoint:      "radar_judge",
 		Target:        master.ID,
@@ -134,7 +135,7 @@ func (s *Service) runMasterEvaluation(ctx context.Context, master knowledge.Mast
 		}
 		model := s.Inference.Model
 		if model == "" && s.Inference.Provider != "deepseek" {
-			model = retrieval.DefaultLocalModel
+			model = llm.DefaultLocalModel
 		}
 		steps := 1
 		if retried {
@@ -145,10 +146,10 @@ func (s *Service) runMasterEvaluation(ctx context.Context, master knowledge.Mast
 		if report.Breadth != nil {
 			limitUpCnt = report.Breadth.LimitUpCount
 		}
-		traceID := fmt.Sprintf("rdr-%d-%s", aiTraceStart.UnixMilli(), utils.RequestID(ctx))
+		traceID := fmt.Sprintf("rdr-%d-%s", aiTraceStart.UnixMilli(), infra.RequestID(ctx))
 		s.TSStore.SaveLLMTraceAsync(tsstore.LLMTrace{
 			TraceID:         traceID,
-			ReqID:           utils.RequestID(ctx),
+			ReqID:           infra.RequestID(ctx),
 			Scene:           "radar_ai",
 			MasterID:        master.ID,
 			ChatTitle:       title,
@@ -199,7 +200,7 @@ func (s *Service) runMasterEvaluation(ctx context.Context, master knowledge.Mast
 	}
 
 	if err != nil || strings.TrimSpace(llmResp.MarketView.Summary) == "" {
-		slog.Warn("大师看板大模型研判失败，已降级为离线规则推演", "req_id", utils.RequestID(ctx), "master", master.ID, "error", err)
+		slog.Warn("大师看板大模型研判失败，已降级为离线规则推演", "req_id", infra.RequestID(ctx), "master", master.ID, "error", err)
 		errText := "模型返回摘要为空"
 		if err != nil {
 			errText = err.Error()

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/portfolio"
 	"stock-dojo/internal/radar"
 	"stock-dojo/internal/store"
 )
@@ -97,7 +98,7 @@ func (w *HoldingWatcher) PollOnce(ctx context.Context, now time.Time) {
 	tradeDate := now.Format(time.DateOnly)
 	account, _ := w.db.GetAccountProfile(ctx)
 	allTrades, _ := w.db.ListPositionTrades(ctx, "")
-	tradesByCode := make(map[string][]market.PositionTrade)
+	tradesByCode := make(map[string][]portfolio.PositionTrade)
 	for _, tr := range allTrades {
 		tradesByCode[tr.Code] = append(tradesByCode[tr.Code], tr)
 	}
@@ -124,7 +125,7 @@ func (w *HoldingWatcher) PollOnce(ctx context.Context, now time.Time) {
 		if prevClose <= 0 && quote.PctChg != -100 {
 			prevClose = quote.Price / (1 + quote.PctChg/100)
 		}
-		pos := market.ComputePositionSummary(item.Code, tradesByCode[item.Code], tradeDate, quote.Price, prevClose, account)
+		pos := portfolio.ComputePositionSummary(item.Code, tradesByCode[item.Code], tradeDate, quote.Price, prevClose, account)
 		isHolding := item.Status == "holding" || (pos != nil && pos.TotalShares > 0)
 		costPrice := item.CostPrice
 		profitPct := 0.0

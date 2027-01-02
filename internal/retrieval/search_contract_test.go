@@ -6,10 +6,38 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"stock-dojo/internal/knowledge"
 )
+
+type fakeRepo struct {
+	rows map[string]knowledge.Source
+	hits []knowledge.Source
+}
+
+func (f fakeRepo) Lookup(_ context.Context, id string) (knowledge.Source, error) {
+	row, ok := f.rows[id]
+	if !ok {
+		return knowledge.Source{}, knowledge.ErrMissing
+	}
+	return row, nil
+}
+
+func (f fakeRepo) Search(_ context.Context, _ string) ([]knowledge.Source, error) {
+	return f.hits, nil
+}
+
+func (f fakeRepo) SearchCourse(_ context.Context, _ string, course string) ([]knowledge.Source, error) {
+	var out []knowledge.Source
+	for _, row := range f.hits {
+		if course == "" || strings.HasPrefix(row.ID, course+":") {
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
 
 func TestSearchPreservesMixedOrderAndKeywordFallback(t *testing.T) {
 	program := filepath.Join(t.TempDir(), "encoder")

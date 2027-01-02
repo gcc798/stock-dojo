@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // actionDecisionTokenBudget 盘中单股操作指示决策的输出 Token 上限。
@@ -82,7 +82,7 @@ func (s *Service) DecideStockAction(ctx context.Context, masterID string, in Act
 				err = errors.New("个股操作决策返回无效动作或空理由")
 			}
 			if finish != nil {
-				finish(utils.ClassifyDependencyFailure(err))
+				finish(infra.ClassifyDependencyFailure(err))
 			}
 			if err == nil {
 				decision.Action = normalized

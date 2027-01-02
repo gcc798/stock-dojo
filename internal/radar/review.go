@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"stock-dojo/internal/jin10"
+	"stock-dojo/internal/infra"
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/market"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/portfolio"
 )
 
 // ModelCoolingDown 判断给定时点是否处于模型熔断冷却期。
@@ -25,7 +25,7 @@ func (s *Service) Review(ctx context.Context, report *Report, emit func(StreamEv
 	if !s.ModelCoolingDown(time.Now()) {
 		s.enrichReviewContext(ctx, report)
 	}
-	var account market.AccountProfile
+	var account portfolio.AccountProfile
 	if report.Account != nil {
 		account.TotalCapital = report.Account.TotalCapital
 	}
@@ -41,7 +41,7 @@ func (s *Service) enrichReviewContext(ctx context.Context, report *Report) {
 	auxCtx, cancel := context.WithTimeout(ctx, wave2Timeout)
 	defer cancel()
 	targets := append(slices.Clone(report.Watchlist), report.Candidates[:min(maxAuxFetchExternal, len(report.Candidates))]...)
-	results, _ := utils.RunBatch(auxCtx, utils.BatchOptions{Name: "radar_review_context", Workers: wave2Workers}, targets,
+	results, _ := infra.RunBatch(auxCtx, infra.BatchOptions{Name: "radar_review_context", Workers: wave2Workers}, targets,
 		func(card CandidateCard, _ int) string { return card.Code },
 		func(ctx context.Context, card CandidateCard) (CandidateCard, error) {
 			if len(card.DragonTiger) == 0 && len(card.News) == 0 {
@@ -65,7 +65,7 @@ func (s *Service) enrichReviewContext(ctx context.Context, report *Report) {
 }
 
 // reviewReport 研判一个已有版本并回写对应的 DuckDB 候选结论。
-func (s *Service) reviewReport(ctx context.Context, master knowledge.Master, profile Profile, report *Report, accountProfile market.AccountProfile, emit func(StreamEvent)) {
+func (s *Service) reviewReport(ctx context.Context, master knowledge.Master, profile Profile, report *Report, accountProfile portfolio.AccountProfile, emit func(StreamEvent)) {
 	emit(StreamEvent{Kind: "status", Stage: "ai", Label: fmt.Sprintf("「%s」正在结合思想体系研判大盘、持仓剧本与新机会…", master.Name)})
 	report.ExternalEvidence = nil
 	report.ExternalVersions = nil
@@ -75,7 +75,16 @@ func (s *Service) reviewReport(ctx context.Context, master knowledge.Master, pro
 			for _, sector := range report.HotSectors[:min(len(report.HotSectors), 6)] {
 				sectors = append(sectors, sector.Name)
 			}
-			report.ExternalEvidence = snapshot.EvidenceAt(s.shanghaiNow(), sectors)
+			for _, ev := range snapshot.EvidenceAt(s.shanghaiNow(), sectors) {
+				report.ExternalEvidence = append(report.ExternalEvidence, market.ExternalEvidence{
+					Kind:   ev.Kind,
+					ID:     ev.ID,
+					Source: "jin10",
+					Text:   ev.Text,
+					At:     ev.At,
+					URL:    ev.URL,
+				})
+			}
 			if len(report.ExternalEvidence) > 0 {
 				report.ExternalVersions = snapshot.Captured
 			}
@@ -95,11 +104,12 @@ func (s *Service) reviewReport(ctx context.Context, master knowledge.Master, pro
 					text = strings.TrimSpace(it.Content)
 				}
 				if text != "" {
-					report.ExternalEvidence = append(report.ExternalEvidence, jin10.Evidence{
-						Kind: "快讯",
-						ID:   fmt.Sprintf("cls-%d", idx+1),
-						Text: "[财联社] " + text,
-						At:   at,
+					report.ExternalEvidence = append(report.ExternalEvidence, market.ExternalEvidence{
+						Kind:   "快讯",
+						ID:     fmt.Sprintf("cls-%d", idx+1),
+						Source: "cls",
+						Text:   "[财联社] " + text,
+						At:     at,
 					})
 				}
 			}
@@ -109,11 +119,12 @@ func (s *Service) reviewReport(ctx context.Context, master knowledge.Master, pro
 			for _, m := range macros {
 				parts = append(parts, fmt.Sprintf("%s %.2f(%+.2f%%)", m.Name, m.Price, m.PctChg))
 			}
-			report.ExternalEvidence = append(report.ExternalEvidence, jin10.Evidence{
-				Kind: "报价",
-				ID:   "yahoo-macro",
-				Text: "[外围参考] " + strings.Join(parts, "；"),
-				At:   s.shanghaiNow(),
+			report.ExternalEvidence = append(report.ExternalEvidence, market.ExternalEvidence{
+				Kind:   "报价",
+				ID:     "yahoo-macro",
+				Source: "yahoo",
+				Text:   "[外围参考] " + strings.Join(parts, "；"),
+				At:     s.shanghaiNow(),
 			})
 		}
 		cancel()

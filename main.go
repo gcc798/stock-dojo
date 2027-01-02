@@ -13,13 +13,14 @@ import (
 	"time"
 
 	"stock-dojo/internal/agent"
-	"stock-dojo/internal/jin10"
+	"stock-dojo/internal/api"
+	"stock-dojo/internal/infra"
 	"stock-dojo/internal/market"
+	"stock-dojo/internal/market/provider/jin10"
 	"stock-dojo/internal/radar"
 	"stock-dojo/internal/radarjobs"
 	"stock-dojo/internal/retrieval"
 	"stock-dojo/internal/tsstore"
-	"stock-dojo/internal/utils"
 )
 
 //go:embed web/dist
@@ -112,7 +113,7 @@ func run() error {
 	}
 	marketClient.SetBreakerConfig(jobConfig.MarketBreaker)
 	marketClient.SetPublicSourceLimits(jobConfig.PublicSourceWorkers, time.Duration(jobConfig.PublicSourceGapMS)*time.Millisecond)
-	radarSvc.ModelBreaker = &utils.Breaker{Config: jobConfig.ModelBreaker}
+	radarSvc.ModelBreaker = &infra.Breaker{Config: jobConfig.ModelBreaker}
 	notifier, err := radarjobs.NewFeishu(jobConfig, db, cfg.feishuID, cfg.feishuSecret, cfg.feishuRecipient)
 	if err != nil {
 		return err
@@ -155,7 +156,8 @@ func run() error {
 	// 3：完整装配并占用端口后再启动后台任务。
 	server := http.Server{
 		Addr: listenAddr(),
-		Handler: newRouter(serverDeps{
+		Handler: api.NewRouter(api.Deps{
+			FrontendFS:    assets,
 			HTTPAccess:    cfg.httpAccess,
 			Store:         db,
 			Watchlist:     db,

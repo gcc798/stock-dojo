@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 const (
@@ -108,7 +108,7 @@ func (c *Client) FetchDailyBarsCached(ctx context.Context, stock StockInfo, stor
 	if store != nil {
 		cached, err := store.GetRecentBars(ctx, stock.Code, defaultRecentBarDays)
 		if err == nil && HasFreshDailyCache(cached, todayStr, isClosed) {
-			c.metrics.Observe(ctx, utils.CallObservation{
+			c.metrics.Observe(ctx, infra.CallObservation{
 				Provider: "sqlite",
 				Endpoint: "daily_kline_cache",
 				Target:   stock.Code,
@@ -149,9 +149,9 @@ func (c *Client) FetchDailyBarsBatchFuyao(ctx context.Context, stocks []StockInf
 		chunks = append(chunks, stocks[i:min(i+fuyaoHistoricalBatchSize, len(stocks))])
 	}
 
-	results, _ := utils.RunBatch(
+	results, _ := infra.RunBatch(
 		ctx,
-		utils.BatchOptions{Name: "fuyao_daily_bars_batch", Workers: min(4, len(chunks)), Quiet: true},
+		infra.BatchOptions{Name: "fuyao_daily_bars_batch", Workers: min(4, len(chunks)), Quiet: true},
 		chunks,
 		func(chunk []StockInfo, idx int) string { return fmt.Sprintf("kline_batch_%d(%d)", idx, len(chunk)) },
 		func(taskCtx context.Context, chunk []StockInfo) (map[string][]DailyBar, error) {

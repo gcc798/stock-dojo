@@ -3,10 +3,10 @@ package radar
 import (
 	"time"
 
-	"stock-dojo/internal/jin10"
+	"stock-dojo/internal/infra"
 	"stock-dojo/internal/market"
 	"stock-dojo/internal/pools"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/portfolio"
 )
 
 // RefreshRequest 描述前端触发一次实战看板刷新时的入参。
@@ -141,7 +141,7 @@ type CandidateCard struct {
 	CostPrice     float64                     `json:"cost_price,omitempty"`     // 持仓成本价（优先来自逐笔流水均价）
 	ProfitPct     float64                     `json:"profit_pct,omitempty"`     // 相对成本价盈亏幅度（%）
 	EntryNote     string                      `json:"entry_note,omitempty"`     // 用户记录的关注/入场逻辑
-	Position      *market.PositionSummary     `json:"position,omitempty"`       // 基于逐笔流水核算的 T+1 可用仓、双成本与实时盈亏
+	Position      *portfolio.PositionSummary  `json:"position,omitempty"`       // 基于逐笔流水核算的 T+1 可用仓、双成本与实时盈亏
 	SectorName    string                      `json:"sector_name,omitempty"`    // 所属行业或命中的主线题材名
 	Price         float64                     `json:"price"`                    // 最新价（元）
 	PrevClose     float64                     `json:"prev_close,omitempty"`     // 昨收价（元，用于 SVG 分时图零轴基线）
@@ -183,32 +183,32 @@ type TrackMeta struct {
 
 // Report 是单次实战看板刷新的完整结果结构（阶段 1 输出客观数据，阶段 2 补齐大师研判）。
 type Report struct {
-	ExternalVersions map[string]time.Time   `json:"external_versions,omitempty"` // 外部证据各数据类别的已发布时点
-	ExternalEvidence []jin10.Evidence       `json:"external_evidence,omitempty"` // 本轮研判使用的少量外部背景证据
-	RunID            string                 `json:"run_id"`                      // 本次扫描唯一标识
-	MasterID         string                 `json:"master_id"`                   // 当前大师 ID
-	MasterName       string                 `json:"master_name"`                 // 当前大师名称
-	StyleSummary     string                 `json:"style_summary"`               // 当前大师选股风格说明
-	Mode             string                 `json:"mode"`                        // fast / ai
-	TradeDate        string                 `json:"trade_date"`                  // 交易日期（YYYY-MM-DD）
-	CapturedAt       string                 `json:"captured_at"`                 // 采集时间（YYYY-MM-DD HH:MM:SS）
-	SessionState     string                 `json:"session_state"`               // 集合竞价 / 盘中实时 / 午间休市 / 盘后收盘
-	IntradayPending  bool                   `json:"intraday_pending,omitempty"`  // 尚未开始连续竞价
-	SessionGuide     *SessionGuide          `json:"session_guide,omitempty"`     // 时段节奏指引（支持自动识别与手动切换）
-	Account          *AccountOverview       `json:"account,omitempty"`           // 账户总资金、总仓位与建议上限对比
-	Indices          []market.IndexQuote    `json:"indices"`                     // 四大宽基指数
-	Breadth          *market.MarketBreadth  `json:"breadth,omitempty"`           // 全市场涨停/炸板/连板情绪池
-	Ladder           *market.LimitUpLadder  `json:"ladder,omitempty"`            // 当日连板天梯与近期高度脉络
-	HotSectors       []market.HotSector     `json:"hot_sectors"`                 // 当日热门主线板块排行
-	Tracks           []TrackMeta            `json:"tracks"`                      // 当前大师的动态赛道清单
-	Watchlist        []CandidateCard        `json:"watchlist"`                   // 用户自选与持仓跟踪区
-	FocusCodes       []string               `json:"focus_codes,omitempty"`       // 宁缺毋滥精选新机会代码（0~3 只，允许为空）
-	Candidates       []CandidateCard        `json:"candidates"`                  // 初筛并排序后的全部客观观察池
-	MarketView       *MasterMarketView      `json:"market_view,omitempty"`       // 大师盘面定调（阶段 2）
-	Timing           RefreshTiming          `json:"timing"`                      // 各阶段耗时与缓存可观测数据
-	APIMetrics       []utils.EndpointMetric `json:"api_metrics,omitempty"`       // 第三方行情接口耗时快照
-	Missing          []string               `json:"missing,omitempty"`           // 本轮拉取降级/缺失的非核心数据源
-	Disclaimer       string                 `json:"disclaimer"`                  // 合规与手动操作提示
+	ExternalVersions map[string]time.Time      `json:"external_versions,omitempty"` // 外部证据各数据类别的已发布时点
+	ExternalEvidence []market.ExternalEvidence `json:"external_evidence,omitempty"` // 本轮研判使用的少量外部背景证据（金十/财联社/Yahoo 统一口径）
+	RunID            string                    `json:"run_id"`                      // 本次扫描唯一标识
+	MasterID         string                    `json:"master_id"`                   // 当前大师 ID
+	MasterName       string                    `json:"master_name"`                 // 当前大师名称
+	StyleSummary     string                    `json:"style_summary"`               // 当前大师选股风格说明
+	Mode             string                    `json:"mode"`                        // fast / ai
+	TradeDate        string                    `json:"trade_date"`                  // 交易日期（YYYY-MM-DD）
+	CapturedAt       string                    `json:"captured_at"`                 // 采集时间（YYYY-MM-DD HH:MM:SS）
+	SessionState     string                    `json:"session_state"`               // 集合竞价 / 盘中实时 / 午间休市 / 盘后收盘
+	IntradayPending  bool                      `json:"intraday_pending,omitempty"`  // 尚未开始连续竞价
+	SessionGuide     *SessionGuide             `json:"session_guide,omitempty"`     // 时段节奏指引（支持自动识别与手动切换）
+	Account          *AccountOverview          `json:"account,omitempty"`           // 账户总资金、总仓位与建议上限对比
+	Indices          []market.IndexQuote       `json:"indices"`                     // 四大宽基指数
+	Breadth          *market.MarketBreadth     `json:"breadth,omitempty"`           // 全市场涨停/炸板/连板情绪池
+	Ladder           *market.LimitUpLadder     `json:"ladder,omitempty"`            // 当日连板天梯与近期高度脉络
+	HotSectors       []market.HotSector        `json:"hot_sectors"`                 // 当日热门主线板块排行
+	Tracks           []TrackMeta               `json:"tracks"`                      // 当前大师的动态赛道清单
+	Watchlist        []CandidateCard           `json:"watchlist"`                   // 用户自选与持仓跟踪区
+	FocusCodes       []string                  `json:"focus_codes,omitempty"`       // 宁缺毋滥精选新机会代码（0~3 只，允许为空）
+	Candidates       []CandidateCard           `json:"candidates"`                  // 初筛并排序后的全部客观观察池
+	MarketView       *MasterMarketView         `json:"market_view,omitempty"`       // 大师盘面定调（阶段 2）
+	Timing           RefreshTiming             `json:"timing"`                      // 各阶段耗时与缓存可观测数据
+	APIMetrics       []infra.EndpointMetric    `json:"api_metrics,omitempty"`       // 第三方行情接口耗时快照
+	Missing          []string                  `json:"missing,omitempty"`           // 本轮拉取降级/缺失的非核心数据源
+	Disclaimer       string                    `json:"disclaimer"`                  // 合规与手动操作提示
 }
 
 // StreamEvent 表示 SSE 推送给前端的渐进事件。

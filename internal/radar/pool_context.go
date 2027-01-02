@@ -8,7 +8,7 @@ import (
 
 	"stock-dojo/internal/pools"
 	"stock-dojo/internal/store"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 // ThreeDayPoolReader 是看板使用的三日票池只读接口。
@@ -30,12 +30,12 @@ func (s *Service) readThreeDayPool(ctx context.Context) ([]store.RollingPoolItem
 	}
 	items, err := s.ThreeDayPools.ListRollingPoolItems(ctx, "")
 	if err != nil {
-		slog.Warn("看板读取三日票池失败", "req_id", utils.RequestID(ctx))
+		slog.Warn("看板读取三日票池失败", "req_id", infra.RequestID(ctx))
 		return nil, nil
 	}
 	dates, err := s.ThreeDayPools.PoolTradingDates(ctx)
 	if err != nil {
-		slog.Warn("看板读取三日票池交易日失败", "req_id", utils.RequestID(ctx))
+		slog.Warn("看板读取三日票池交易日失败", "req_id", infra.RequestID(ctx))
 		return nil, nil
 	}
 	badges := make(map[string]*pools.Badge, len(items))

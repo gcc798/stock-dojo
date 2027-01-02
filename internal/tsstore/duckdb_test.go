@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"stock-dojo/internal/market"
-	"stock-dojo/internal/utils"
+	"stock-dojo/internal/infra"
 )
 
 func BenchmarkIntradayWithTraceWrites(b *testing.B) {
@@ -94,7 +94,7 @@ func TestDuckDBIntradayAndRadarSnapshots(t *testing.T) {
 			Verdict:     "watch",
 		},
 	}
-	metrics := []utils.EndpointMetric{
+	metrics := []infra.EndpointMetric{
 		{Provider: "eastmoney", Endpoint: "zt_pool", Calls: 3, Failures: 0, CacheHits: 1, AvgMS: 145.2, P95MS: 220.0, MaxMS: 220.0},
 	}
 	if _, err := ts.SaveRadarRun(t.Context(), snap, cands, metrics); err != nil {
