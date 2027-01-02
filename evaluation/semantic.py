@@ -89,7 +89,7 @@ def main() -> None:
     parser.add_argument('action', choices=['build', 'serve'])
     full = ROOT / 'data/corpus-audit/full-v1'
     default_data = full if (full / 'corpus.jsonl').is_file() else ROOT / 'data/corpus-audit/v1'
-    parser.add_argument('--data', type=Path, default=os.environ.get('GPJJ_CORPUS_DIR', default_data))
+    parser.add_argument('--data', type=Path, default=os.environ.get('STOCK_DOJO_CORPUS_DIR', default_data))
     parser.add_argument('--shard', metavar='序号/份数', help='仅预计算该份批次，从 1 开始；全部完成后执行普通 build')
     parser.add_argument('--device', choices=['cpu', 'mps'], default='cpu', help='索引构建设备，网页查询仍使用 CPU')
     args = parser.parse_args()

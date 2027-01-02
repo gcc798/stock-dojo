@@ -21,7 +21,7 @@ type Encoder struct {
 }
 
 func (e *Encoder) start() error {
-	python := os.Getenv("GPJJ_PYTHON")
+	python := os.Getenv("STOCK_DOJO_PYTHON")
 	if python == "" {
 		python = ".agents.work/tasks/model-eval/venv/bin/python"
 	}

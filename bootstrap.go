@@ -45,7 +45,7 @@ func openDatabase(ctx context.Context, dbPath string, rows map[string]store.Pass
 }
 
 func listenAddr() string {
-	if addr := strings.TrimSpace(os.Getenv("GPJJ_ADDR")); addr != "" {
+	if addr := strings.TrimSpace(os.Getenv("STOCK_DOJO_ADDR")); addr != "" {
 		return addr
 	}
 	return "127.0.0.1:8787"

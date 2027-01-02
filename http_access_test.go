@@ -16,9 +16,9 @@ func TestPublicHTTPAccessProtectsReadsWritesAndStreams(t *testing.T) {
 	const origin = "https://dojo.example.com"
 	access, err := httpAccessFrom("127.0.0.1:8787", func(name, fallback string) string {
 		switch name {
-		case "GPJJ_PUBLIC_ORIGIN":
+		case "STOCK_DOJO_PUBLIC_ORIGIN":
 			return origin
-		case "GPJJ_ACCESS_PASSWORD":
+		case "STOCK_DOJO_ACCESS_PASSWORD":
 			return "test-password"
 		default:
 			return fallback

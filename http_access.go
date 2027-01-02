@@ -19,19 +19,19 @@ type httpAccess struct {
 func httpAccessFrom(addr string, get func(string, string) string) (httpAccess, error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil || (host != "localhost" && !net.ParseIP(host).IsLoopback()) {
-		return httpAccess{}, errors.New("GPJJ_ADDR 必须使用回环地址，远程访问通过同机 HTTPS 反向代理")
+		return httpAccess{}, errors.New("STOCK_DOJO_ADDR 必须使用回环地址，远程访问通过同机 HTTPS 反向代理")
 	}
-	access := httpAccess{origin: get("GPJJ_PUBLIC_ORIGIN", ""), password: get("GPJJ_ACCESS_PASSWORD", "")}
+	access := httpAccess{origin: get("STOCK_DOJO_PUBLIC_ORIGIN", ""), password: get("STOCK_DOJO_ACCESS_PASSWORD", "")}
 	if access.origin == "" && access.password == "" {
 		return access, nil
 	}
 	u, err := url.Parse(access.origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
 		u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || access.origin != "https://"+u.Host {
-		return httpAccess{}, errors.New("GPJJ_PUBLIC_ORIGIN 必须为完整 HTTPS 来源，例如 https://dojo.example.com")
+		return httpAccess{}, errors.New("STOCK_DOJO_PUBLIC_ORIGIN 必须为完整 HTTPS 来源，例如 https://dojo.example.com")
 	}
 	if access.password == "" {
-		return httpAccess{}, errors.New("设置 GPJJ_PUBLIC_ORIGIN 时必须提供 GPJJ_ACCESS_PASSWORD")
+		return httpAccess{}, errors.New("设置 STOCK_DOJO_PUBLIC_ORIGIN 时必须提供 STOCK_DOJO_ACCESS_PASSWORD")
 	}
 	return access, nil
 }

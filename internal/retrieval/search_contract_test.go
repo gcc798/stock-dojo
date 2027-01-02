@@ -17,7 +17,7 @@ func TestSearchPreservesMixedOrderAndKeywordFallback(t *testing.T) {
 	if err := os.WriteFile(program, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("GPJJ_PYTHON", program)
+	t.Setenv("STOCK_DOJO_PYTHON", program)
 	encoder := &Encoder{}
 	defer encoder.Close()
 	sources := []knowledge.Source{

@@ -60,7 +60,7 @@ func loadKnowledgeAssets() (knowledgeAssets, error) {
 			return knowledgeAssets{}, err
 		}
 		loadedCorpus = true
-	} else if os.Getenv("GPJJ_CORPUS_DIR") != "" {
+	} else if os.Getenv("STOCK_DOJO_CORPUS_DIR") != "" {
 		return knowledgeAssets{}, fmt.Errorf("指定的语料目录无效(%s): %w", dataDir, statErr)
 	} else {
 		dataDir = "built-in-seed"

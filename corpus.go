@@ -16,7 +16,7 @@ func corpusDir() (string, error) {
 	const full = "data/corpus-audit/full-v1"
 	// sample 精简课程目录候选名
 	const sample = "data/corpus-audit/v1"
-	dir := os.Getenv("GPJJ_CORPUS_DIR")
+	dir := os.Getenv("STOCK_DOJO_CORPUS_DIR")
 	if dir == "" {
 		dir = full
 		if _, err := os.Stat(filepath.Join(full, "vectors.json")); errors.Is(err, os.ErrNotExist) {
