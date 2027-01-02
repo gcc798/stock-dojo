@@ -293,7 +293,12 @@ export function MiniIntradayChart({
       : "";
 
   const baseY = prevClose && prevClose > 0 ? toY(prevClose) : null;
-  const strokeColor = pctChg > 0.005 ? "#c23b2b" : pctChg < -0.005 ? "#1b7a53" : "#5a6c63";
+  const strokeColor =
+    pctChg > 0.005
+      ? "var(--stock-up)"
+      : pctChg < -0.005
+        ? "var(--stock-down)"
+        : "var(--chart-flat)";
 
   if (isInline) {
     return (
@@ -310,13 +315,13 @@ export function MiniIntradayChart({
             y1={baseY}
             x2={width - padX}
             y2={baseY}
-            stroke="#c9d3cc"
+            stroke="var(--chart-ref-line)"
             strokeWidth="0.8"
             strokeDasharray="2 2"
           />
         )}
         {vwapPath && (
-          <path d={vwapPath} fill="none" stroke="#d4931d" strokeWidth="1" strokeLinejoin="round" />
+          <path d={vwapPath} fill="none" stroke="var(--chart-vwap)" strokeWidth="1" strokeLinejoin="round" />
         )}
         <path d={pricePath} fill="none" stroke={strokeColor} strokeWidth="1.4" strokeLinejoin="round" />
       </svg>
@@ -338,7 +343,7 @@ export function MiniIntradayChart({
             y1={baseY}
             x2={width - padX}
             y2={baseY}
-            stroke="#c9d3cc"
+            stroke="var(--chart-ref-line)"
             strokeWidth="0.9"
             strokeDasharray="3 3"
           />
@@ -347,7 +352,7 @@ export function MiniIntradayChart({
           <path
             d={vwapPath}
             fill="none"
-            stroke="#d4931d"
+            stroke="var(--chart-vwap)"
             strokeWidth="1.2"
             strokeLinejoin="round"
           />
@@ -370,8 +375,8 @@ export function MiniIntradayChart({
                 cx={cx}
                 cy={cy}
                 r="4.6"
-                fill={isBuy ? "#c23b2b" : "#1b6ec2"}
-                stroke="#ffffff"
+                fill={isBuy ? "var(--stock-up)" : "var(--info)"}
+                stroke="var(--chart-marker-stroke)"
                 strokeWidth="1.2"
               />
               <text
@@ -380,7 +385,7 @@ export function MiniIntradayChart({
                 textAnchor="middle"
                 fontSize="6.5"
                 fontWeight="700"
-                fill="#ffffff"
+                fill="var(--text-on-brand)"
               >
                 {isBuy ? "B" : "S"}
               </text>

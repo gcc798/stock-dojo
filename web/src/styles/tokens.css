@@ -1,0 +1,191 @@
+/* 语义化主题色板：白天保持宣纸竹青，夜晚采用护眼暗墨竹青，严禁使用 filter: invert() 反转涨跌语义。 */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* 字体与基础语义别名 */
+  --serif: "Songti SC", "STSong", serif;
+  --green: #285545;
+  --muted: #68786f;
+  --line: #dedfd8;
+
+  /* 表面层级 */
+  --bg-page: #fbfbf8;
+  --bg-sidebar: #f0f2eb;
+  --bg-surface: #ffffff;
+  --bg-surface-soft: #fafbf8;
+  --bg-surface-alt: #f5f7f2;
+  --bg-surface-hover: #eef2ec;
+  --bg-elevated: #ffffff;
+  --bg-input: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.85);
+  --bg-backdrop: rgba(18, 32, 26, 0.34);
+
+  /* 边框与分割线 */
+  --border-subtle: #e5e8df;
+  --border: #dedfd8;
+  --border-strong: #cdd6ce;
+  --border-accent: #b4c7bc;
+
+  /* 文本层级 */
+  --text-primary: #253931;
+  --text-secondary: #46574f;
+  --text-muted: #68786f;
+  --text-faint: #8c9b92;
+  --text-on-brand: #ffffff;
+
+  /* 品牌竹青 */
+  --brand: #285545;
+  --brand-hover: #1b4335;
+  --brand-strong: #1f4839;
+  --brand-soft: #eaf1ec;
+  --brand-soft-2: #f1f7f3;
+  --brand-border: #c6e0cd;
+  --brand-ring: rgba(40, 85, 69, 0.22);
+
+  /* A 股金融语义：红涨绿跌 + 告警与信息 */
+  --stock-up: #c23b2b;
+  --stock-up-strong: #9f2f20;
+  --stock-up-bg: #fdf0ed;
+  --stock-up-bg-hover: #f8e4df;
+  --stock-up-border: #e4b5ac;
+
+  --stock-down: #1b7a53;
+  --stock-down-strong: #195e40;
+  --stock-down-bg: #e7f4ec;
+  --stock-down-border: #bfe0cb;
+
+  --warn: #b0761f;
+  --warn-strong: #7c5215;
+  --warn-bg: #fdf7eb;
+  --warn-border: #e8cfa0;
+
+  --info: #1b6ec2;
+  --info-strong: #155494;
+  --info-bg: #edf5fc;
+  --info-border: #bed8f2;
+
+  /* 焦点与暖色点缀 */
+  --accent: #af613f;
+  --accent-sun: #ce6345;
+  --accent-bg: #f9eae5;
+
+  /* 扩展语义（推理紫 / 知识青 / 暗色浮层提示 / 进度轨道） */
+  --violet: #6857a8;
+  --violet-strong: #463c82;
+  --violet-bg: #f5f2fa;
+  --violet-border: #e4dff0;
+  --teal: #3d7a80;
+  --track-bg: rgba(24, 42, 34, 0.07);
+  --bg-tooltip: #1f342c;
+  --text-tooltip: #f3f7f4;
+  --text-tooltip-muted: #b7cfc2;
+  --text-on-brand-muted: rgba(255, 255, 255, 0.85);
+
+  /* 图表与装饰 SVG */
+  --chart-ref-line: #c9d3cc;
+  --chart-vwap: #d4931d;
+  --chart-flat: #5a6c63;
+  --chart-marker-stroke: #ffffff;
+  --landscape-stroke: #566e60;
+
+  /* 阴影 */
+  --shadow-sm: 0 1px 2px rgba(24, 42, 34, 0.06);
+  --shadow-md: 0 8px 24px rgba(24, 42, 34, 0.12);
+  --shadow-lg: 0 18px 42px rgba(18, 34, 28, 0.22);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* 基础语义别名 */
+  --green: #3a8268;
+  --muted: #8a9c92;
+  --line: #2d3933;
+
+  /* 表面层级（护眼暗墨竹青，避免纯黑高反差） */
+  --bg-page: #121715;
+  --bg-sidebar: #161c19;
+  --bg-surface: #1b221f;
+  --bg-surface-soft: #1f2723;
+  --bg-surface-alt: #232c28;
+  --bg-surface-hover: #29342f;
+  --bg-elevated: #212a26;
+  --bg-input: #151b18;
+  --bg-glass: rgba(20, 26, 23, 0.88);
+  --bg-backdrop: rgba(4, 8, 6, 0.65);
+
+  /* 边框与分割线 */
+  --border-subtle: #25302b;
+  --border: #2e3a34;
+  --border-strong: #3d4d45;
+  --border-accent: #476356;
+
+  /* 文本层级（柔和宣纸白，夜间阅读不刺眼） */
+  --text-primary: #e3ebe6;
+  --text-secondary: #b6c4bc;
+  --text-muted: #8a9c92;
+  --text-faint: #677970;
+  --text-on-brand: #f4faf7;
+
+  /* 品牌竹青（暗底提亮） */
+  --brand: #3a8268;
+  --brand-hover: #47997b;
+  --brand-strong: #6dc7a5;
+  --brand-soft: rgba(58, 130, 104, 0.18);
+  --brand-soft-2: rgba(58, 130, 104, 0.12);
+  --brand-border: rgba(88, 178, 143, 0.36);
+  --brand-ring: rgba(74, 168, 133, 0.35);
+
+  /* A 股金融语义（暗底低饱和提亮，保持红涨绿跌） */
+  --stock-up: #f06a6a;
+  --stock-up-strong: #ff9494;
+  --stock-up-bg: rgba(240, 106, 106, 0.14);
+  --stock-up-bg-hover: rgba(240, 106, 106, 0.22);
+  --stock-up-border: rgba(240, 106, 106, 0.36);
+
+  --stock-down: #3cc48c;
+  --stock-down-strong: #6ce0ae;
+  --stock-down-bg: rgba(60, 196, 140, 0.14);
+  --stock-down-border: rgba(60, 196, 140, 0.35);
+
+  --warn: #e8aa42;
+  --warn-strong: #f5c670;
+  --warn-bg: rgba(232, 170, 66, 0.14);
+  --warn-border: rgba(232, 170, 66, 0.36);
+
+  --info: #5ca8f5;
+  --info-strong: #8ac2fa;
+  --info-bg: rgba(92, 168, 245, 0.14);
+  --info-border: rgba(92, 168, 245, 0.35);
+
+  /* 焦点与暖色点缀 */
+  --accent: #e0825c;
+  --accent-sun: #d96d4e;
+  --accent-bg: rgba(224, 130, 92, 0.16);
+
+  /* 扩展语义（推理紫 / 知识青 / 暗色浮层提示 / 进度轨道） */
+  --violet: #9b8ae0;
+  --violet-strong: #c4b8f5;
+  --violet-bg: rgba(155, 138, 224, 0.14);
+  --violet-border: rgba(155, 138, 224, 0.32);
+  --teal: #57a9b0;
+  --track-bg: rgba(255, 255, 255, 0.08);
+  --bg-tooltip: #26332d;
+  --text-tooltip: #edf4f0;
+  --text-tooltip-muted: #9eb5a8;
+  --text-on-brand-muted: rgba(244, 250, 247, 0.85);
+
+  /* 图表与装饰 SVG */
+  --chart-ref-line: #3b4b43;
+  --chart-vwap: #e8aa42;
+  --chart-flat: #8a9c92;
+  --chart-marker-stroke: #1b221f;
+  --landscape-stroke: #658673;
+
+  /* 阴影 */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.36);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.64);
+}

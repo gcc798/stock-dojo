@@ -15,18 +15,22 @@ import {
   LibraryBig,
   Menu,
   MessageCircle,
+  Monitor,
+  Moon,
   PanelLeft,
   Pencil,
   Plus,
   Radar,
   Search,
   Square,
+  Sun,
   Trash2,
   Users,
   X,
 } from "lucide-react";
 
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { useTheme, type ThemeMode } from "./hooks/useTheme";
 import {
   RadarPanel,
   type LinkedStockSession,
@@ -103,7 +107,7 @@ const questions = [
 function Landscape() {
   return (
     <svg className="landscape" viewBox="0 0 720 154" aria-hidden="true">
-      <circle cx="467" cy="67" r="34" fill="#ce6345" />
+      <circle cx="467" cy="67" r="34" fill="var(--accent-sun)" />
       {Array.from({ length: 52 }, (_, i) => {
         const path = Array.from({ length: 241 }, (_, j) => {
           const x = j * 3;
@@ -122,7 +126,7 @@ function Landscape() {
           <path
             key={i}
             d={path}
-            stroke="#566e60"
+            stroke="var(--landscape-stroke)"
             opacity={0.28 + i / 115}
             fill="none"
             strokeWidth="0.65"
@@ -277,6 +281,7 @@ export function App() {
     return () => controller.abort();
   }, [poolBoardScope]);
   const [showObs, setShowObs] = useState(false);
+  const { mode: themeMode, setMode: setThemeMode } = useTheme();
 
   // 轻量 URL Hash 路由同步：刷新自动保持当前视图模块（#/radar / #/pools / #/observability / #/memory / #/library / #/chat）。
   useEffect(() => {
@@ -1630,6 +1635,27 @@ export function App() {
                 返回对话
               </button>
             )}
+            <div className="theme-switcher" role="group" aria-label="界面主题">
+              {(
+                [
+                  { id: "light", label: "白天模式", Icon: Sun },
+                  { id: "system", label: "跟随系统", Icon: Monitor },
+                  { id: "dark", label: "夜晚模式", Icon: Moon },
+                ] as { id: ThemeMode; label: string; Icon: typeof Sun }[]
+              ).map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`theme-btn ${themeMode === id ? "active" : ""}`}
+                  aria-pressed={themeMode === id}
+                  title={label}
+                  aria-label={label}
+                  onClick={() => setThemeMode(id)}
+                >
+                  <Icon size={13} />
+                </button>
+              ))}
+            </div>
             <div className="master-dropdown" ref={masterMenuRef}>
               <button
                 type="button"

@@ -33,7 +33,7 @@
 }
 .radar-header h1 {
   font: 700 20px var(--serif);
-  color: #1f342c;
+  color: var(--text-primary);
   letter-spacing: 0.4px;
 }
 .radar-subtitle {
@@ -62,30 +62,30 @@
 }
 .radar-btn.primary {
   background: var(--green);
-  color: #ffffff;
+  color: var(--text-on-brand);
 }
 .radar-btn.primary:hover {
-  background: #1b4335;
+  background: var(--brand-hover);
 }
 .radar-btn.secondary {
-  border: 1px solid #cfd8d0;
-  background: #ffffff;
-  color: #21372f;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
 }
 .radar-btn.secondary:hover {
-  background: #f1f5f1;
+  background: var(--brand-soft-2);
 }
 .radar-btn.ghost {
-  border: 1px solid #dde3da;
-  background: #f5f7f2;
-  color: #3f554a;
+  border: 1px solid var(--border);
+  background: var(--brand-soft-2);
+  color: var(--text-secondary);
 }
 .radar-btn.ghost:hover {
-  background: #eaf0eb;
+  background: var(--brand-soft);
 }
 .radar-btn.stop {
-  background: #9c482b;
-  color: #ffffff;
+  background: var(--stock-up);
+  color: var(--text-on-brand);
 }
 /* 按钮悬停推荐用法提示框（支持鼠标悬浮与键盘焦点） */
 .radar-tip-wrap {
@@ -100,9 +100,9 @@
   width: 268px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #1f342c;
-  color: #f3f7f4;
-  box-shadow: 0 10px 26px rgba(20, 36, 29, 0.22);
+  background: var(--bg-tooltip);
+  color: var(--text-tooltip);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -129,19 +129,19 @@
 }
 .radar-tooltip strong {
   font-size: 12px;
-  color: #ffffff;
+  color: var(--text-on-brand);
 }
 .radar-panel .radar-tooltip p {
   font-size: 11.5px;
   line-height: 1.45;
-  color: #d7e4dc;
+  color: var(--text-tooltip);
 }
 .radar-tooltip small {
   font-size: 11px;
   line-height: 1.45;
-  color: #a9c6b7;
+  color: var(--text-tooltip-muted);
   padding-top: 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
 }
 .radar-section-head.radar-focus-heading {
   position: relative;
@@ -155,9 +155,9 @@
 .radar-focus-rules {
   gap: 4px;
   padding: 3px 7px;
-  border: 1px solid #d7ded6;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: #f5f7f2;
+  background: var(--brand-soft-2);
   color: var(--green);
   font-size: 11px;
   white-space: nowrap;
@@ -176,7 +176,7 @@
   transform: translateY(0);
 }
 .radar-focus-tooltip p b {
-  color: #fff;
+  color: var(--text-on-brand);
 }
 .radar-meta-bar {
   display: flex;
@@ -185,16 +185,16 @@
   gap: 6px 14px;
   padding: 6px 12px;
   border-radius: 8px;
-  background: #f3f5ef;
-  border: 1px solid #e3e7de;
+  background: var(--brand-soft-2);
+  border: 1px solid var(--border);
   font-size: 12px;
-  color: #4f6258;
+  color: var(--text-secondary);
 }
 .radar-pill {
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--green);
-  color: #ffffff;
+  color: var(--text-on-brand);
   font-weight: 500;
 }
 .radar-notice {
@@ -206,14 +206,14 @@
   font-size: 12.5px;
 }
 .radar-notice.info {
-  background: #eef5f1;
-  border: 1px solid #cde0d5;
-  color: #1f4839;
+  background: var(--brand-soft-2);
+  border: 1px solid var(--border);
+  color: var(--stock-down-strong);
 }
 .radar-notice.error {
-  background: #fdf0ec;
-  border: 1px solid #ecc6bb;
-  color: #9b3722;
+  background: var(--stock-up-bg);
+  border: 1px solid var(--stock-up-border);
+  color: var(--stock-up);
 }
 .radar-notice small {
   margin-left: auto;
@@ -223,15 +223,15 @@
   padding: 3px 9px;
   border-radius: 6px;
   background: var(--green);
-  color: #ffffff;
+  color: var(--text-on-brand);
   font-size: 12px;
   gap: 4px;
 }
 .radar-metrics-drawer {
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid #dde3da;
-  background: #ffffff;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
 }
 .radar-drawer-head {
   display: flex;
@@ -253,7 +253,7 @@
 .radar-metrics-table td {
   text-align: left;
   padding: 5px 8px;
-  border-bottom: 1px solid #edf0ea;
+  border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 .radar-metrics-table th {
@@ -289,7 +289,7 @@
   align-items: center;
   gap: 6px;
   font: 700 15px var(--serif);
-  color: #1e332b;
+  color: var(--text-primary);
   letter-spacing: 0.3px;
 }
 .radar-index-grid {
@@ -300,8 +300,8 @@
 .radar-index-card {
   padding: 8px 10px;
   border-radius: 9px;
-  background: #ffffff;
-  border: 1px solid #e2e6de;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
 }
 .radar-index-head {
   display: flex;
@@ -326,13 +326,13 @@
   font-weight: 600;
 }
 .up {
-  color: #c2392b;
+  color: var(--stock-up);
 }
 .down {
-  color: #1c7c50;
+  color: var(--stock-down);
 }
 .flat {
-  color: #4f6258;
+  color: var(--text-secondary);
 }
 .radar-breadth-bar {
   display: flex;
@@ -340,8 +340,8 @@
   gap: 8px 16px;
   padding: 8px 12px;
   border-radius: 9px;
-  background: #ffffff;
-  border: 1px solid #e2e6de;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
 }
 .radar-breadth-bar > div {
   display: flex;
@@ -357,13 +357,13 @@
 }
 .radar-leaders span {
   font-size: 12px;
-  color: #2c433a;
+  color: var(--text-primary);
 }
 .radar-view-banner {
   padding: 10px 13px;
   border-radius: 10px;
-  background: #f2f7f3;
-  border: 1px solid #cfe0d6;
+  background: var(--brand-soft-2);
+  border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -383,17 +383,17 @@
   padding: 1px 7px;
   border-radius: 5px;
   background: var(--green);
-  color: #ffffff;
+  color: var(--text-on-brand);
   font-size: 11.5px;
   font-weight: 600;
 }
 .radar-view-banner p {
   font-size: 12.5px;
   line-height: 1.5;
-  color: #21362e;
+  color: var(--text-primary);
 }
 .radar-view-mainline {
-  color: #3f584d;
+  color: var(--text-secondary);
   font-size: 12px;
 }
 .radar-sector-list {
@@ -404,8 +404,8 @@
 .radar-sector-chip {
   padding: 7px 10px;
   border-radius: 8px;
-  background: #ffffff;
-  border: 1px solid #e2e6de;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -429,16 +429,16 @@
   gap: 7px;
   padding: 8px 10px;
   border-radius: 9px;
-  background: #f4f6f0;
-  border: 1px solid #e1e6dc;
+  background: var(--brand-soft-2);
+  border: 1px solid var(--border);
 }
 .radar-watch-form input,
 .radar-watch-form select {
   height: 32px;
   padding: 0 9px;
   border-radius: 7px;
-  border: 1px solid #d4dcd3;
-  background: #ffffff;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
   font-size: 12.5px;
 }
 .radar-watch-form input:first-child {
@@ -460,19 +460,19 @@
 .radar-track-tabs button {
   padding: 5px 11px;
   border-radius: 999px;
-  border: 1px solid #d7ded6;
-  background: #ffffff;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
   font-size: 12.5px;
-  color: #364b42;
+  color: var(--text-secondary);
   gap: 5px;
 }
 .radar-track-tabs button.active {
   background: var(--green);
   border-color: var(--green);
-  color: #ffffff;
+  color: var(--text-on-brand);
 }
 .radar-track-tabs button.active small {
-  color: #dbe8e1;
+  color: var(--text-on-brand-muted);
 }
 /* 桌面宽屏自动排布 3 列等高紧凑卡片，上下左右间距统一为 10px */
 .radar-card-grid {
@@ -484,8 +484,8 @@
 .radar-card {
   padding: 10px 12px;
   border-radius: 10px;
-  background: #ffffff;
-  border: 1px solid #dfe5dc;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -495,12 +495,12 @@
     box-shadow 0.2s ease;
 }
 .radar-card:hover {
-  border-color: #b7c8bc;
+  border-color: var(--border-strong);
 }
 .radar-card.focused {
   border-color: var(--green);
-  box-shadow: 0 0 0 3px rgba(40, 85, 69, 0.22);
-  background: #f7fbf8;
+  box-shadow: 0 0 0 3px var(--brand-ring);
+  background: var(--bg-surface-soft);
 }
 .radar-card.compact {
   gap: 5px;
@@ -520,7 +520,7 @@
 }
 .radar-stock-id strong {
   font-size: 14px;
-  color: #1b3028;
+  color: var(--text-primary);
   white-space: nowrap;
 }
 .radar-code {
@@ -532,18 +532,18 @@
   padding: 1px 6px;
   border-radius: 5px;
   font-size: 11px;
-  background: #edf3ef;
-  color: #285545;
+  background: var(--brand-soft);
+  color: var(--stock-down-strong);
   white-space: nowrap;
 }
 .radar-chip.holding {
-  background: #fae8e3;
-  color: #a63d26;
+  background: var(--stock-up-bg);
+  color: var(--stock-up);
   font-weight: 500;
 }
 .radar-chip.watching {
-  background: #e6f0fa;
-  color: #29598a;
+  background: var(--info-bg);
+  color: var(--info);
 }
 .radar-card-score {
   display: flex;
@@ -554,8 +554,8 @@
 .radar-score-pill {
   padding: 2px 7px;
   border-radius: 999px;
-  background: #eaf1ec;
-  color: #1d4a3b;
+  background: var(--brand-soft);
+  color: var(--stock-down-strong);
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -563,19 +563,19 @@
 .radar-ask-btn {
   padding: 3px 8px;
   border-radius: 6px;
-  border: 1px solid #d0dad2;
+  border: 1px solid var(--border);
   font-size: 11.5px;
-  color: #21493b;
+  color: var(--stock-down-strong);
   gap: 3px;
   white-space: nowrap;
 }
 .radar-ask-btn:hover {
-  background: #edf4ef;
+  background: var(--brand-soft);
 }
 .radar-ask-btn.linked {
-  background: #eaf3ee;
-  border-color: #9bb8a8;
-  color: #1b4b3a;
+  background: var(--brand-soft);
+  border-color: var(--border-accent);
+  color: var(--stock-down-strong);
   font-weight: 500;
 }
 /* 固定价格区 + 3列×2行指标格，保证所有卡片指标区高度完全一致、不随机折行 */
@@ -586,14 +586,14 @@
   gap: 8px;
   padding: 6px 8px;
   border-radius: 7px;
-  background: #f8faf6;
+  background: var(--bg-surface-soft);
 }
 .radar-price {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 1px;
-  border-right: 1px solid #e6ece3;
+  border-right: 1px solid var(--border);
   padding-right: 8px;
 }
 .radar-price b {
@@ -636,7 +636,7 @@
 .radar-intraday-line {
   font-size: 11.5px;
   line-height: 1.45;
-  color: #3f5249;
+  color: var(--text-secondary);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -648,8 +648,8 @@
   margin-right: 5px;
   padding: 0 5px;
   border-radius: 4px;
-  background: #eef2ec;
-  color: #4f6359;
+  background: var(--brand-soft);
+  color: var(--text-secondary);
   font-size: 10.5px;
 }
 /* 标签区限制为单行，避免个别标的标签折行拉高整张卡片 */
@@ -663,8 +663,8 @@
 .radar-mini-tag {
   padding: 1px 6px;
   border-radius: 4px;
-  background: #f4f6f1;
-  color: #485b51;
+  background: var(--brand-soft-2);
+  color: var(--text-secondary);
   font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
@@ -672,29 +672,29 @@
   max-width: 120px;
 }
 .radar-mini-tag.track {
-  background: #eef3ef;
-  color: #2c5545;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
 }
 .radar-mini-tag.note {
-  background: #faf5e8;
-  color: #7c5c1f;
+  background: var(--warn-bg);
+  color: var(--warn-strong);
 }
 .radar-verdict {
   padding: 8px 10px;
   border-radius: 8px;
-  border-left: 3px solid #7d9387;
-  background: #f7f9f5;
+  border-left: 3px solid var(--border-strong);
+  background: var(--bg-surface-soft);
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 .radar-verdict.positive {
-  border-left-color: #285545;
-  background: #f1f7f3;
+  border-left-color: var(--brand);
+  background: var(--brand-soft-2);
 }
 .radar-verdict.warn {
-  border-left-color: #b74a31;
-  background: #fcf4f1;
+  border-left-color: var(--stock-up);
+  background: var(--bg-surface-alt);
 }
 .radar-verdict-head {
   display: flex;
@@ -705,18 +705,18 @@
 .radar-verdict-badge {
   padding: 1px 6px;
   border-radius: 4px;
-  background: #285545;
-  color: #ffffff;
+  background: var(--brand);
+  color: var(--text-on-brand);
   font-size: 11px;
   font-weight: 600;
 }
 .radar-verdict.warn .radar-verdict-badge {
-  background: #b74a31;
+  background: var(--stock-up);
 }
 .radar-verdict-thesis {
   font-size: 12px;
   line-height: 1.45;
-  color: #20342c;
+  color: var(--text-primary);
 }
 .radar-verdict-grid {
   display: grid;
@@ -732,7 +732,7 @@
 }
 .radar-verdict-risk {
   font-size: 11.5px;
-  color: #8f4733;
+  color: var(--stock-up);
 }
 .radar-card-foot {
   margin-top: auto;
@@ -741,7 +741,7 @@
   justify-content: space-between;
   gap: 6px;
   padding-top: 5px;
-  border-top: 1px dashed #e6ebe3;
+  border-top: 1px dashed var(--border);
 }
 .radar-expand-btn {
   font-size: 11.5px;
@@ -749,7 +749,7 @@
   gap: 3px;
 }
 .radar-expand-btn:hover {
-  color: #1f342c;
+  color: var(--text-primary);
 }
 .radar-expand-btn svg.rotated {
   transform: rotate(180deg);
@@ -762,7 +762,7 @@
   color: var(--muted);
 }
 .radar-watch-actions button:hover {
-  color: #20342c;
+  color: var(--text-primary);
 }
 .radar-factors-grid {
   display: grid;
@@ -773,7 +773,7 @@
 .radar-factor-item {
   padding: 6px 8px;
   border-radius: 7px;
-  background: #f8faf6;
+  background: var(--bg-surface-soft);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -787,7 +787,7 @@
 .radar-factor-bar {
   height: 4px;
   border-radius: 999px;
-  background: #e2e8e0;
+  background: var(--brand-soft);
   overflow: hidden;
 }
 .radar-factor-bar i {
@@ -799,14 +799,14 @@
 .radar-empty-tip {
   padding: 14px;
   border-radius: 9px;
-  border: 1px dashed #d5ddd3;
+  border: 1px dashed var(--border);
   color: var(--muted);
   font-size: 12.5px;
   text-align: center;
 }
 .radar-disclaimer {
   font-size: 11.5px;
-  color: #7c8c83;
+  color: var(--text-muted);
   line-height: 1.45;
 }
 /* 对话顶部跳回看板对应股票按钮 & 复用会话时的最新盘面同步提示条 */
@@ -814,17 +814,17 @@
   height: 30px;
   padding: 0 11px;
   gap: 5px;
-  border: 1px solid #b8cec0;
+  border: 1px solid var(--brand-border);
   border-radius: 999px;
-  background: #eef6f1;
-  color: #1e4d3c;
+  background: var(--brand-soft-2);
+  color: var(--stock-down-strong);
   font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
 }
 .stock-jump-pill:hover {
-  background: #e0efe6;
-  border-color: #8eb29d;
+  background: var(--brand-soft);
+  border-color: var(--border-accent);
 }
 .radar-pending-ctx {
   display: flex;
@@ -834,10 +834,10 @@
   margin-bottom: 8px;
   padding: 7px 11px;
   border-radius: 10px;
-  background: #eef6f1;
-  border: 1px solid #c5dccd;
+  background: var(--brand-soft-2);
+  border: 1px solid var(--brand-border);
   font-size: 12px;
-  color: #1f4839;
+  color: var(--stock-down-strong);
   text-align: left;
 }
 .radar-pending-ctx > span {
@@ -848,24 +848,24 @@
   padding: 3px 9px;
   border-radius: 6px;
   background: var(--green);
-  color: #ffffff;
+  color: var(--text-on-brand);
   font-size: 11.5px;
   white-space: nowrap;
 }
 .radar-pending-ctx > button.close-ctx {
   padding: 3px;
   background: transparent;
-  color: #556a60;
+  color: var(--text-secondary);
 }
 .radar-pending-ctx > button.close-ctx:hover {
-  color: #1d322a;
+  color: var(--text-primary);
 }
 /* 时段视角切换与看盘提示条 */
 .radar-session-strip {
   padding: 9px 12px;
   border-radius: 10px;
-  border: 1px solid #d5e2d8;
-  background: #f5faf6;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-soft);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -882,10 +882,10 @@
   align-items: center;
   gap: 7px;
   font-size: 12.5px;
-  color: #1f3d31;
+  color: var(--text-primary);
 }
 .radar-session-title > span {
-  color: #465d52;
+  color: var(--text-secondary);
 }
 .radar-session-tabs {
   display: flex;
@@ -896,15 +896,15 @@
 .radar-session-tabs button {
   padding: 3px 8px;
   border-radius: 999px;
-  border: 1px solid #d4dfd7;
-  background: #ffffff;
-  color: #496055;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
   font-size: 11.5px;
 }
 .radar-session-tabs button.active {
   background: var(--green);
   border-color: var(--green);
-  color: #ffffff;
+  color: var(--text-on-brand);
   font-weight: 600;
 }
 .radar-session-tips {
@@ -912,18 +912,18 @@
   flex-wrap: wrap;
   gap: 6px 14px;
   font-size: 11.5px;
-  color: #4f645a;
+  color: var(--text-secondary);
 }
 .radar-session-tips b {
-  color: #245743;
+  color: var(--stock-down-strong);
 }
 
 /* 账户总资金与总仓位红绿灯条 */
 .radar-account-bar {
   padding: 9px 12px;
   border-radius: 10px;
-  border: 1px solid #dde4dc;
-  background: #ffffff;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -931,15 +931,15 @@
   flex-wrap: wrap;
 }
 .radar-account-bar.overweight {
-  border-color: #e4b6aa;
-  background: #fff9f7;
+  border-color: var(--stock-up-border);
+  background: var(--bg-surface-soft);
 }
 .radar-account-capital {
   display: flex;
   align-items: center;
   gap: 7px;
   font-size: 12.5px;
-  color: #233c32;
+  color: var(--text-primary);
 }
 .radar-capital-btn {
   display: inline-flex;
@@ -947,14 +947,14 @@
   gap: 4px;
   padding: 3px 8px;
   border-radius: 7px;
-  border: 1px dashed #b9cabf;
-  background: #f5f9f6;
-  color: #1f4839;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-surface-soft);
+  color: var(--stock-down-strong);
   font-size: 12.5px;
 }
 .radar-capital-btn:hover {
   border-color: var(--green);
-  background: #ebf3ee;
+  background: var(--brand-soft);
 }
 .radar-capital-edit {
   display: inline-flex;
@@ -966,7 +966,7 @@
   width: 112px;
   padding: 4px 7px;
   border-radius: 6px;
-  border: 1px solid #a9c0b2;
+  border: 1px solid var(--border-accent);
   font-size: 12px;
 }
 .radar-fee-mini {
@@ -974,7 +974,7 @@
   align-items: center;
   gap: 3px;
   font-size: 11px;
-  color: #4b6156;
+  color: var(--text-secondary);
 }
 .radar-fee-mini input {
   width: 46px;
@@ -987,13 +987,13 @@
   justify-content: space-between;
   padding: 6px 9px;
   border-radius: 7px;
-  background: #fdf6e7;
-  border: 1px solid #ebdab1;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
   font-size: 11.5px;
-  color: #7c5613;
+  color: var(--warn-strong);
 }
 .radar-editing-bar button {
-  color: #245743;
+  color: var(--stock-down-strong);
   font-weight: 600;
 }
 .radar-amount-strip {
@@ -1002,16 +1002,16 @@
   justify-content: space-between;
   padding: 5px 9px;
   border-radius: 7px;
-  background: #f5f8f5;
+  background: var(--bg-surface-alt);
   font-size: 12px;
-  color: #465d52;
+  color: var(--text-secondary);
 }
 .radar-amount-strip b {
-  color: #1c322a;
+  color: var(--text-primary);
 }
 .radar-history-item.editing {
-  border-color: #d8aa4c;
-  background: #fffcf3;
+  border-color: var(--warn);
+  background: var(--bg-surface-soft);
 }
 .radar-history-ops {
   margin-left: auto;
@@ -1020,11 +1020,11 @@
   gap: 6px;
 }
 .radar-history-edit {
-  color: #5b6e64;
+  color: var(--text-muted);
   padding: 2px;
 }
 .radar-history-edit:hover {
-  color: #1f4f3d;
+  color: var(--stock-down-strong);
 }
 .radar-account-stats {
   display: flex;
@@ -1044,10 +1044,10 @@
 }
 .radar-account-stats b {
   font-size: 13px;
-  color: #1c3129;
+  color: var(--text-primary);
 }
 .radar-account-stats b.warn-text {
-  color: #b74a31;
+  color: var(--stock-up);
 }
 .radar-overweight-pill {
   display: inline-flex;
@@ -1055,8 +1055,8 @@
   gap: 4px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: #fcebe6;
-  color: #a63d25;
+  background: var(--stock-up-bg);
+  color: var(--stock-up);
   font-size: 11.5px;
   font-weight: 600;
 }
@@ -1065,16 +1065,16 @@
 .radar-action-boundary {
   padding: 5px 8px;
   border-radius: 6px;
-  background: rgba(40, 85, 69, 0.08);
-  color: #1b4335;
+  background: var(--brand-soft);
+  color: var(--stock-down-strong);
   font-size: 12px;
   line-height: 1.45;
 }
 .radar-ladder-box {
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid #dde4dc;
-  background: #ffffff;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1091,7 +1091,7 @@
   align-items: center;
   gap: 5px;
   font-size: 13px;
-  color: #1d322a;
+  color: var(--text-primary);
 }
 .radar-ladder-trend {
   display: flex;
@@ -1120,13 +1120,13 @@
   display: block;
   width: 8px;
   border-radius: 2px 2px 0 0;
-  background: #c7513c;
+  background: var(--stock-up);
   opacity: 0.78;
 }
 .radar-height-bars em {
   font-style: normal;
   font-size: 9px;
-  color: #5b6d64;
+  color: var(--text-muted);
   line-height: 1.1;
 }
 .radar-ladder-tiers {
@@ -1143,8 +1143,8 @@
   min-width: 58px;
   padding: 2px 7px;
   border-radius: 6px;
-  background: #fdf0ed;
-  color: #b43e2a;
+  background: var(--stock-up-bg);
+  color: var(--stock-up);
   font-size: 11.5px;
   font-weight: 600;
   display: inline-flex;
@@ -1165,10 +1165,10 @@
 .radar-tier-stock {
   padding: 1px 7px;
   border-radius: 5px;
-  background: #f5f7f3;
-  border: 1px solid #e4eae2;
+  background: var(--brand-soft-2);
+  border: 1px solid var(--border);
   font-size: 11.5px;
-  color: #243830;
+  color: var(--text-primary);
 }
 .radar-tier-more {
   font-size: 11px;
@@ -1180,15 +1180,15 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  background: #fde9e5;
-  color: #b4301c;
+  background: var(--stock-up-bg);
+  color: var(--stock-up);
   font-weight: 600;
 }
 .radar-pos-strip {
   padding: 6px 8px;
   border-radius: 7px;
-  background: #f1f7f3;
-  border: 1px solid #d5e6db;
+  background: var(--brand-soft-2);
+  border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1214,18 +1214,18 @@
   font-weight: 600;
 }
 .radar-t1-badges i.avail {
-  background: #e1f1e7;
-  color: #1c5840;
+  background: var(--stock-down-bg);
+  color: var(--stock-down-strong);
 }
 .radar-t1-badges i.locked {
-  background: #faeedc;
-  color: #956015;
+  background: var(--warn-bg);
+  color: var(--warn-strong);
 }
 .radar-spark-box {
   padding: 4px 6px 3px;
   border-radius: 7px;
-  background: #fafcf9;
-  border: 1px solid #e7ede5;
+  background: var(--bg-surface-soft);
+  border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1240,7 +1240,7 @@
   align-items: center;
   gap: 10px;
   font-size: 10px;
-  color: #697b72;
+  color: var(--text-muted);
 }
 .radar-spark-legend > span {
   display: inline-flex;
@@ -1254,19 +1254,19 @@
   border-radius: 2px;
 }
 .radar-spark-legend .dot.vwap {
-  background: #d4931d;
+  background: var(--warn);
 }
 .radar-spark-legend .trade-mark {
   margin-left: auto;
-  color: #245743;
+  color: var(--stock-down-strong);
   font-weight: 600;
 }
 .radar-anomaly-line {
   font-size: 11.5px;
   line-height: 1.42;
-  color: #263d34;
-  background: #fdf9ef;
-  border: 1px solid #efe4c8;
+  color: var(--text-primary);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
   border-radius: 6px;
   padding: 4px 7px;
   display: -webkit-box;
@@ -1279,15 +1279,15 @@
   margin-right: 5px;
   padding: 0 5px;
   border-radius: 4px;
-  background: #efe1be;
-  color: #775410;
+  background: var(--warn-bg);
+  color: var(--warn-strong);
   font-size: 10.5px;
   font-weight: 600;
 }
 .radar-verdict-trim {
   font-size: 11.5px;
   line-height: 1.4;
-  color: #23493a;
+  color: var(--stock-down-strong);
 }
 .radar-trade-trigger {
   display: inline-flex;
@@ -1295,14 +1295,14 @@
   gap: 3px;
   padding: 2px 7px;
   border-radius: 6px;
-  border: 1px solid #cddbd1;
-  background: #f5faf6;
-  color: #1f4f3d;
+  border: 1px solid var(--brand-border);
+  background: var(--bg-surface-soft);
+  color: var(--stock-down-strong);
   font-size: 11.5px;
 }
 .radar-trade-trigger:hover {
-  background: #e6f2ea;
-  border-color: #93b5a0;
+  background: var(--brand-soft);
+  border-color: var(--border-accent);
 }
 
 /* 宁缺毋滥精选焦点区 + 空仓观望卡片 + 避坑警示 + 折叠观察池 */
@@ -1319,14 +1319,14 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .radar-card.focus-pick {
-  border-color: #9ec0ac;
-  box-shadow: 0 2px 10px rgba(34, 79, 62, 0.06);
+  border-color: var(--border-accent);
+  box-shadow: 0 2px 10px var(--brand-soft);
 }
 .radar-nobuy-banner {
   padding: 14px 16px;
   border-radius: 10px;
-  border: 1px solid #d5dfd7;
-  background: #f6f9f6;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-soft);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1335,19 +1335,19 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #244a3b;
+  color: var(--text-primary);
   font-size: 13.5px;
 }
 .radar-nobuy-banner p {
   font-size: 12.5px;
   line-height: 1.5;
-  color: #465d52;
+  color: var(--text-secondary);
 }
 .radar-avoid-box {
   padding: 9px 12px;
   border-radius: 9px;
-  border: 1px solid #ebd0c8;
-  background: #fdf6f4;
+  border: 1px solid var(--stock-up-border);
+  background: var(--bg-surface-soft);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1357,14 +1357,14 @@
   align-items: center;
   gap: 5px;
   font-size: 12.5px;
-  color: #a13c26;
+  color: var(--stock-up);
 }
 .radar-avoid-box ul {
   margin: 0;
   padding-left: 18px;
   font-size: 12px;
   line-height: 1.5;
-  color: #6f3526;
+  color: var(--stock-up-strong);
 }
 .radar-section-toggle {
   display: inline-flex;
@@ -1372,7 +1372,7 @@
   gap: 6px;
   font-size: 13.5px;
   font-weight: 600;
-  color: #1f362d;
+  color: var(--text-primary);
   padding: 2px 4px 2px 0;
   border-radius: 6px;
 }
@@ -1382,10 +1382,10 @@
   padding: 0;
 }
 .radar-section-toggle:hover {
-  color: #154635;
+  color: var(--stock-down-strong);
 }
 .radar-section-toggle > svg:first-child {
-  color: #63786d;
+  color: var(--text-muted);
   transition: transform 0.18s ease;
 }
 .radar-section-toggle > svg:first-child.rotated {
@@ -1400,15 +1400,15 @@
   height: 30px;
   padding: 0 8px;
   border-radius: 8px;
-  border: 1px solid #d5dfd7;
-  background: #ffffff;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
   font-size: 12px;
-  color: #465d52;
+  color: var(--text-secondary);
 }
 .radar-auto-pill.active {
-  border-color: #93b8a3;
-  background: #f0f7f2;
-  color: #1d4a3a;
+  border-color: var(--border-accent);
+  background: var(--brand-soft-2);
+  color: var(--stock-down-strong);
 }
 .radar-auto-pill select {
   border: 0;
@@ -1426,18 +1426,18 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #b7c4bc;
+  background: var(--border-strong);
   flex-shrink: 0;
 }
 .radar-live-dot.live {
-  background: #23865b;
-  box-shadow: 0 0 0 3px rgba(35, 134, 91, 0.18);
+  background: var(--stock-down);
+  box-shadow: 0 0 0 3px var(--brand-ring);
 }
 .radar-pause-tag {
   padding: 2px 7px;
   border-radius: 999px;
-  background: #f3f5f2;
-  color: #6b7c73;
+  background: var(--bg-surface-alt);
+  color: var(--text-muted);
   font-size: 11px;
 }
 
@@ -1451,7 +1451,7 @@
 .radar-verdict-clamp {
   font-size: 11.5px;
   line-height: 1.42;
-  color: #233b32;
+  color: var(--text-primary);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1463,10 +1463,10 @@
   flex-shrink: 0;
 }
 .radar-verdict-badge.mini.warn {
-  background: #b74a31;
+  background: var(--stock-up);
 }
 .radar-verdict-badge.mini.neutral {
-  background: #6f8479;
+  background: var(--text-muted);
 }
 .radar-spark-inline {
   width: 104px;
@@ -1479,9 +1479,9 @@
 .radar-pool-table-wrap {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid #dde4dc;
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--bg-surface);
 }
 .radar-pool-table {
   width: 100%;
@@ -1493,14 +1493,14 @@
   padding: 8px 10px;
   font-size: 11.5px;
   font-weight: 600;
-  color: #5b6e64;
-  background: #f6f9f6;
-  border-bottom: 1px solid #e2e8e1;
+  color: var(--text-muted);
+  background: var(--bg-surface-soft);
+  border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 .radar-pool-table td {
   padding: 7px 10px;
-  border-bottom: 1px solid #eef2ec;
+  border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
 .radar-pool-table tbody tr {
@@ -1508,10 +1508,10 @@
   transition: background 0.12s ease;
 }
 .radar-pool-table tbody tr:hover {
-  background: #f7faf7;
+  background: var(--bg-surface-soft);
 }
 .radar-pool-table tbody tr.focused {
-  background: #edf6f0;
+  background: var(--brand-soft-2);
 }
 .radar-pool-table tbody tr:last-child td {
   border-bottom: 0;
@@ -1542,17 +1542,17 @@
   font-weight: 600;
 }
 .radar-tbl-price.up {
-  color: #c23b2b;
+  color: var(--stock-up);
 }
 .radar-tbl-price.down {
-  color: #1b7a53;
+  color: var(--stock-down);
 }
 .radar-tbl-metrics {
   display: flex;
   flex-direction: column;
   gap: 2px;
   white-space: nowrap;
-  color: #243931;
+  color: var(--text-primary);
 }
 .radar-tbl-metrics small {
   font-size: 11px;
@@ -1571,7 +1571,7 @@
   overflow: hidden;
   font-size: 11.5px;
   line-height: 1.4;
-  color: #364d43;
+  color: var(--text-secondary);
 }
 .radar-tbl-ops {
   display: flex;
@@ -1582,9 +1582,9 @@
 .radar-tbl-detail-btn {
   padding: 2px 7px;
   border-radius: 6px;
-  border: 1px solid #d5dfd7;
-  background: #ffffff;
-  color: #354c42;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
   font-size: 11.5px;
 }
 .radar-tbl-detail-btn:hover {
@@ -1592,7 +1592,7 @@
   color: var(--green);
 }
 .radar-muted {
-  color: #8c9c94;
+  color: var(--text-faint);
 }
 
 /* 右侧滑出详情抽屉 */
@@ -1600,16 +1600,16 @@
   position: fixed;
   inset: 0;
   z-index: 55;
-  background: rgba(18, 32, 26, 0.34);
+  background: var(--bg-backdrop);
   display: flex;
   justify-content: flex-end;
 }
 .radar-detail-drawer {
   width: min(490px, 94vw);
   height: 100%;
-  background: #ffffff;
-  border-left: 1px solid #d6e0d8;
-  box-shadow: -12px 0 36px rgba(16, 32, 25, 0.16);
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border);
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.24);
   padding: 16px 18px 24px;
   overflow-y: auto;
   display: flex;
@@ -1625,7 +1625,7 @@
 .radar-drawer-top h3 {
   margin: 0;
   font-size: 16px;
-  color: #182e26;
+  color: var(--text-primary);
 }
 .radar-drawer-price {
   display: flex;
@@ -1643,11 +1643,11 @@
 }
 .radar-drawer-price.up b,
 .radar-drawer-price.up span {
-  color: #c23b2b;
+  color: var(--stock-up);
 }
 .radar-drawer-price.down b,
 .radar-drawer-price.down span {
-  color: #1b7a53;
+  color: var(--stock-down);
 }
 .radar-drawer-price small {
   font-size: 11.5px;
@@ -1660,8 +1660,8 @@
 .radar-drawer-block {
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid #e4eae2;
-  background: #fafcf9;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-soft);
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -1669,7 +1669,7 @@
 .radar-drawer-block h4 {
   margin: 0;
   font-size: 12.5px;
-  color: #1c352b;
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1677,7 +1677,7 @@
 .radar-drawer-text {
   font-size: 12.5px;
   line-height: 1.6;
-  color: #263c33;
+  color: var(--text-primary);
 }
 .radar-drawer-muted {
   font-size: 12px;
@@ -1691,16 +1691,16 @@
 }
 .radar-drawer-kv small {
   font-size: 11px;
-  color: #5b6e64;
+  color: var(--text-muted);
   font-weight: 600;
 }
 .radar-drawer-kv p {
   font-size: 12px;
   line-height: 1.5;
-  color: #21372f;
+  color: var(--text-primary);
 }
 .radar-drawer-kv p.warn {
-  color: #9e3f27;
+  color: var(--stock-up);
 }
 @media (max-width: 1180px) {
   .radar-card-grid.holding-grid {
@@ -1718,7 +1718,7 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(20, 32, 27, 0.42);
+  background: var(--bg-backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1729,9 +1729,9 @@
   max-height: 86vh;
   overflow-y: auto;
   border-radius: 14px;
-  background: #ffffff;
-  border: 1px solid #d7e1d8;
-  box-shadow: 0 18px 48px rgba(18, 34, 28, 0.22);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.24);
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
@@ -1746,7 +1746,7 @@
 .radar-modal-head h3 {
   margin: 0;
   font-size: 15px;
-  color: #1a2f27;
+  color: var(--text-primary);
 }
 .radar-modal-head small {
   font-size: 11.5px;
@@ -1755,11 +1755,11 @@
 .radar-icon-btn {
   padding: 4px;
   border-radius: 6px;
-  color: #5b6e64;
+  color: var(--text-muted);
 }
 .radar-icon-btn:hover {
-  background: #eef3ef;
-  color: #1d322a;
+  background: var(--brand-soft);
+  color: var(--text-primary);
 }
 .radar-ledger-summary {
   display: grid;
@@ -1767,8 +1767,8 @@
   gap: 8px;
   padding: 8px 10px;
   border-radius: 9px;
-  background: #f5f9f6;
-  border: 1px solid #dbe6de;
+  background: var(--bg-surface-soft);
+  border: 1px solid var(--border);
 }
 .radar-ledger-summary > div {
   display: flex;
@@ -1781,7 +1781,7 @@
 }
 .radar-ledger-summary b {
   font-size: 12.5px;
-  color: #1c322a;
+  color: var(--text-primary);
 }
 .radar-trade-form {
   display: flex;
@@ -1799,34 +1799,34 @@
 .radar-side-toggle button {
   padding: 6px;
   border-radius: 8px;
-  border: 1px solid #d5ded7;
-  background: #f8faf8;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-soft);
   font-size: 13px;
   font-weight: 600;
-  color: #465a50;
+  color: var(--text-secondary);
 }
 .radar-side-toggle button.buy.active {
-  background: #c23b2b;
-  border-color: #c23b2b;
-  color: #ffffff;
+  background: var(--stock-up);
+  border-color: var(--stock-up);
+  color: var(--text-on-brand);
 }
 .radar-side-toggle button.sell.active {
-  background: #1b6ec2;
-  border-color: #1b6ec2;
-  color: #ffffff;
+  background: var(--info);
+  border-color: var(--info);
+  color: var(--text-on-brand);
 }
 .radar-side-toggle button.clear.active {
-  background: #9a3e1f;
-  border-color: #9a3e1f;
-  color: #ffffff;
+  background: var(--stock-up);
+  border-color: var(--stock-up);
+  color: var(--text-on-brand);
 }
 .radar-clear-tip {
   padding: 6px 9px;
   border-radius: 7px;
-  background: #fdf4eb;
-  border: 1px solid #ecd3b7;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
   font-size: 12px;
-  color: #824416;
+  color: var(--stock-up-strong);
 }
 .radar-trade-grid {
   display: grid;
@@ -1838,30 +1838,30 @@
   flex-direction: column;
   gap: 4px;
   font-size: 11.5px;
-  color: #4a5f54;
+  color: var(--text-secondary);
 }
 .radar-field input {
   padding: 6px 9px;
   border-radius: 7px;
-  border: 1px solid #cdd8d0;
+  border: 1px solid var(--border-strong);
   font-size: 12.5px;
-  color: #1d322a;
+  color: var(--text-primary);
 }
 .radar-amount-preview {
   padding: 6px 9px;
   border-radius: 7px;
-  background: #f4f7f4;
-  border: 1px solid #e0e7e0;
+  background: var(--brand-soft-2);
+  border: 1px solid var(--border);
   font-size: 13px;
   font-weight: 600;
-  color: #1f4839;
+  color: var(--stock-down-strong);
 }
 .radar-check-line {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: #465b50;
+  color: var(--text-secondary);
   cursor: pointer;
 }
 .radar-tag-picker {
@@ -1872,15 +1872,15 @@
 .radar-tag-picker button {
   padding: 3px 9px;
   border-radius: 999px;
-  border: 1px solid #d5dfd7;
-  background: #f7faf7;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-soft);
   font-size: 11.5px;
-  color: #496055;
+  color: var(--text-secondary);
 }
 .radar-tag-picker button.active {
-  background: #285545;
-  border-color: #285545;
-  color: #ffffff;
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--text-on-brand);
 }
 .radar-trade-submit-row {
   display: flex;
@@ -1890,15 +1890,15 @@
   flex: 1;
   padding: 6px 9px;
   border-radius: 7px;
-  border: 1px solid #cdd8d0;
+  border: 1px solid var(--border-strong);
   font-size: 12.5px;
 }
 .radar-form-err {
   font-size: 12px;
-  color: #b4301c;
+  color: var(--stock-up);
 }
 .radar-trade-history {
-  border-top: 1px solid #e6ece6;
+  border-top: 1px solid var(--border-subtle);
   padding-top: 10px;
   display: flex;
   flex-direction: column;
@@ -1928,8 +1928,8 @@
   flex-wrap: wrap;
   padding: 6px 8px;
   border-radius: 7px;
-  background: #f8faf7;
-  border: 1px solid #e7ede6;
+  background: var(--bg-surface-soft);
+  border: 1px solid var(--border);
   font-size: 12px;
 }
 .radar-trade-badge {
@@ -1937,29 +1937,29 @@
   border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--text-on-brand);
 }
 .radar-trade-badge.buy {
-  background: #c23b2b;
+  background: var(--stock-up);
 }
 .radar-trade-badge.sell {
-  background: #1b6ec2;
+  background: var(--info);
 }
 .radar-history-time {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;
-  color: #54685e;
+  color: var(--text-secondary);
 }
 .radar-history-note {
-  color: #65786f;
+  color: var(--text-muted);
 }
 .radar-history-del {
   margin-left: auto;
-  color: #87988f;
+  color: var(--text-faint);
   padding: 2px;
 }
 .radar-history-del:hover {
-  color: #b4301c;
+  color: var(--stock-up);
 }
 @media (max-width: 1100px) {
   .radar-overview-grid,
@@ -1987,14 +1987,14 @@
 
 /* ==================== 选股解释与护栏修正 ==================== */
 .radar-guardrail-warn {
-  color: var(--warn, #d97706);
+  color: var(--warn, var(--warn));
 }
 
 .radar-explanations-box {
   margin-top: 8px;
   padding: 8px 10px;
   border-radius: 6px;
-  background: var(--panel-subtle, rgba(148, 163, 184, 0.08));
+  background: var(--panel-subtle, var(--bg-surface-alt));
   font-size: 12px;
   display: flex;
   flex-direction: column;
@@ -2016,7 +2016,7 @@
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface, #fff);
+  background: var(--surface, var(--bg-surface));
   display: flex;
   flex-direction: column;
   gap: 10px;
