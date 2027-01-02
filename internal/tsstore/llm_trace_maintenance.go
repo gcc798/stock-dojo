@@ -2,15 +2,17 @@ package tsstore
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
 )
 
-// UpdateLLMTraceFeedback 更新单条 Trace 的人工复盘评分与备忘文本。
+// UpdateLLMTraceFeedback 更新单条 Trace 的人工复盘评分与备忘文本；目标不存在时返回 sql.ErrNoRows。
 func (s *Store) UpdateLLMTraceFeedback(ctx context.Context, traceID string, rating int, note string) error {
-	if s == nil || s.db == nil || strings.TrimSpace(traceID) == "" {
-		return nil
+	id := strings.TrimSpace(traceID)
+	if s == nil || s.db == nil || id == "" {
+		return sql.ErrNoRows
 	}
 	if rating > 1 {
 		rating = 1
@@ -20,11 +22,17 @@ func (s *Store) UpdateLLMTraceFeedback(ctx context.Context, traceID string, rati
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		"UPDATE llm_traces SET rating = ?, review_note = ? WHERE trace_id = ?",
-		rating, strings.TrimSpace(note), strings.TrimSpace(traceID),
+		rating, strings.TrimSpace(note), id,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if affected, err := res.RowsAffected(); err == nil && affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 // CleanupLLMTraces 手动清理历史追踪记录（不自动触发）；olderThanDays <= 0 表示清理匹配场景的全部数据。

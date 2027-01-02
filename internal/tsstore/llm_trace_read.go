@@ -49,6 +49,7 @@ func (s *Store) GetLLMStats(ctx context.Context, days int, masterID string) (LLM
 			CAST(COALESCE(SUM(CASE WHEN scene = 'chat' THEN 1 ELSE 0 END), 0) AS BIGINT),
 			CAST(COUNT(DISTINCT CASE WHEN scene = 'chat' AND chat_id != '' THEN chat_id ELSE NULL END) AS BIGINT),
 			CAST(COALESCE(SUM(CASE WHEN scene = 'radar_ai' THEN 1 ELSE 0 END), 0) AS BIGINT),
+			CAST(COALESCE(SUM(CASE WHEN scene = 'pool_ai' THEN 1 ELSE 0 END), 0) AS BIGINT),
 			CAST(COALESCE(SUM(CASE WHEN scene IN ('compact', 'extract') THEN 1 ELSE 0 END), 0) AS BIGINT)
 		FROM llm_traces
 		%s`, clause)
@@ -68,6 +69,7 @@ func (s *Store) GetLLMStats(ctx context.Context, days int, masterID string) (LLM
 		&out.ChatCount,
 		&out.ChatSessionCnt,
 		&out.RadarAICount,
+		&out.PoolAICount,
 		&out.AuxCount,
 	); err != nil {
 		return out, fmt.Errorf("查询 LLM 统计指标: %w", err)
@@ -95,7 +97,7 @@ func (s *Store) GetLLMStats(ctx context.Context, days int, masterID string) (LLM
 	return out, nil
 }
 
-// ListLLMChatSessions 按会话（chat_id）聚合对话 Agent 的连续多轮追踪，供观测台按会话浏览。
+// ListLLMChatSessions 在 DuckDB 层按会话（chat_id）聚合对话 Agent 的连续多轮追踪，避免内存全量聚合与截断偏差。
 func (s *Store) ListLLMChatSessions(ctx context.Context, f LLMTraceFilter) ([]LLMChatSessionSummary, error) {
 	if s == nil || s.db == nil {
 		return []LLMChatSessionSummary{}, nil
@@ -119,151 +121,95 @@ func (s *Store) ListLLMChatSessions(ctx context.Context, f LLMTraceFilter) ([]LL
 		args = append(args, like, like, like, like)
 	}
 
-	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
+	var having []string
+	if f.Status == "issue" {
+		having = append(having, "SUM(CASE WHEN status != 'ok' THEN 1 ELSE 0 END) > 0")
+	}
+	if f.Rating == "down" {
+		having = append(having, "SUM(CASE WHEN rating < 0 THEN 1 ELSE 0 END) > 0")
+	}
+	havingClause := ""
+	if len(having) > 0 {
+		havingClause = "HAVING " + strings.Join(having, " AND ")
+	}
+	limit := f.Limit
+	if limit <= 0 || limit > 200 {
+		limit = 100
+	}
+
+	query := fmt.Sprintf(`
 		SELECT
-			chat_id, chat_title, master_id, stock_code, stock_name, source_scene,
-			skills_json, tools_json, tool_call_cnt, ttft_ms, total_ms,
-			cache_hit_tokens, cache_miss_tokens, total_tokens, est_cost_rmb,
-			status, rating, input_preview, started_at, created_ns
+			CASE WHEN TRIM(chat_id) != '' THEN TRIM(chat_id) ELSE 'adhoc-' || started_at END AS session_key,
+			COALESCE(ARG_MAX(CASE WHEN chat_title != '' THEN chat_title ELSE NULL END, created_ns), '') AS chat_title,
+			COALESCE(ARG_MAX(master_id, created_ns), '') AS master_id,
+			COALESCE(ARG_MAX(CASE WHEN stock_code != '' THEN stock_code ELSE NULL END, created_ns), '') AS stock_code,
+			COALESCE(ARG_MAX(CASE WHEN stock_code != '' THEN stock_name ELSE NULL END, created_ns), '') AS stock_name,
+			COALESCE(ARG_MAX(source_scene, created_ns), '') AS source_scene,
+			CAST(COUNT(*) AS BIGINT) AS turn_count,
+			CAST(COALESCE(SUM(CASE WHEN status != 'ok' THEN 1 ELSE 0 END), 0) AS BIGINT) AS error_count,
+			CAST(COALESCE(SUM(CASE WHEN rating < 0 THEN 1 ELSE 0 END), 0) AS BIGINT) AS down_count,
+			CAST(COALESCE(SUM(total_tokens), 0) AS BIGINT) AS total_tokens,
+			CAST(COALESCE(SUM(cache_hit_tokens), 0) AS BIGINT) AS hit_sum,
+			CAST(COALESCE(SUM(cache_miss_tokens), 0) AS BIGINT) AS miss_sum,
+			COALESCE(SUM(est_cost_rmb), 0.0) AS total_cost_rmb,
+			COALESCE(AVG(CASE WHEN ttft_ms > 0 THEN ttft_ms ELSE NULL END), 0.0) AS avg_ttft_ms,
+			COALESCE(AVG(total_ms), 0.0) AS avg_total_ms,
+			CAST(COALESCE(SUM(tool_call_cnt), 0) AS BIGINT) AS tool_call_cnt,
+			COALESCE(STRING_AGG(skills_json, CHR(10)), '') AS skills_agg,
+			COALESCE(STRING_AGG(tools_json, CHR(10)), '') AS tools_agg,
+			COALESCE(ARG_MAX(started_at, created_ns), '') AS last_at,
+			CAST(MAX(created_ns) AS BIGINT) AS last_ns,
+			COALESCE(ARG_MAX(input_preview, created_ns), '') AS last_question
 		FROM llm_traces
 		WHERE %s
-		ORDER BY created_ns DESC
-		LIMIT 2000`, strings.Join(where, " AND ")), args...)
+		GROUP BY session_key
+		%s
+		ORDER BY last_ns DESC
+		LIMIT %d`, strings.Join(where, " AND "), havingClause, limit)
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("查询对话会话追踪: %w", err)
 	}
 	defer rows.Close()
 
-	type agg struct {
-		summary   LLMChatSessionSummary // 正在归并的会话追踪统计
-		hitSum    int64                 // 累计命中的输入Token数
-		missSum   int64                 // 累计未命中的输入Token数
-		ttftSum   int64                 // 首个正文片段延迟总毫秒数
-		ttftCnt   int64                 // 有首个正文延迟数据的调用数
-		totalMSS  int64                 // 累计请求耗时毫秒数
-		skillSeen map[string]struct{}   // 参与会话的技能去重集合
-		toolSeen  map[string]struct{}   // 参与会话的工具去重集合
-	}
-	byChat := make(map[string]*agg)
-	order := make([]string, 0)
-
+	out := make([]LLMChatSessionSummary, 0)
 	for rows.Next() {
-		var (
-			chatID, title, masterID, stockCode, stockName, sourceScene string
-			skillsJSON, toolsJSON, status, inputPreview, startedAt     string
-			toolCallCnt, cacheHit, cacheMiss, totalTokens, rating      int
-			ttftMS, totalMS, createdNS                                 int64
-			estCost                                                    float64
-		)
+		var item LLMChatSessionSummary
+		var hitSum, missSum int64
+		var skillsAgg, toolsAgg string
 		if err := rows.Scan(
-			&chatID, &title, &masterID, &stockCode, &stockName, &sourceScene,
-			&skillsJSON, &toolsJSON, &toolCallCnt, &ttftMS, &totalMS,
-			&cacheHit, &cacheMiss, &totalTokens, &estCost,
-			&status, &rating, &inputPreview, &startedAt, &createdNS,
+			&item.ChatID, &item.ChatTitle, &item.MasterID, &item.StockCode, &item.StockName, &item.SourceScene,
+			&item.TurnCount, &item.ErrorCount, &item.DownCount,
+			&item.TotalTokens, &hitSum, &missSum, &item.TotalCostRMB,
+			&item.AvgTTFTMS, &item.AvgTotalMS, &item.ToolCallCnt,
+			&skillsAgg, &toolsAgg, &item.LastAt, &item.LastNS, &item.LastQuestion,
 		); err != nil {
 			return nil, err
 		}
-		key := strings.TrimSpace(chatID)
-		if key == "" {
-			key = "adhoc-" + startedAt
+		item.CacheHitRate = ComputeCacheHitRate(hitSum, missSum)
+		item.Skills = mergeJSONSlices(skillsAgg)
+		item.Tools = mergeJSONSlices(toolsAgg)
+		if item.ChatTitle == "" {
+			item.ChatTitle = truncateUTF8Runes(item.LastQuestion, 24)
 		}
-		item, ok := byChat[key]
-		if !ok {
-			item = &agg{
-				summary: LLMChatSessionSummary{
-					ChatID:       key,
-					ChatTitle:    title,
-					MasterID:     masterID,
-					StockCode:    stockCode,
-					StockName:    stockName,
-					SourceScene:  sourceScene,
-					LastAt:       startedAt,
-					LastNS:       createdNS,
-					LastQuestion: inputPreview,
-				},
-				skillSeen: make(map[string]struct{}),
-				toolSeen:  make(map[string]struct{}),
-			}
-			byChat[key] = item
-			order = append(order, key)
-		}
-		if item.summary.ChatTitle == "" && title != "" {
-			item.summary.ChatTitle = title
-		}
-		if item.summary.StockCode == "" && stockCode != "" {
-			item.summary.StockCode = stockCode
-			item.summary.StockName = stockName
-		}
-		item.summary.TurnCount++
-		if status != "ok" {
-			item.summary.ErrorCount++
-		}
-		if rating < 0 {
-			item.summary.DownCount++
-		}
-		item.summary.TotalTokens += int64(totalTokens)
-		item.summary.TotalCostRMB += estCost
-		item.summary.ToolCallCnt += toolCallCnt
-		item.hitSum += int64(cacheHit)
-		item.missSum += int64(cacheMiss)
-		item.totalMSS += totalMS
-		if ttftMS > 0 {
-			item.ttftSum += ttftMS
-			item.ttftCnt++
-		}
-		for _, sk := range unmarshalStringSlice(skillsJSON) {
-			if _, exists := item.skillSeen[sk]; !exists {
-				item.skillSeen[sk] = struct{}{}
-				item.summary.Skills = append(item.summary.Skills, sk)
-			}
-		}
-		for _, tl := range unmarshalStringSlice(toolsJSON) {
-			if _, exists := item.toolSeen[tl]; !exists {
-				item.toolSeen[tl] = struct{}{}
-				item.summary.Tools = append(item.summary.Tools, tl)
-			}
-		}
+		out = append(out, item)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+	return out, rows.Err()
+}
 
-	limit := f.Limit
-	if limit <= 0 || limit > 200 {
-		limit = 100
-	}
-	out := make([]LLMChatSessionSummary, 0, len(order))
-	for _, key := range order {
-		item := byChat[key]
-		// 状态/差评过滤按会话是否包含对应轮次判断。
-		if f.Status == "issue" && item.summary.ErrorCount == 0 {
-			continue
-		}
-		if f.Rating == "down" && item.summary.DownCount == 0 {
-			continue
-		}
-		item.summary.CacheHitRate = ComputeCacheHitRate(item.hitSum, item.missSum)
-		if item.summary.TurnCount > 0 {
-			item.summary.AvgTotalMS = float64(item.totalMSS) / float64(item.summary.TurnCount)
-		}
-		if item.ttftCnt > 0 {
-			item.summary.AvgTTFTMS = float64(item.ttftSum) / float64(item.ttftCnt)
-		}
-		if item.summary.Skills == nil {
-			item.summary.Skills = []string{}
-		}
-		if item.summary.Tools == nil {
-			item.summary.Tools = []string{}
-		}
-		if item.summary.ChatTitle == "" {
-			item.summary.ChatTitle = truncateUTF8Runes(item.summary.LastQuestion, 24)
-		}
-		out = append(out, item.summary)
-		if len(out) >= limit {
-			break
+func mergeJSONSlices(lines string) []string {
+	seen := make(map[string]struct{})
+	out := make([]string, 0)
+	for line := range strings.SplitSeq(lines, "\n") {
+		for _, v := range unmarshalStringSlice(line) {
+			if _, ok := seen[v]; !ok {
+				seen[v] = struct{}{}
+				out = append(out, v)
+			}
 		}
 	}
-	return out, nil
+	return out
 }
 
 // ListLLMTraces 查询指定条件下的 Trace 列表（支持按场景、会话 ID、状态、评分与关键词过滤）。
@@ -324,12 +270,8 @@ func (s *Store) ListLLMTraces(ctx context.Context, f LLMTraceFilter) ([]LLMTrace
 	if limit <= 0 || limit > 300 {
 		limit = 100
 	}
-	// 会话内按时间正序（第 1 轮 → 第 N 轮），其余列表按最新倒序。
-	orderSQL := "ORDER BY created_ns DESC"
-	if strings.TrimSpace(f.ChatID) != "" {
-		orderSQL = "ORDER BY created_ns ASC"
-	}
-
+	offset := max(0, f.Offset)
+	// 统一按时间倒序（最新 → 最老），便于会话详情与列表均从最新轮次开始分页浏览。
 	query := fmt.Sprintf(`
 		SELECT
 			trace_id, req_id, scene, master_id, chat_id, chat_title, stock_code, stock_name, source_scene,
@@ -338,8 +280,8 @@ func (s *Store) ListLLMTraces(ctx context.Context, f LLMTraceFilter) ([]LLMTrace
 			est_cost_rmb, status, error_msg, input_preview, output_preview, rating, review_note, started_at, created_ns
 		FROM llm_traces
 		%s
-		%s
-		LIMIT %d`, clause, orderSQL, limit)
+		ORDER BY created_ns DESC
+		LIMIT %d OFFSET %d`, clause, limit, offset)
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -461,8 +403,10 @@ func todayStartNS() int64 {
 }
 
 func cutoffNS(days int) int64 {
+	now := time.Now().In(shanghaiLoc())
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	if days <= 1 {
-		return todayStartNS()
+		return today.UnixNano()
 	}
-	return time.Now().AddDate(0, 0, -(days - 1)).UnixNano()
+	return today.AddDate(0, 0, -(days - 1)).UnixNano()
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Layers, RefreshCw, Search, Sparkles } from "lucide-react";
+import { Info, Layers, RefreshCw, Search, Sparkles, X } from "lucide-react";
 import type { RadarDiscussPayload } from "./Radar";
 import { record } from "./response";
 
@@ -20,11 +20,13 @@ export type PoolBoardScope = "main" | "all";
 type ListingBoard = keyof typeof boardLabels;
 
 const reasons = ["破位走弱", "放量滞涨", "题材退潮"];
+const pageStep = 60;
 type PoolType = keyof typeof poolLabels;
 type PoolStatus = keyof typeof statusLabels;
 type AIStatus = keyof typeof aiLabels;
 type Tab = "rolling" | PoolType;
-type Sort = "retention" | "pct" | "turnover" | "ai";
+type RollingSort = "retention" | "pct" | "turnover" | "ai";
+type DailySort = "default" | "boards" | "seal" | "first_seal" | "pct" | "turnover" | "amount" | "broken";
 
 type Hit = { date: string; type: PoolType };
 type Quote = { price: number; pct_chg: number; turnover: number; volume_ratio: number; amount_yi: number };
@@ -84,11 +86,18 @@ type Overview = {
 };
 type Editor = { row: RollingView; status: PoolStatus; note: string; reason: string; presets: string[] };
 
-const tabs: { id: Tab; label: string }[] = [
-  { id: "rolling", label: "动态留存池" },
-  { id: "zt", label: "涨停池" },
-  { id: "zb", label: "炸板池" },
-  { id: "db", label: "断板池" },
+const tabs: { id: Tab; label: string; countKey: PoolType | "active" }[] = [
+  { id: "rolling", label: "动态留存池", countKey: "active" },
+  { id: "zt", label: "涨停池", countKey: "zt" },
+  { id: "zb", label: "炸板池", countKey: "zb" },
+  { id: "db", label: "断板池", countKey: "db" },
+];
+
+const metricCards: { id: Tab; countKey: PoolType | "active"; label: string }[] = [
+  { id: "rolling", countKey: "active", label: "当前留存池" },
+  { id: "zt", countKey: "zt", label: "近3日涨停" },
+  { id: "zb", countKey: "zb", label: "近3日炸板" },
+  { id: "db", countKey: "db", label: "近3日断板" },
 ];
 
 const textValue = (value: unknown): value is string => typeof value === "string";
@@ -178,6 +187,16 @@ function pctTone(value: number): string {
   return "";
 }
 
+/** 合并板块与入池原因，避免原因已以板块名开头时出现重复前缀。 */
+function formatSectorReason(sectorName?: string, reason?: string): string {
+  const s = (sectorName ?? "").trim();
+  const r = (reason ?? "").trim();
+  if (!s) return r;
+  if (!r || r === s) return s;
+  if (r.startsWith(s)) return r;
+  return `${s} · ${r}`;
+}
+
 function PoolTags({ types }: { types: PoolType[] }) {
   return types.map((type) => <span className={`pool-tag pool-tag-${type}`} key={type}>{poolLabels[type]}</span>);
 }
@@ -223,8 +242,11 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
   const [date, setDate] = useState("all");
   const [status, setStatus] = useState<PoolStatus>("active");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [sector, setSector] = useState("");
-  const [sort, setSort] = useState<Sort>("retention");
+  const [sort, setSort] = useState<RollingSort>("retention");
+  const [dailySort, setDailySort] = useState<DailySort>("default");
+  const [visibleLimit, setVisibleLimit] = useState(pageStep);
   const [editor, setEditor] = useState<Editor>();
   const [message, setMessage] = useState("");
   const [actionError, setActionError] = useState("");
@@ -237,7 +259,36 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
   const [dailyVersion, setDailyVersion] = useState(0);
   const request = useRef<AbortController | undefined>(undefined);
   const data = snapshot?.board_scope === boardScope && snapshotIncludesST === includeST ? snapshot : undefined;
-  const dailyRows = dailyResult?.scope === boardScope && dailyResult.tab === tab && dailyResult.date === date && dailyResult.includeST === includeST ? dailyResult.rows : [];
+  const dailyMatches = dailyResult?.scope === boardScope && dailyResult.tab === tab && dailyResult.date === date && dailyResult.includeST === includeST;
+  const rawDailyRows = dailyMatches ? dailyResult.rows : [];
+
+  // 搜索输入防抖，避免 200+ 条列表在连续键入时频繁重算。
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 160);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  // 成功提示 3.5 秒后自动收起。
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(""), 3500);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
+  // 打开行内编辑表单时支持按 Esc 快捷关闭。
+  useEffect(() => {
+    if (!editor) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setEditor(undefined);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editor]);
+
+  // 切换视图或筛选条件时重置分页上限。
+  useEffect(() => {
+    setVisibleLimit(pageStep);
+  }, [tab, date, status, debouncedQuery, sector, sort, dailySort, boardScope, includeST]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -266,7 +317,6 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
     const controller = new AbortController();
     setLoadingDaily(true);
     setDailyError("");
-    setDailyResult(undefined);
     json(`/api/pools/daily?type=${tab}&date=${encodeURIComponent(date)}&board=${boardScope}&include_st=${Number(includeST)}`, controller.signal)
       .then((value) => {
         if (controller.signal.aborted) return;
@@ -283,14 +333,23 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
   useEffect(() => () => request.current?.abort(), []);
 
   const liveByCode = useMemo(() => new Map(data?.rolling.map((item) => [item.code, item])), [data]);
-  const sectors = useMemo(() => [...new Set(data?.rolling
-    .filter((item) => item.status === status && item.sector_name)
-    .map((item) => item.sector_name))].sort(), [data, status]);
+
+  const sectors = useMemo(() => {
+    if (tab === "rolling") {
+      return [...new Set(data?.rolling
+        .filter((item) => item.status === status && item.sector_name)
+        .map((item) => item.sector_name))].sort();
+    }
+    return [...new Set(rawDailyRows
+      .map((item) => item.sector_name ?? "")
+      .filter(Boolean))].sort();
+  }, [data, rawDailyRows, status, tab]);
+
   const rows = useMemo(() => {
     const aiOrder = { keep: 0, watch: 1, eliminate: 2, "": 3 };
-    const search = query.trim().toLowerCase();
+    const search = debouncedQuery.trim().toLowerCase();
     return (data?.rolling ?? []).filter((item) => item.status === status && (!sector || item.sector_name === sector) &&
-      [item.name, item.code, item.reason, item.sector_name, item.user_note].some((value) => value.toLowerCase().includes(search)))
+      (!search || [item.name, item.code, item.reason, item.sector_name, item.user_note].some((value) => value.toLowerCase().includes(search))))
       .sort((a, b) => {
         switch (sort) {
           case "pct": return (b.quote?.pct_chg ?? -Infinity) - (a.quote?.pct_chg ?? -Infinity);
@@ -299,7 +358,46 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
           default: return b.retention_days - a.retention_days;
         }
       });
-  }, [data, query, sector, sort, status]);
+  }, [data, debouncedQuery, sector, sort, status]);
+
+  const dailyRows = useMemo(() => {
+    const search = debouncedQuery.trim().toLowerCase();
+    const filtered = rawDailyRows.filter((item) =>
+      (!sector || (item.sector_name ?? "") === sector) &&
+      (!search || [item.name, item.code, item.reason, item.sector_name ?? ""].some((value) => value.toLowerCase().includes(search))),
+    );
+    if (dailySort === "default") return filtered;
+    return [...filtered].sort((a, b) => {
+      switch (dailySort) {
+        case "boards":
+          return tab === "db"
+            ? b.prev_boards - a.prev_boards
+            : (b.consecutive_boards ?? 0) - (a.consecutive_boards ?? 0);
+        case "seal":
+          return (b.seal_amount_yi ?? -Infinity) - (a.seal_amount_yi ?? -Infinity);
+        case "first_seal":
+          return (a.first_seal_time || "99:99").localeCompare(b.first_seal_time || "99:99");
+        case "broken":
+          return (b.broken_count ?? -1) - (a.broken_count ?? -1);
+        case "amount":
+          return b.amount_yi - a.amount_yi;
+        case "turnover":
+          return b.turnover - a.turnover;
+        case "pct":
+          return b.pct_chg - a.pct_chg;
+        default:
+          return 0;
+      }
+    });
+  }, [rawDailyRows, debouncedQuery, sector, dailySort, tab]);
+
+  function switchTab(nextTab: Tab) {
+    setTab(nextTab);
+    setDate("all");
+    setSector("");
+    setDailySort("default");
+    setEditor(undefined);
+  }
 
   async function mutate(label: string, work: (signal: AbortSignal) => Promise<void>) {
     if (includeST) return;
@@ -332,7 +430,7 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
     });
   }
 
-  const reviewingFiltered = tab === "rolling" && status === "active" && Boolean(query.trim() || sector);
+  const reviewingFiltered = tab === "rolling" && status === "active" && Boolean(debouncedQuery.trim() || sector);
 
   function review() {
     const visibleActive = data?.rolling.filter((row) => row.status === "active") ?? [];
@@ -378,7 +476,21 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
           } : row),
         };
       });
-      setDailyVersion((n) => n + 1);
+      // 就地更新当前日池行状态，避免整表清空闪烁并保留滚动位置。
+      setDailyResult((old) => old && {
+        ...old,
+        rows: old.rows.map((item) => item.code !== code ? item : {
+          ...item,
+          retention_days: item.retention_days || 1,
+          rolling: item.rolling
+            ? { ...item.rolling, status: next, eliminate_reason: next === "eliminated" ? reason : "", user_note: note ?? item.rolling.user_note }
+            : {
+              code: item.code, name: item.name, status: next, last_pool_types: item.pool_types.join(","),
+              sector_name: item.sector_name ?? "", reason: item.reason, user_note: note ?? "",
+              eliminate_reason: next === "eliminated" ? reason : "", ai_status: "", ai_reason: "",
+            },
+        }),
+      });
       setEditor(undefined);
       setMessage(next === "active" ? "已保存到观察池" : "已归档");
     });
@@ -409,7 +521,7 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
       `留存：${item.retention_days} 个已确认交易日 · ${noted ? statusLabels[noted.status] : "尚未纳入"}`,
       current ? `最新行情：${metric(current.price, "元")}，涨跌 ${percentage(current.pct_chg)}，换手 ${metric(current.turnover, "%")}，量比 ${metric(current.volume_ratio, "")}` : "",
       dailyQuote?.price ? `${dailyQuote.trade_date} 入池行情：${metric(dailyQuote.price, "元")}，涨跌 ${percentage(dailyQuote.pct_chg)}，换手 ${metric(dailyQuote.turnover, "%")}` : "",
-      item.sector_name || item.reason ? `题材与入池原因：${[item.sector_name, item.reason].filter(Boolean).join(" · ")}` : "",
+      item.sector_name || item.reason ? `题材与入池原因：${formatSectorReason(item.sector_name, item.reason)}` : "",
       noted?.user_note ? `人工备注：${noted.user_note}` : "",
       noted?.eliminate_reason ? `淘汰原因：${noted.eliminate_reason}` : "",
     ].filter(Boolean).join("\n");
@@ -419,7 +531,10 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
     });
   }
 
-  const visibleCount = tab === "rolling" ? rows.length : dailyRows.length;
+  const totalCount = tab === "rolling" ? rows.length : dailyRows.length;
+  const visibleRolling = rows.slice(0, visibleLimit);
+  const visibleDaily = dailyRows.slice(0, visibleLimit);
+  const isInitialLoading = tab === "rolling" ? (loadingOverview && !data) : (loadingDaily && !dailyMatches);
 
   return (
     <section className="radar-panel three-day-pool" aria-label="三日票池">
@@ -443,21 +558,33 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
       </header>
 
       <div className="radar-index-grid pool-metrics">
-        {([{ id: "active", label: "当前留存池" }, { id: "zt", label: "近3日涨停" },
-          { id: "zb", label: "近3日炸板" }, { id: "db", label: "近3日断板" }] as const).map(({ id, label }) => (
-          <div className="radar-index-card" key={id}>
+        {metricCards.map(({ id, countKey, label }) => (
+          <button
+            type="button"
+            className={`radar-index-card pool-metric-card ${tab === id ? "selected" : ""}`}
+            key={id}
+            aria-pressed={tab === id}
+            onClick={() => switchTab(id)}
+          >
             <span className="radar-index-head">{label}</span>
-            <strong className="pool-metric-count">{data?.counts[id] ?? "—"}</strong>
-          </div>
+            <strong className="pool-metric-count">{data?.counts[countKey] ?? "—"}</strong>
+          </button>
         ))}
       </div>
 
       <div className="pool-workspace">
-        <div className="pool-tabs" aria-label="票池视图">
-          {tabs.map(({ id, label }) => (
-            <button type="button" key={id} aria-pressed={tab === id} className={tab === id ? "active" : ""}
-              onClick={() => { setTab(id); setDate("all"); setEditor(undefined); }}>
-              {label}
+        <div className="pool-tabs" role="tablist" aria-label="票池视图">
+          {tabs.map(({ id, label, countKey }) => (
+            <button
+              type="button"
+              role="tab"
+              key={id}
+              aria-selected={tab === id}
+              className={`pool-tab-btn ${tab === id ? "is-active" : ""}`}
+              onClick={() => switchTab(id)}
+            >
+              <span>{label}</span>
+              {data && <small className="pool-tab-count">{data.counts[countKey]}</small>}
             </button>
           ))}
         </div>
@@ -481,34 +608,27 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
             <span className="pool-board-switch-track" aria-hidden="true"><span /></span>
             {boardScope === "main" ? "仅沪深主板" : "全部板块"}
           </button>
-          <button className="pool-board-switch" type="button" aria-pressed={includeST} disabled={!!busy}
-            onClick={() => { setIncludeST(!includeST); setSector(""); setEditor(undefined); }}>
-            {includeST ? "含 ST · 只读" : "查看 ST"}
+          <button
+            className={`pool-board-switch ${includeST ? "is-on" : ""}`}
+            type="button"
+            role="switch"
+            aria-checked={includeST}
+            aria-label="包含 ST 标的"
+            disabled={!!busy}
+            onClick={() => { setIncludeST(!includeST); setSector(""); setEditor(undefined); }}
+          >
+            <span className="pool-board-switch-track" aria-hidden="true"><span /></span>
+            {includeST ? "含 ST（只读）" : "含 ST"}
           </button>
           {tab === "rolling" ? (
-            <>
-              <div className="radar-track-tabs" aria-label="留存状态">
-                {(["active", "eliminated"] as const).map((option) => (
-                  <button type="button" key={option} aria-pressed={status === option} className={status === option ? "active" : ""}
-                    onClick={() => { setStatus(option); setSector(""); setEditor(undefined); }}>
-                    {statusLabels[option]}
-                  </button>
-                ))}
-              </div>
-              <label className="pool-search"><Search size={14} /><input aria-label="搜索票池" placeholder="搜索名称、代码或备注"
-                value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-              <select aria-label="按题材筛选" value={sector} onChange={(event) => setSector(event.target.value)}>
-                <option value="">全部题材</option>
-                {sectors.map((name) => <option value={name} key={name}>{name}</option>)}
-              </select>
-              <select aria-label="排序" value={sort} onChange={(event) => {
-                const next = event.target.value;
-                if (next === "retention" || next === "pct" || next === "turnover" || next === "ai") setSort(next);
-              }}>
-                <option value="retention">留存天数</option><option value="pct">今日涨幅</option>
-                <option value="turnover">换手率</option><option value="ai">AI 建议</option>
-              </select>
-            </>
+            <div className="radar-track-tabs" aria-label="留存状态">
+              {(["active", "eliminated"] as const).map((option) => (
+                <button type="button" key={option} aria-pressed={status === option} className={status === option ? "active" : ""}
+                  onClick={() => { setStatus(option); setSector(""); setEditor(undefined); }}>
+                  {statusLabels[option]}
+                </button>
+              ))}
+            </div>
           ) : (
             <div className="radar-track-tabs" aria-label="交易日">
               {["all", ...(snapshot?.dates ?? [])].map((day) => (
@@ -517,25 +637,92 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
               ))}
             </div>
           )}
-          <small className="pool-result-count">{visibleCount} 只</small>
+          <label className="pool-search">
+            <Search size={14} />
+            <input
+              aria-label="搜索票池"
+              placeholder={tab === "rolling" ? "搜索名称、代码、题材或备注" : "搜索名称、代码或题材"}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {query && (
+              <button type="button" className="pool-search-clear" aria-label="清空搜索" onClick={() => setQuery("")}>
+                <X size={12} />
+              </button>
+            )}
+          </label>
+          <select aria-label="按题材筛选" value={sector} onChange={(event) => setSector(event.target.value)}>
+            <option value="">全部题材</option>
+            {sectors.map((name) => <option value={name} key={name}>{name}</option>)}
+          </select>
+          {tab === "rolling" ? (
+            <select aria-label="排序" value={sort} onChange={(event) => {
+              const next = event.target.value;
+              if (next === "retention" || next === "pct" || next === "turnover" || next === "ai") setSort(next);
+            }}>
+              <option value="retention">留存天数</option>
+              <option value="pct">今日涨幅</option>
+              <option value="turnover">换手率</option>
+              <option value="ai">AI 建议</option>
+            </select>
+          ) : (
+            <select aria-label="排序" value={dailySort} onChange={(event) => setDailySort(event.target.value as DailySort)}>
+              <option value="default">默认排序</option>
+              {tab === "zt" && <>
+                <option value="boards">连板高度</option>
+                <option value="seal">封单额</option>
+                <option value="first_seal">首次封板时间</option>
+                <option value="turnover">换手率</option>
+              </>}
+              {tab === "zb" && <>
+                <option value="amount">成交额</option>
+                <option value="pct">涨跌幅</option>
+                <option value="broken">开板次数</option>
+                <option value="turnover">换手率</option>
+              </>}
+              {tab === "db" && <>
+                <option value="pct">今日涨幅</option>
+                <option value="boards">前日板位</option>
+                <option value="turnover">换手率</option>
+              </>}
+            </select>
+          )}
+          <small className="pool-result-count">{totalCount} 只</small>
         </div>
 
-        {actionError && <p className="radar-notice error" role="alert">{actionError}</p>}
-        {message && <p className="radar-notice info" role="status">{message}</p>}
+        {includeST && (
+          <div className="pool-readonly-banner" role="status">
+            <Info size={14} />
+            <span>当前为「含 ST」只读复盘视图，留存调整、加自选、同步与 AI 复核已锁定；关闭开关后可恢复操作。</span>
+          </div>
+        )}
+
+        {actionError && (
+          <div className="radar-notice error pool-notice-dismiss" role="alert">
+            <span>{actionError}</span>
+            <button type="button" aria-label="关闭提示" onClick={() => setActionError("")}><X size={13} /></button>
+          </div>
+        )}
+        {message && (
+          <div className="radar-notice info pool-notice-dismiss" role="status">
+            <span>{message}</span>
+            <button type="button" aria-label="关闭提示" onClick={() => setMessage("")}><X size={13} /></button>
+          </div>
+        )}
         {overviewError && <div className="radar-notice error" role="alert">
           {overviewError} <button className="radar-btn secondary" type="button" onClick={() => setOverviewVersion((n) => n + 1)}>重试</button>
         </div>}
         {tab !== "rolling" && dailyError && <div className="radar-notice error" role="alert">
           {dailyError} <button className="radar-btn secondary" type="button" onClick={() => setDailyVersion((n) => n + 1)}>重试</button>
         </div>}
-        {(tab === "rolling" ? loadingOverview : loadingDaily) && <p className="pool-empty" role="status">正在载入票池…</p>}
-        {!visibleCount && !loadingOverview && !loadingDaily && !overviewError && !dailyError && (
+        {isInitialLoading && <p className="pool-empty" role="status">正在载入票池…</p>}
+        {!totalCount && !isInitialLoading && !overviewError && !dailyError && (
           <div className="pool-empty"><Layers size={21} />
             {data?.dates.length ? "当前筛选下暂无标的" : "同步今日三池后查看复盘名单"}
           </div>
         )}
 
-        {tab === "rolling" ? rows.map((row) => (
+        {tab === "rolling" ? visibleRolling.map((row) => (
           <article className="pool-row" key={row.code}>
             <div className="pool-identity">
               <div className="radar-stock-id">
@@ -544,7 +731,7 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
                 <span className="pool-tag pool-listing-board">{boardLabels[row.listing_board]}</span>
               </div>
               <div className="pool-tags"><PoolTags types={getTypes(row.last_pool_types)} /><small>留存{row.retention_days}天</small></div>
-              {(row.sector_name || row.reason) && <p className="pool-reason">{[...new Set([row.sector_name, row.reason].filter(Boolean))].join(" · ")}</p>}
+              {(row.sector_name || row.reason) && <p className="pool-reason">{formatSectorReason(row.sector_name, row.reason)}</p>}
             </div>
             <div className="pool-quote">
               {row.quote ? <>
@@ -561,8 +748,9 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
             </div>
             <div className="pool-row-actions">
               <button className="radar-btn ghost" type="button" disabled={includeST || !!busy}
+                title={row.status === "active" ? "保留并编辑备注" : "恢复到观察池"}
                 onClick={() => setEditor({ row, status: "active", note: row.user_note, reason: "", presets: [] })}>
-                {row.status === "active" ? "保留／备注" : "恢复"}
+                {row.status === "active" ? "备注" : "恢复"}
               </button>
               {row.status === "active" && <button className="radar-btn ghost" type="button" disabled={includeST || !!busy}
                 onClick={() => setEditor({ row, status: "eliminated", note: row.user_note, reason: "", presets: [] })}>淘汰</button>}
@@ -576,18 +764,32 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
                 saveStatus(row.code, editor.status, editor.note, [...editor.presets, editor.reason.trim()].filter(Boolean).join("、"));
               }}>
                 {editor.status === "eliminated" && <>
-                  <fieldset>
-                    <legend>淘汰原因</legend>
-                    {reasons.map((reason) => <label key={reason}><input type="checkbox" checked={editor.presets.includes(reason)}
-                      onChange={(event) => {
-                        const checked = event.target.checked;
-                        setEditor((old) => old && { ...old, presets: checked ? [...old.presets, reason] : old.presets.filter((item) => item !== reason) });
-                      }} />{reason}</label>)}
-                  </fieldset>
-                  <label>补充原因<input value={editor.reason} maxLength={240}
+                  <div className="pool-editor-presets">
+                    <span className="pool-editor-label">淘汰原因</span>
+                    <div className="pool-preset-chips">
+                      {reasons.map((reason) => {
+                        const selected = editor.presets.includes(reason);
+                        return (
+                          <button
+                            type="button"
+                            key={reason}
+                            className={`pool-preset-chip ${selected ? "selected" : ""}`}
+                            aria-pressed={selected}
+                            onClick={() => setEditor((old) => old && {
+                              ...old,
+                              presets: selected ? old.presets.filter((item) => item !== reason) : [...old.presets, reason],
+                            })}
+                          >
+                            {reason}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <label>补充原因<input value={editor.reason} maxLength={240} placeholder="可选，补充具体走弱信号"
                     onChange={(event) => setEditor({ ...editor, reason: event.target.value })} /></label>
                 </>}
-                <label>人工备注<input value={editor.note} maxLength={500}
+                <label>人工备注<input value={editor.note} maxLength={500} placeholder="记录观察条件或核心逻辑"
                   onChange={(event) => setEditor({ ...editor, note: event.target.value })} /></label>
                 <div className="pool-row-actions">
                   <button className="radar-btn ghost" type="button" disabled={includeST || !!busy} onClick={() => setEditor(undefined)}>取消</button>
@@ -596,7 +798,7 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
               </form>
             )}
           </article>
-        )) : dailyRows.map((row) => (
+        )) : visibleDaily.map((row) => (
           <article className="pool-row" key={row.code}>
             <div className="pool-identity">
               <div className="radar-stock-id">
@@ -607,7 +809,7 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
               <div className="pool-tags"><PoolTags types={row.pool_types} />
                 <small>{row.trade_dates.map((day) => day.slice(5)).join(" / ")}</small>
               </div>
-              {(row.sector_name || row.reason) && <p className="pool-reason">{[...new Set([row.sector_name, row.reason].filter(Boolean))].join(" · ")}</p>}
+              {(row.sector_name || row.reason) && <p className="pool-reason">{formatSectorReason(row.sector_name, row.reason)}</p>}
             </div>
             <div className="pool-quote">
               {row.price > 0 ? <><strong className={pctTone(row.pct_chg)}>{percentage(row.pct_chg)}</strong>
@@ -631,7 +833,7 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
             <div className="pool-row-actions">
               <button className="radar-btn ghost" type="button" disabled={includeST || !!busy || row.rolling?.status === "active"}
                 onClick={() => saveStatus(row.code, "active", undefined, "", row.trade_date)}>
-                {row.rolling?.status === "active" ? "已留存" : row.rolling ? "恢复留存" : "加入留存"}
+                {busy === row.code ? "保存中…" : row.rolling?.status === "active" ? "已留存" : row.rolling ? "恢复留存" : "加入留存"}
               </button>
               <button className="radar-btn ghost" type="button" disabled={includeST || !!busy || row.is_watchlist}
                 onClick={() => addWatch(row.code, row.name)}>{row.is_watchlist ? "已在自选" : "加自选"}</button>
@@ -639,6 +841,14 @@ export function ThreeDayPoolPanel({ masterId, boardScope, onBoardScopeChange, on
             </div>
           </article>
         ))}
+
+        {totalCount > visibleLimit && (
+          <div className="pool-load-more">
+            <button type="button" className="radar-btn secondary" onClick={() => setVisibleLimit((n) => n + pageStep)}>
+              展开更多（剩余 {totalCount - visibleLimit} 只）
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -2,6 +2,8 @@ package tsstore
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -162,6 +164,9 @@ func TestLLMTraceLifecycleAndAggregation(t *testing.T) {
 		t.Fatalf("KPI 统计不符: %+v", stats)
 	}
 
+	if err := st.UpdateLLMTraceFeedback(ctx, "not-exists", 1, "无效"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("更新不存在的追踪应返回 sql.ErrNoRows，实际 %v", err)
+	}
 	// 5：验证手动清理 30 天前数据仅清理 tr-compact-old。
 	deleted, err := st.CleanupLLMTraces(ctx, 30, "")
 	if err != nil {

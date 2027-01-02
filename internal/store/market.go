@@ -210,6 +210,56 @@ func (s *Store) GetRecentBars(ctx context.Context, code string, limit int) ([]ma
 	return bars, nil
 }
 
+// GetRecentBarsBatch 批量按日期升序返回多只股票最近 limit 根已缓存的收盘日 K 线，避免逐股 N+1 查询。
+func (s *Store) GetRecentBarsBatch(ctx context.Context, codes []string, limit int) (map[string][]market.DailyBar, error) {
+	if limit <= 0 {
+		limit = defaultRecentBarsLimit
+	}
+	out := make(map[string][]market.DailyBar, len(codes))
+	if len(codes) == 0 {
+		return out, nil
+	}
+	// 按批切分 IN 条件，控制 SQLite 变量数量上限。
+	const chunkSize = 200
+	for chunk := range slices.Chunk(codes, chunkSize) {
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
+		args := make([]any, 0, len(chunk)+1)
+		for _, code := range chunk {
+			args = append(args, code)
+		}
+		args = append(args, limit)
+		query := fmt.Sprintf(`
+			SELECT code, trade_date, open, close, high, low, volume, amount, pct_chg, turnover
+			FROM (
+				SELECT code, trade_date, open, close, high, low, volume, amount, pct_chg, turnover,
+				       ROW_NUMBER() OVER (PARTITION BY code ORDER BY trade_date DESC) AS rn
+				FROM stock_daily_cache
+				WHERE code IN (%s)
+			)
+			WHERE rn <= ?
+			ORDER BY code, trade_date ASC`, placeholders)
+		rows, err := s.db.QueryContext(ctx, query, args...)
+		if err != nil {
+			return nil, fmt.Errorf("批量查询日 K 缓存: %w", err)
+		}
+		for rows.Next() {
+			var code string
+			var b market.DailyBar
+			if err := rows.Scan(&code, &b.TradeDate, &b.Open, &b.Close, &b.High, &b.Low, &b.Volume, &b.Amount, &b.PctChg, &b.Turnover); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[code] = append(out[code], b)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
+	}
+	return out, nil
+}
+
 // SaveDailyBars 批量持久化已收盘的历史日 K 线（同一交易日幂等更新）。
 func (s *Store) SaveDailyBars(ctx context.Context, code string, bars []market.DailyBar) error {
 	if code == "" || len(bars) == 0 {

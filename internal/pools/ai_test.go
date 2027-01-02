@@ -12,6 +12,7 @@ import (
 	"stock-dojo/internal/knowledge"
 	"stock-dojo/internal/retrieval"
 	"stock-dojo/internal/store"
+	"stock-dojo/internal/tsstore"
 )
 
 type poolTestTransport func(*http.Request) (*http.Response, error)
@@ -74,12 +75,19 @@ func TestPoolReviewValidatesAllBatchesBeforeSavingAdvice(t *testing.T) {
 	})})
 	defer restore()
 
+	var traced []tsstore.LLMTrace
 	svc := &Service{Store: db, Market: &mockMarket{}, AI: &Evaluator{
 		Masters:   knowledge.NewMasterRegistry(knowledge.DefaultMaster()),
 		Inference: retrieval.Inference{Provider: "deepseek", APIKey: "test"},
+		OnTrace: func(trace tsstore.LLMTrace, _ []tsstore.LLMObservation) {
+			traced = append(traced, trace)
+		},
 	}}
 	if items, err := svc.EvaluateWithAI(ctx, "", codes); err == nil || err.Error() != "AI 形态复核返回名单不完整" || items != nil {
 		t.Fatalf("批次返回不完整应拒绝整个复核: %+v %v", items, err)
+	}
+	if len(traced) != 1 || traced[0].Scene != "pool_ai" || traced[0].Status != "error" {
+		t.Fatalf("失败复核也应记录 pool_ai 追踪: %+v", traced)
 	}
 	saved, err := db.ListRollingPoolItems(ctx, "")
 	if err != nil || len(saved) != len(codes) {
@@ -94,6 +102,9 @@ func TestPoolReviewValidatesAllBatchesBeforeSavingAdvice(t *testing.T) {
 	incomplete.Store(false)
 	if items, err := svc.EvaluateWithAI(ctx, "", codes); err != nil || len(items) != len(codes) {
 		t.Fatalf("完整批次应保存全部建议: %+v %v", items, err)
+	}
+	if len(traced) != 2 || traced[1].Scene != "pool_ai" || traced[1].Status != "ok" {
+		t.Fatalf("成功复核应记录 pool_ai 追踪: %+v", traced)
 	}
 	saved, err = db.ListRollingPoolItems(ctx, "")
 	if err != nil || len(saved) != len(codes) {

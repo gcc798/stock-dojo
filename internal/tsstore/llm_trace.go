@@ -18,7 +18,7 @@ const MaxObservationBytes = 64 * 1024
 type LLMTrace struct {
 	TraceID         string   `json:"trace_id"`          // 唯一追踪 ID
 	ReqID           string   `json:"req_id"`            // 关联 HTTP 请求 ID
-	Scene           string   `json:"scene"`             // 场景：chat / radar_ai / compact / extract
+	Scene           string   `json:"scene"`             // 场景：chat / radar_ai / pool_ai / compact / extract
 	MasterID        string   `json:"master_id"`         // 大师标识
 	ChatID          string   `json:"chat_id"`           // 关联会话 ID（对话类场景）
 	ChatTitle       string   `json:"chat_title"`        // 会话标题或看板批次标题
@@ -125,6 +125,7 @@ type LLMTraceStats struct {
 	ChatCount       int64   `json:"chat_count"`        // 对话 Agent 轮次数
 	ChatSessionCnt  int64   `json:"chat_session_cnt"`  // 对话 Agent 会话数
 	RadarAICount    int64   `json:"radar_ai_count"`    // 大师重评次数
+	PoolAICount     int64   `json:"pool_ai_count"`     // 三日票池形态复核次数
 	AuxCount        int64   `json:"aux_count"`         // 后台辅助次数（compact + extract）
 }
 
@@ -138,6 +139,7 @@ type LLMTraceFilter struct {
 	Keyword  string // 模糊搜索标题、代码、名称或输入摘要
 	Days     int    // 近 N 天（<=0 表示全部）
 	Limit    int    // 返回条数上限
+	Offset   int    // 分页偏移量（>=0）
 }
 
 // EstimateLLMCostRMB 根据供应商与 Token 账单估算单次调用人民币成本（元）。

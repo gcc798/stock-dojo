@@ -112,12 +112,12 @@ func (s *Service) ReadOverview(ctx context.Context, summary bool, options ReadOp
 		return Overview{}, err
 	}
 	codes := make([]string, 0, len(items))
-	bars := make(map[string][]market.DailyBar, len(items))
 	for _, item := range items {
 		codes = append(codes, item.Code)
-		if history, err := s.Store.GetRecentBars(ctx, item.Code, 20); err == nil {
-			bars[item.Code] = history
-		}
+	}
+	bars, err := s.Store.GetRecentBarsBatch(ctx, codes, 20)
+	if err != nil {
+		bars = make(map[string][]market.DailyBar)
 	}
 	quotes, err := s.Store.LoadQuotes(ctx, codes)
 	if err != nil {

@@ -124,7 +124,7 @@ func run() error {
 	workerCtx, cancelWorkers := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancelWorkers()
 	jobs := radarjobs.New(workerCtx, radarSvc, jobConfig)
-	poolService := buildPoolService(db, marketClient, ka.Masters, encoder, inference)
+	poolService := buildPoolService(db, marketClient, ka.Masters, encoder, inference, tsDB)
 	tools := agent.NewToolRegistry()
 	agent.RegisterDefaultTools(tools, agent.ToolDeps{
 		Repo:         db,

@@ -16,10 +16,15 @@ import (
 // maxLookbackCalendarDays 回溯有效交易日时允许扫描的自然日数
 const maxLookbackCalendarDays = 30
 
+// syncTaskTimeout 为单次在途三池同步任务的最大超时，避免首个调用方取消导致合并请求级联失败。
+const syncTaskTimeout = 100 * time.Second
+
 // SyncRecentPools 以最新非空涨停池为起点回溯四日，完整采集后原子发布视图。
 func (s *Service) SyncRecentPools(ctx context.Context) error {
 	job := s.syncTasks.DoChan("three_day_pools", func() (any, error) {
-		return nil, s.syncRecentPools(ctx)
+		taskCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), syncTaskTimeout)
+		defer cancel()
+		return nil, s.syncRecentPools(taskCtx)
 	})
 	select {
 	case result := <-job:
