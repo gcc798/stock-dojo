@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   Compass,
+  Copy,
   Database,
   Leaf,
   Layers,
@@ -301,13 +302,23 @@ function App() {
   const [sidebarEditId, setSidebarEditId] = useState("");
   const [sidebarTitleDraft, setSidebarTitleDraft] = useState("");
   const [sidebarDeleteId, setSidebarDeleteId] = useState("");
+  // 用户消息右下角“复制 / 编辑重发”交互状态。
+  const [copiedTurnKey, setCopiedTurnKey] = useState("");
+  const [editingTurn, setEditingTurn] = useState<{
+    chatId: string;
+    index: number;
+  } | null>(null);
+  const [editDraft, setEditDraft] = useState("");
   const request = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const autoScrollRef = useRef(true);
   const lastScrollTopRef = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const masterMenuRef = useRef<HTMLDivElement>(null);
   const filterComposingRef = useRef(false);
+  const editComposingRef = useRef(false);
   const currentMaster =
     masters.find((m) => m.id === activeMaster) ??
     masters[0] ?? {
@@ -574,6 +585,31 @@ function App() {
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }, [input]);
 
+  // 进入用户消息原地编辑态时自动聚焦并将光标置末。
+  useEffect(() => {
+    const el = editTextareaRef.current;
+    if (!el || !editingTurn) return;
+    el.focus();
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
+  }, [editingTurn]);
+
+  // 编辑用户消息时按内容自适应高度。
+  useEffect(() => {
+    const el = editTextareaRef.current;
+    if (!el || !editingTurn) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
+  }, [editDraft, editingTurn]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   /** 将已中断但包含部分正文内容的会话持久化到数据库。 */
   async function persistPartialChat(target: Chat) {
     try {
@@ -675,6 +711,8 @@ function App() {
   ) {
     setConfirmDelete(false);
     setRenaming(false);
+    setEditingTurn(null);
+    setEditDraft("");
     autoScrollRef.current = true;
     request.current?.abort();
     request.current = null;
@@ -808,6 +846,118 @@ function App() {
     }
   }
 
+  /** 将纯文本复制到系统剪贴板；优先使用 Clipboard API，非安全上下文下降级使用 execCommand。 */
+  async function copyPlainText(text: string): Promise<boolean> {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // 忽略权限或非 HTTPS 限制，回退到隐藏文本框复制。
+      }
+    }
+    const el = document.createElement("textarea");
+    el.value = text;
+    el.setAttribute("readonly", "");
+    el.style.position = "fixed";
+    el.style.opacity = "0";
+    document.body.appendChild(el);
+    el.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    } finally {
+      document.body.removeChild(el);
+    }
+    return ok;
+  }
+
+  async function handleCopyQuestion(turnKey: string, text: string) {
+    const ok = await copyPlainText(text);
+    if (!ok) {
+      setError("复制失败，请手动选中复制。");
+      return;
+    }
+    setCopiedTurnKey(turnKey);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedTurnKey((curr) => (curr === turnKey ? "" : curr));
+      copyTimerRef.current = null;
+    }, 1800);
+  }
+
+  /** 编辑某条历史用户消息并重新发送：先同步截断数据库中的旧轮次，再基于截断后的上下文重新发起对话。 */
+  async function handleResendEditedTurn(targetChat: Chat, turnIndex: number) {
+    const edited = editDraft.trim();
+    if (!edited || busy || operating) return;
+    setOperating(true);
+    setError("");
+    const keptTurns = targetChat.turns.slice(0, turnIndex);
+    try {
+      if (keptTurns.length === 0) {
+        // 编辑首轮消息时先清除旧会话记录，避免后端按旧历史续聊或追加残留轮次。
+        const res = await fetch(
+          `/api/history/${encodeURIComponent(targetChat.id)}`,
+          {
+            method: "DELETE",
+            signal: AbortSignal.timeout(8000),
+          },
+        );
+        if (!res.ok && res.status !== 404) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+      } else {
+        const truncated: Chat = {
+          ...targetChat,
+          turns: keptTurns,
+          summary_until_turn:
+            targetChat.summary_until_turn &&
+            targetChat.summary_until_turn > keptTurns.length
+              ? 0
+              : targetChat.summary_until_turn,
+        };
+        const res = await fetch("/api/history", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(truncated),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+      }
+    } catch {
+      setError("同步历史记录失败，请稍后重试。");
+      setOperating(false);
+      return;
+    }
+
+    setOperating(false);
+    setEditingTurn(null);
+    setEditDraft("");
+    const baseChatOverride: Chat = {
+      ...targetChat,
+      title: keptTurns.length === 0 ? "" : targetChat.title,
+      turns: keptTurns,
+      summary_until_turn:
+        targetChat.summary_until_turn &&
+        targetChat.summary_until_turn > keptTurns.length
+          ? 0
+          : targetChat.summary_until_turn,
+    };
+    void ask(edited, mode, {
+      masterId: chatMasterID(targetChat),
+      stockCode: targetChat.stock_code,
+      stockName: targetChat.stock_name,
+      sourceScene: targetChat.source_scene,
+      baseChatOverride,
+    });
+  }
+
   /** 将当前会话的完整历史转换成后端多轮上下文格式。 */
   function buildHistory(currentChat: Chat | undefined) {
     if (!currentChat) return [];
@@ -834,10 +984,13 @@ function App() {
       stockCode?: string;
       stockName?: string;
       sourceScene?: string;
+      baseChatOverride?: Chat;
     },
   ) {
     const question = text.trim();
-    if (!question || request.current || operating) return;
+    if (!question || request.current || (operating && !opts?.baseChatOverride)) {
+      return;
+    }
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -849,12 +1002,14 @@ function App() {
     setShowPools(false);
     setConfirmDelete(false);
     setRenaming(false);
+    setEditingTurn(null);
+    setEditDraft("");
     autoScrollRef.current = true;
 
     const targetMasterId = opts?.masterId || currentMaster.id;
     const targetMasterName =
       masters.find((m) => m.id === targetMasterId)?.name || currentMaster.name;
-    const baseChat = opts?.forceNewChat ? undefined : chat;
+    const baseChat = opts?.baseChatOverride ?? (opts?.forceNewChat ? undefined : chat);
     const chatId = baseChat?.id ?? crypto.randomUUID();
     const currentTitle = baseChat?.title || opts?.title;
     const boundStockCode = opts?.stockCode || baseChat?.stock_code || "";
@@ -1652,9 +1807,104 @@ function App() {
                 {chat.turns.map((turn, i) => {
                   const isStreamingTurn =
                     busy && mode === "chat" && i === chat.turns.length - 1;
+                  const turnKey = `${chat.id}:${i}`;
+                  const isEditingThis =
+                    editingTurn?.chatId === chat.id && editingTurn.index === i;
+                  const isCopied = copiedTurnKey === turnKey;
                   return (
-                    <div key={chat.id + i}>
-                      <div className="question">{turn.question}</div>
+                    <div key={turnKey}>
+                      <div className="question-wrap">
+                        {isEditingThis ? (
+                          <div className="question-editor">
+                            <textarea
+                              ref={editTextareaRef}
+                              rows={2}
+                              value={editDraft}
+                              aria-label="编辑消息内容"
+                              onCompositionStart={() => {
+                                editComposingRef.current = true;
+                              }}
+                              onCompositionEnd={() => {
+                                editComposingRef.current = false;
+                              }}
+                              onChange={(e) => setEditDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  setEditingTurn(null);
+                                  setEditDraft("");
+                                  return;
+                                }
+                                if (
+                                  e.key === "Enter" &&
+                                  !e.shiftKey &&
+                                  !editComposingRef.current &&
+                                  !e.nativeEvent.isComposing
+                                ) {
+                                  e.preventDefault();
+                                  void handleResendEditedTurn(chat, i);
+                                }
+                              }}
+                            />
+                            <div className="question-editor-actions">
+                              <button
+                                type="button"
+                                className="question-editor-cancel"
+                                onClick={() => {
+                                  setEditingTurn(null);
+                                  setEditDraft("");
+                                }}
+                              >
+                                取消
+                              </button>
+                              <button
+                                type="button"
+                                className="question-editor-send"
+                                disabled={!editDraft.trim() || busy || operating}
+                                onClick={() => void handleResendEditedTurn(chat, i)}
+                              >
+                                重新发送
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="question">{turn.question}</div>
+                            <div
+                              className={`question-actions ${isCopied ? "visible" : ""}`}
+                            >
+                              <button
+                                type="button"
+                                className={`question-action-btn ${isCopied ? "copied" : ""}`}
+                                title={isCopied ? "已复制" : "复制内容"}
+                                aria-label={isCopied ? "已复制" : "复制内容"}
+                                onClick={() =>
+                                  void handleCopyQuestion(turnKey, turn.question)
+                                }
+                              >
+                                {isCopied ? (
+                                  <Check size={14} />
+                                ) : (
+                                  <Copy size={14} />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                className="question-action-btn"
+                                title="编辑消息"
+                                aria-label="编辑消息"
+                                disabled={busy || operating}
+                                onClick={() => {
+                                  setEditingTurn({ chatId: chat.id, index: i });
+                                  setEditDraft(turn.question);
+                                }}
+                              >
+                                <Pencil size={14} />
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
                       <Response
                         answer={turn.answer}
                         masterName={currentMaster.name}

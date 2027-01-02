@@ -163,8 +163,10 @@ func (s *Store) saveWithTimestamps(ctx context.Context, chat knowledge.Chat) err
 			stock_code=CASE WHEN excluded.stock_code<>'' THEN excluded.stock_code ELSE chat_sessions.stock_code END,
 			stock_name=CASE WHEN excluded.stock_name<>'' THEN excluded.stock_name ELSE chat_sessions.stock_name END,
 			source_scene=CASE WHEN excluded.source_scene<>'' THEN excluded.source_scene ELSE chat_sessions.source_scene END,
+			summary=CASE WHEN chat_sessions.summary_until_turn > ? THEN '' ELSE chat_sessions.summary END,
+			summary_until_turn=CASE WHEN chat_sessions.summary_until_turn > ? THEN 0 ELSE chat_sessions.summary_until_turn END,
 			updated_ns=excluded.updated_ns`,
-		chat.ID, masterID, title, stockCode, stockName, sourceScene, createdNS, chat.UpdatedAt); err != nil {
+		chat.ID, masterID, title, stockCode, stockName, sourceScene, createdNS, chat.UpdatedAt, len(chat.Turns), len(chat.Turns)); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM chat_turns WHERE session_id=?", chat.ID); err != nil {
